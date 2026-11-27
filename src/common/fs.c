@@ -640,7 +640,7 @@ static char *load_part(const char *path, size_t ofs, size_t n, size_t *len)
 	for (int i = fs_numgamedirs - 1; i >= 0; i--) {
 		char *buf;
 		/* what the player saved comes before what the game shipped */
-		if (user_path(i, path, ospath, sizeof(ospath)) && (buf = load_os_file(ospath, len)))
+		if (user_path(i, path, ospath, sizeof(ospath)) && (buf = load_os_file(ospath, ofs, n, len)))
 			return buf;
 		if (!os_path(i, path, ospath, sizeof(ospath)))
 			continue;
