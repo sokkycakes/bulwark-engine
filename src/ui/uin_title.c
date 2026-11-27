@@ -57,12 +57,11 @@ static bool tv_layout(void) { return ui_native_safe && ui_native_safe->value > 0
 enum { ITEM_CREATE, ITEM_JOIN, ITEM_SETTINGS, ITEM_QUIT, NUM_ITEMS };
 static const char *const item_label[NUM_ITEMS] = {"CREATE GAME", "JOIN SYSTEM LINK", "SETTINGS", "QUIT"};
 
-/* --- dialogs (design 6.1, at 640 x 480) --------------------------------------------------- */
+/* --- dialogs: flyouts from the row that opened them (uin_flyout.c) --------------------- */
 
 enum { DLG_NONE, DLG_CREATE, DLG_JOIN, DLG_QUIT };
 
 #define MAX_HOSTS 8
-#define HOST_ROW_H 15.0f
 
 typedef struct {
 	char addr[64];
@@ -76,12 +75,12 @@ typedef struct {
 	float bar_from;     /* the bar's y when it started moving */
 	double bar_moved;   /* when it started */
 	int dialog;
-	int dfocus;
-	double dialog_opened;
 	int numhosts;
 	bool searched;      /* a refresh has answered since Join opened */
 	host_t hosts[MAX_HOSTS];
 	double next_reason; /* when title_frame next asks why a game ended */
+	float tv_dx, tv_dy; /* the NTSC layout's move into title safe, last drawn */
+	uin_flyout_t fly;   /* the open dialog's choices */
 } title_t;
 
 /* --- the backdrop's mask ------------------------------------------------------------------
@@ -198,8 +197,10 @@ static void move_focus(title_t *t, int to)
 /* a row of the page's look: label left, the grey bar under the focus */
 static void draw_rows(const title_t *t, float fade)
 {
-	d_fill(ROW_X, bar_y(t), ROW_W, ROW_H, uin_col_alpha(COL_BAR, fade));
-	for (int i = 0; i < NUM_ITEMS; i++)
+	int under = t->dialog ? t->focus : NUM_ITEMS; /* an open flyout covers its row and those under it */
+	if (!t->dialog)
+		d_fill(ROW_X, bar_y(t), ROW_W, ROW_H, uin_col_alpha(COL_BAR, fade));
+	for (int i = 0; i < under; i++)
 		d_text(UIN_F_STD8, LABEL_X, row_y[i] + ROW_H / 2, item_label[i], UIN_LEFT | UIN_MIDDLE,
 		       uin_col_alpha(i == t->focus && !t->dialog ? COL_ROW_FOCUS : COL_ROW_TEXT, fade));
 }
@@ -225,8 +226,11 @@ static void draw_tv_front(const title_t *t, const uin_xf_t *xf, float dx, float 
 {
 	static const char copy[] = "copyright 2025-2026 tomboy princess";
 	float x, y;
-	d_fill(TV_ROW_X + dx, bar_y(t) + dy, TV_ROW_W, TV_ROW_H, uin_col_alpha(COL_BAR, fade));
-	for (int i = 0; i < NUM_ITEMS; i++)
+	/* an open flyout covers its row and the ones under it (ODST) */
+	int under = t->dialog ? t->focus : NUM_ITEMS;
+	if (!t->dialog)
+		d_fill(TV_ROW_X + dx, bar_y(t) + dy, TV_ROW_W, TV_ROW_H, uin_col_alpha(COL_BAR, fade));
+	for (int i = 0; i < under; i++)
 		d_text(UIN_F_STD16, TV_LABEL_X + dx, tv_row_y[i] + dy + TV_ROW_H / 2, item_label[i], UIN_LEFT | UIN_MIDDLE,
 		       uin_col_alpha(i == t->focus && !t->dialog ? COL_ROW_FOCUS : COL_ROW_TEXT, fade));
 	x = floorf(xf->ox + (TV_COPY_X + dx) * xf->sx + 0.5f);
@@ -243,12 +247,73 @@ static void draw_tv_front(const title_t *t, const uin_xf_t *xf, float dx, float 
 
 /* --- dialogs ----------------------------------------------------------------------------- */
 
+/* a title row's top left in the 640 x 480 frame, where its flyout opens */
+static void row_pos(const title_t *t, int item, float *x, float *y)
+{
+	if (tv_layout()) {
+		*x = TV_ROW_X + t->tv_dx;
+		*y = tv_row_y[item] + t->tv_dy;
+	} else {
+		*x = ROW_X * 640 / 1024;
+		*y = row_y[item] * 480 / 768;
+	}
+}
+
+/* the Join flyout's choices: the lobbies found, the focus kept on the same host */
+static void fill_join(title_t *t)
+{
+	uin_flyout_t *f = &t->fly;
+	int focus = f->focus;
+	f->n = 0;
+	for (int i = 0; i < t->numhosts; i++)
+		uin_fly_add(f, t->hosts[i].name);
+	f->disabled = !f->n;
+	Str_Copy(f->empty, t->searched ? "NO GAMES FOUND" : "SEARCHING...", sizeof(f->empty));
+	uin_fly_focus(f, BW_MIN(focus, f->n - 1));
+}
+
+/* the side column: the focused lobby's map and players */
+static void join_side(title_t *t)
+{
+	uin_flyout_t *f = &t->fly;
+	memset(f->side_text, 0, sizeof(f->side_text));
+	if (f->focus < 0 || f->focus >= t->numhosts)
+		return;
+	snprintf(f->side_text[0], sizeof(f->side_text[0]), "%s", t->hosts[f->focus].map[0] ? t->hosts[f->focus].map : "?");
+	snprintf(f->side_text[1], sizeof(f->side_text[1]), "%d/%d PLAYERS", t->hosts[f->focus].players,
+	         t->hosts[f->focus].max);
+}
+
 static void open_dialog(uin_view_t *v, int dialog, int focus)
 {
 	title_t *t = UIN_STATE(v, title_t);
+	uin_flyout_t *f = &t->fly;
+	float x, y;
 	t->dialog = dialog;
-	t->dfocus = focus;
-	t->dialog_opened = uin_now();
+	if (dialog == DLG_CREATE) {
+		row_pos(t, ITEM_CREATE, &x, &y);
+		uin_fly_open(f, "CREATE", x, y);
+		uin_fly_add(f, "SYSTEM LINK");
+		uin_fly_add(f, "OFFLINE");
+		Str_Copy(f->help, "CONSOLES ON THIS NETWORK CAN JOIN", sizeof(f->help));
+	} else if (dialog == DLG_QUIT) {
+		row_pos(t, ITEM_QUIT, &x, &y);
+		uin_fly_open(f, "QUIT", x, y);
+		uin_fly_add(f, "YES");
+		uin_fly_add(f, "NO");
+#ifdef BW_XBOX
+		Str_Copy(f->help, "BACK TO THE DASHBOARD", sizeof(f->help));
+#else
+		Str_Copy(f->help, "CLOSE THE GAME", sizeof(f->help));
+#endif
+	} else {
+		row_pos(t, ITEM_JOIN, &x, &y);
+		uin_fly_open(f, "JOIN", x, y);
+		f->side = true;
+		Str_Copy(f->help, "X SEARCHES AGAIN", sizeof(f->help));
+		fill_join(t);
+	}
+	uin_fly_focus(f, focus);
 }
 
 /* the lobbies a broadcast found (gethostcache), lobbies first: when any
@@ -291,8 +356,8 @@ static void read_hosts(uin_view_t *v)
 	}
 	JSON_Free(j);
 	t->searched = true;
-	if (t->dfocus >= t->numhosts)
-		t->dfocus = BW_MAX(0, t->numhosts - 1);
+	if (t->dialog == DLG_JOIN)
+		fill_join(t);
 }
 
 /* a broadcast and a short wait for answers (cl_lobby.c discover, 0.25 s) */
@@ -304,136 +369,47 @@ static void refresh_hosts(uin_view_t *v)
 	read_hosts(v);
 }
 
-/* a dialog's panel and title in the 640 x 480 frame */
-static void draw_panel(float x, float y, float w, float h, const char *title, float a)
-{
-	d_fill(x, y, w, h, UIN_HEXA(0x2a2a2a, 0.92f * a));
-	d_fill(x, y, w, 1, uin_col_alpha(0x666666ffu, a));
-	d_fill(x, y + h - 1, w, 1, uin_col_alpha(0x666666ffu, a));
-	d_fill(x, y + 1, 1, h - 2, uin_col_alpha(0x666666ffu, a));
-	d_fill(x + w - 1, y + 1, 1, h - 2, uin_col_alpha(0x666666ffu, a));
-	d_text(UIN_F_INTERB10, x + 10, y + 6, title, UIN_LEFT | UIN_TOP, uin_col_alpha(0xccccccffu, a));
-	d_fill(x + 1, y + 21, w - 2, 1, uin_col_alpha(0x666666ffu, a));
-}
-
-/* a choice row: the title rows' grey bar when focused */
-static void draw_choice(float x, float y, float w, const char *label, bool focused, float a)
-{
-	if (focused)
-		d_fill(x, y, w, HOST_ROW_H, uin_col_alpha(COL_BAR, a));
-	d_text(UIN_F_STD8, x + 8, y + HOST_ROW_H / 2, label, UIN_LEFT | UIN_MIDDLE,
-	       uin_col_alpha(focused ? COL_ROW_FOCUS : COL_ROW_TEXT, a));
-}
-
-static void draw_join(const title_t *t, float right, float a)
-{
-	const float w = 300, y = 190, h = 160, x = BW_MIN(296, right - w);
-	draw_panel(x, y, w, h, "JOIN SYSTEM LINK", a);
-	if (!t->numhosts) {
-		d_text(UIN_F_STD8, x + w / 2, y + 80, t->searched ? "NO GAMES FOUND" : "SEARCHING...", UIN_CENTER | UIN_MIDDLE,
-		       uin_col_alpha(0x888888ffu, a));
-		return;
-	}
-	for (int i = 0; i < t->numhosts; i++) {
-		const host_t *hs = &t->hosts[i];
-		float ry = y + 26 + HOST_ROW_H * i;
-		bool f = i == t->dfocus;
-		uint32_t c = uin_col_alpha(f ? COL_ROW_FOCUS : COL_ROW_TEXT, a);
-		char name[40], count[16];
-		if (f)
-			d_fill(x + 4, ry, w - 8, HOST_ROW_H, uin_col_alpha(COL_BAR, a));
-		d_text(UIN_F_STD8, x + 10, ry + HOST_ROW_H / 2, d_text_fit(UIN_F_STD8, hs->name, 130, name, sizeof(name)),
-		       UIN_LEFT | UIN_MIDDLE, c);
-		d_text(UIN_F_STD8, x + 150, ry + HOST_ROW_H / 2, d_text_fit(UIN_F_STD8, hs->map, 90, name, sizeof(name)),
-		       UIN_LEFT | UIN_MIDDLE, f ? c : uin_col_alpha(0x888888ffu, a));
-		snprintf(count, sizeof(count), "%d/%d", hs->players, hs->max);
-		d_text(UIN_F_STD8, x + w - 10, ry + HOST_ROW_H / 2, count, UIN_RIGHT | UIN_MIDDLE, c);
-	}
-}
-
-static void draw_dialog(const title_t *t, float w, float h)
-{
-	uin_xf_t xf;
-	float a = BW_CLAMP((float)((uin_now() - t->dialog_opened) / UIN_FADE_S), 0.0f, 1.0f);
-	float sx, sy, sw, sh;
-	uin_xf_stretch(&xf, 640, 480, 0, 0, w, h);
-	uin_title_safe_rect(&sx, &sy, &sw, &sh);
-	d_xf(&xf);
-	/* .join-backdrop #0000008c */
-	d_fill(0, 0, 640, 480, UIN_HEXA(0x000000, 0.55f * a));
-	if (t->dialog == DLG_CREATE) {
-		draw_panel(300, 250, 220, 72, "CREATE GAME", a);
-		draw_choice(304, 28 + 250, 212, "SYSTEM LINK", t->dfocus == 0, a);
-		draw_choice(304, 45 + 250, 212, "OFFLINE", t->dfocus == 1, a);
-	} else if (t->dialog == DLG_QUIT) {
-#ifdef BW_XBOX
-		draw_panel(300, 250, 220, 72, "QUIT TO DASHBOARD?", a);
-#else
-		draw_panel(300, 250, 220, 72, "QUIT GAME?", a);
-#endif
-		draw_choice(304, 28 + 250, 212, "YES", t->dfocus == 0, a);
-		draw_choice(304, 45 + 250, 212, "NO", t->dfocus == 1, a);
-	} else if (t->dialog == DLG_JOIN) {
-		draw_join(t, (sx + sw - xf.ox) / xf.sx, a);
-	}
-	d_xf(NULL);
-}
-
 static void dialog_key(uin_view_t *v, int action)
 {
 	title_t *t = UIN_STATE(v, title_t);
-	int rows = t->dialog == DLG_JOIN ? t->numhosts : 2;
-	if (uin_now() - t->dialog_opened < UIN_FADE_S)
+	int pick, r;
+	if (uin_now() - t->fly.opened < UIN_FADE_S)
 		return; /* the page locks input while a dialog fades in */
-	switch (action) {
-	case UIN_A_UP:
-	case UIN_A_DOWN:
-		if (rows > 1) {
-			t->dfocus = (t->dfocus + (action == UIN_A_UP ? rows - 1 : 1)) % rows;
-			uin_sound(UIN_SND_MOVE);
-		}
-		break;
-	case UIN_A_BACK:
-		uin_sound(UIN_SND_BACK);
+	if (action == UIN_A_X && t->dialog == DLG_JOIN) {
+		uin_sound(UIN_SND_MOVE);
+		refresh_hosts(v);
+		return;
+	}
+	r = uin_fly_key(&t->fly, action);
+	pick = t->fly.focus;
+	if (r == UIN_FLY_CLOSED) {
 		t->dialog = DLG_NONE;
-		break;
-	case UIN_A_X:
-		if (t->dialog == DLG_JOIN) {
-			uin_sound(UIN_SND_MOVE);
-			refresh_hosts(v);
-		}
-		break;
-	case UIN_A_ACCEPT:
-		if (t->dialog == DLG_CREATE) {
-			uin_sound(UIN_SND_ACCEPT);
+		return;
+	}
+	if (r != UIN_FLY_PICKED)
+		return;
+	if (t->dialog == DLG_CREATE) {
+		t->dialog = DLG_NONE;
+		/* trusted C: straight to the console, no page allow list */
+		uin_cmd(pick == 0 ? "lobby_create_lan\nmenu_webcore_lobby\n" : "lobby_create_offline\nmenu_webcore_lobby\n");
+	} else if (t->dialog == DLG_QUIT) {
+		t->dialog = DLG_NONE;
+		if (pick == 0)
+			uin_cmd("quit\n");
+	} else if (t->dialog == DLG_JOIN && pick < t->numhosts) {
+		char req[96];
+		const char *rep;
+		int serial = v->serial;
+		snprintf(req, sizeof(req), "lobby_join:%s", t->hosts[pick].addr);
+		rep = uin_query(v, req);
+		if (!rep || !v->open || v->serial != serial)
+			return;
+		if (!strcmp(rep, "ok")) {
 			t->dialog = DLG_NONE;
-			/* trusted C: straight to the console, no page allow list */
-			uin_cmd(t->dfocus == 0 ? "lobby_create_lan\nmenu_webcore_lobby\n" : "lobby_create_offline\nmenu_webcore_lobby\n");
-		} else if (t->dialog == DLG_QUIT) {
-			if (t->dfocus == 0) {
-				uin_sound(UIN_SND_ACCEPT);
-				uin_cmd("quit\n");
-			} else {
-				uin_sound(UIN_SND_BACK);
-			}
-			t->dialog = DLG_NONE;
-		} else if (t->dialog == DLG_JOIN && t->dfocus < t->numhosts) {
-			char req[96];
-			const char *r;
-			int serial = v->serial;
-			snprintf(req, sizeof(req), "lobby_join:%s", t->hosts[t->dfocus].addr);
-			r = uin_query(v, req);
-			if (!r || !v->open || v->serial != serial)
-				return;
-			if (!strcmp(r, "ok")) {
-				uin_sound(UIN_SND_ACCEPT);
-				t->dialog = DLG_NONE;
-				uin_cmd("menu_webcore_lobby\n");
-			}
+			uin_cmd("menu_webcore_lobby\n");
+		} else {
+			t->fly.open = true; /* still up: the join didn't go through */
 		}
-		break;
-	default:
-		break;
 	}
 }
 
@@ -468,6 +444,8 @@ static void title_frame(uin_view_t *v, double dt)
 	title_t *t = UIN_STATE(v, title_t);
 	const char *r;
 	(void)dt;
+	if (t->dialog == DLG_JOIN)
+		join_side(t);
 	if (uin_now() < t->next_reason)
 		return;
 	t->next_reason = uin_now() + 0.25;
@@ -500,9 +478,9 @@ static void title_key(uin_view_t *v, int action, int key, bool repeat)
 			open_dialog(v, DLG_CREATE, 0);
 		} else if (t->focus == ITEM_JOIN) {
 			int serial = v->serial;
-			open_dialog(v, DLG_JOIN, 0);
 			t->numhosts = 0;
 			t->searched = false;
+			open_dialog(v, DLG_JOIN, 0);
 			refresh_hosts(v);
 			if (!v->open || v->serial != serial)
 				return;
@@ -537,6 +515,7 @@ static void title_draw(uin_view_t *v, float x, float y, float w, float h)
 		/* whole design pixels right and up until the text is title-safe */
 		dx = BW_MAX(0.0f, ceilf((sx - xf.ox) / xf.sx - TV_COPY_X));
 		dy = BW_MIN(0.0f, floorf((sy + sh - xf.oy) / xf.sy - TV_BOTTOM));
+		t->tv_dx = dx, t->tv_dy = dy;
 		d_xf(&xf);
 		draw_tv_front(t, &xf, dx, dy, fade);
 	} else {
@@ -545,14 +524,17 @@ static void title_draw(uin_view_t *v, float x, float y, float w, float h)
 		draw_credits(&xf, fade);
 	}
 	d_xf(NULL);
-	if (t->dialog)
-		draw_dialog(t, w, h);
+	if (!t->dialog) {
+		uin_footer(w, h, "A=SELECT Y=SETTINGS");
+		return;
+	}
+	/* a dialog: the title dimmed behind its flyout, with the flyout's hints */
+	uin_fly_dim(w, h);
 	if (t->dialog == DLG_JOIN)
 		uin_footer(w, h, t->numhosts ? "A=JOIN X=REFRESH B=BACK" : "X=REFRESH B=BACK");
-	else if (t->dialog)
-		uin_footer(w, h, "A=SELECT B=BACK");
 	else
-		uin_footer(w, h, "A=SELECT Y=SETTINGS");
+		uin_footer(w, h, "A=SELECT B=BACK");
+	uin_fly_draw(&t->fly, w, h);
 }
 
 const uin_screen_t uin_title_screen = {"title", title_open, NULL, title_key, title_frame, title_draw};

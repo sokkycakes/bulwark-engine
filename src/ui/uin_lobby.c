@@ -35,10 +35,6 @@
 #define CHAT_Y 440.0f
 #define CHAT_H 150.0f
 #define CHAT_LINES 6
-#define LEAVE_X 330.0f   /* the Leave Lobby dialog */
-#define LEAVE_Y 296.0f
-#define LEAVE_H 128.0f
-#define LEAVE_ROWS 66.0f /* its LEAVE and STAY rows, from its top */
 #define ROSTER_X 615.0f
 #define ROSTER_Y 29.0f
 #define ROSTER_W 282.0f
@@ -141,9 +137,11 @@ typedef struct {
 	int focus;
 	float bar_from;
 	double bar_moved;
-	bool leave;         /* the Leave confirmation is up */
-	int lfocus;
-	double leave_opened;
+	bool leave;         /* the Leave confirmation is up (in fly) */
+	uin_flyout_t fly;   /* a setting's choices, or the Leave confirmation */
+	int fly_row;        /* the row it opened from */
+	int fly_val[UIN_FLY_MAX];
+	uin_xf_t xf;        /* the frame as last drawn, for placing flyouts */
 	bool error_shown;
 	double next_poll;
 } lobby_t;
@@ -409,6 +407,151 @@ static bool step_value(lobby_t *l, int dir)
 	}
 }
 
+/* --- flyouts: A on a setting opens all its choices (uin_flyout.c) --------------------------- */
+
+static const int time_presets[] = {0, 5, 10, 15, 20, 30, 45, 60};
+static const int frag_presets[] = {0, 10, 15, 20, 25, 30, 50, 100};
+
+/* a lobby-frame point in the 640 x 480 frame flyouts draw in */
+static void fly_point(const lobby_t *l, float x, float y, float *fx, float *fy)
+{
+	int w, h;
+	R_GetSize(&w, &h);
+	*fx = (l->xf.ox + x * l->xf.sx) * 640 / w;
+	*fy = (l->xf.oy + y * l->xf.sy) * 480 / h;
+}
+
+/* the map choice's details in the side column */
+static void map_side(lobby_t *l)
+{
+	uin_flyout_t *f = &l->fly;
+	int m = f->n ? l->fly_val[f->focus] : -1;
+	memset(f->side_text, 0, sizeof(f->side_text));
+	if (m < 0)
+		return;
+	map_title(map_ids[l->maps[m]], f->side_text[0], sizeof(f->side_text[0]));
+	Str_Copy(f->side_text[1], l->waypoints[m] ? "BOTS CAN PLAY" : "NO BOT ROUTES", sizeof(f->side_text[1]));
+}
+
+static int add_choice(lobby_t *l, const char *label, int value)
+{
+	int k = uin_fly_add(&l->fly, label);
+	if (k >= 0)
+		l->fly_val[k] = value;
+	return k;
+}
+
+static void open_fly(lobby_t *l, int row)
+{
+	uin_flyout_t *f = &l->fly;
+	float x, y;
+	char label[28];
+	int cur = 0, k;
+	fly_point(l, MENU_X, row_top(row), &x, &y);
+	uin_fly_open(f, row == ROW_START ? "LEAVE" : row_label[row], x, y);
+	l->fly_row = row;
+	switch (row) {
+	case ROW_RULESET:
+		for (int i = 0; i < NUM_RULESETS; i++)
+			if ((k = add_choice(l, rulesets[i].label, i)) >= 0 && i == l->rs)
+				cur = k;
+		Str_Copy(f->help, "THE RULES OF THE GAME", sizeof(f->help));
+		break;
+	case ROW_MAP:
+		for (int i = 0; i < l->nummaps; i++) {
+			if (l->bots && !l->waypoints[i])
+				continue; /* with bots on, only maps they can find their way round */
+			map_title(map_ids[l->maps[i]], label, sizeof(label));
+			if ((k = add_choice(l, label, i)) >= 0 && i == l->mapi)
+				cur = k;
+		}
+		f->side = f->side_slot = true;
+		Str_Copy(f->help, l->bots ? "MAPS THE BOTS CAN PLAY" : "WHERE TO PLAY", sizeof(f->help));
+		break;
+	case ROW_TIME:
+		for (int i = 0; i < (int)BW_ARRAY_COUNT(time_presets); i++) {
+			if (time_presets[i])
+				snprintf(label, sizeof(label), "%d MIN", time_presets[i]);
+			else
+				Str_Copy(label, "NONE", sizeof(label));
+			if ((k = add_choice(l, label, time_presets[i])) >= 0 && time_presets[i] <= l->tl)
+				cur = k;
+		}
+		Str_Copy(f->help, "THE GAME ENDS AFTER THIS", sizeof(f->help));
+		break;
+	case ROW_FRAGS:
+		for (int i = 0; i < (int)BW_ARRAY_COUNT(frag_presets); i++) {
+			if (frag_presets[i])
+				snprintf(label, sizeof(label), "%d", frag_presets[i]);
+			else
+				Str_Copy(label, "NONE", sizeof(label));
+			if ((k = add_choice(l, label, frag_presets[i])) >= 0 && frag_presets[i] <= l->fl)
+				cur = k;
+		}
+		Str_Copy(f->help, "THE FIRST TO THIS MANY WINS", sizeof(f->help));
+		break;
+	case ROW_BOTS:
+		for (int b = 0; b <= max_bots(l); b++) {
+			if (b)
+				snprintf(label, sizeof(label), "%d", b);
+			else
+				Str_Copy(label, "OFF", sizeof(label));
+			if ((k = add_choice(l, label, b)) >= 0 && b == l->bots)
+				cur = k;
+		}
+		Str_Copy(f->help, "COMPUTER PLAYERS TO FILL THE GAME", sizeof(f->help));
+		break;
+	case ROW_SKILL:
+		for (int i = 0; i < 3; i++)
+			if ((k = add_choice(l, skill_label[i], i + 1)) >= 0 && i + 1 == l->skill)
+				cur = k;
+		Str_Copy(f->help, "HOW WELL THE BOTS PLAY", sizeof(f->help));
+		break;
+	default: /* ROW_START: B on the lobby asks first */
+		add_choice(l, "LEAVE", 0);
+		add_choice(l, "STAY", 1);
+		cur = 1; /* STAY first */
+		Str_Copy(f->help, "LEAVE THE LOBBY?", sizeof(f->help));
+		break;
+	}
+	uin_fly_focus(f, cur);
+	if (row == ROW_MAP)
+		map_side(l);
+}
+
+/* the picked choice into the settings, as left/right would set them */
+static void apply_fly(uin_view_t *v)
+{
+	lobby_t *l = UIN_STATE(v, lobby_t);
+	int value = l->fly_val[l->fly.focus];
+	double t = uin_now();
+	switch (l->fly_row) {
+	case ROW_RULESET:
+		l->rs = value, l->dirty_rs = t;
+		break;
+	case ROW_MAP:
+		l->mapi = value, l->dirty_map = t;
+		break;
+	case ROW_TIME:
+		l->tl = value, l->dirty_lim = t;
+		break;
+	case ROW_FRAGS:
+		l->fl = value, l->dirty_lim = t;
+		break;
+	case ROW_BOTS:
+		l->bots = value;
+		fit_map_to_bots(l);
+		break;
+	case ROW_SKILL:
+		l->skill = value;
+		break;
+	default:
+		if (value == 0)
+			uin_query(v, "lobby_action:close"); /* WC_Frame reopens the title once the lobby is gone */
+		break;
+	}
+}
+
 /* START GAME, CANCEL, or READY for a guest */
 static void press_start(uin_view_t *v)
 {
@@ -433,36 +576,28 @@ static void press_start(uin_view_t *v)
 	}
 }
 
-static void leave_key(uin_view_t *v, int action)
+static void fly_key(uin_view_t *v, int action)
 {
 	lobby_t *l = UIN_STATE(v, lobby_t);
-	if (uin_now() - l->leave_opened < UIN_FADE_S)
+	int r;
+	if (uin_now() - l->fly.opened < UIN_FADE_S)
 		return;
-	if (action == UIN_A_UP || action == UIN_A_DOWN || action == UIN_A_LEFT || action == UIN_A_RIGHT) {
-		l->lfocus ^= 1;
-		uin_sound(UIN_SND_MOVE);
-	} else if (action == UIN_A_BACK) {
+	r = uin_fly_key(&l->fly, action);
+	if (r == UIN_FLY_PICKED)
+		apply_fly(v);
+	if (r != UIN_FLY_NONE)
 		l->leave = false;
-		uin_sound(UIN_SND_BACK);
-	} else if (action == UIN_A_ACCEPT) {
-		l->leave = false;
-		if (l->lfocus == 0) {
-			uin_sound(UIN_SND_BACK);
-			/* WC_Frame reopens the title once the lobby is gone */
-			uin_query(v, "lobby_action:close");
-		} else {
-			uin_sound(UIN_SND_ACCEPT);
-		}
-	}
+	else if (l->fly_row == ROW_MAP)
+		map_side(l);
 }
 
 static void lobby_key(uin_view_t *v, int action, int key, bool repeat)
 {
 	lobby_t *l = UIN_STATE(v, lobby_t);
 	(void)key;
-	if (l->leave) {
-		if (!repeat)
-			leave_key(v, action);
+	if (l->fly.open) {
+		if (!repeat || action == UIN_A_UP || action == UIN_A_DOWN)
+			fly_key(v, action);
 		return;
 	}
 	switch (action) {
@@ -482,8 +617,8 @@ static void lobby_key(uin_view_t *v, int action, int key, bool repeat)
 			break;
 		if (l->focus == ROW_START)
 			press_start(v);
-		else if (row_enabled(l, l->focus) && step_value(l, 1))
-			uin_sound(UIN_SND_MOVE);
+		else if (row_enabled(l, l->focus))
+			open_fly(l, l->focus);
 		break;
 	case UIN_A_START:
 		if (!repeat)
@@ -497,10 +632,8 @@ static void lobby_key(uin_view_t *v, int action, int key, bool repeat)
 		break;
 	case UIN_A_BACK:
 		if (!repeat) {
-			uin_sound(UIN_SND_BACK);
 			l->leave = true;
-			l->lfocus = 1; /* STAY first */
-			l->leave_opened = uin_now();
+			open_fly(l, ROW_START);
 		}
 		break;
 	default:
@@ -618,10 +751,13 @@ static void draw_rows(const lobby_t *l, float a)
 {
 	bool locked = !(l->host && l->can_change);
 	float by = bar_y(l);
-	d_fill(MENU_X, by, MENU_W, l->focus == ROW_START ? START_H : ROW_H, uin_col_alpha(COL_BAR, a));
-	for (int r = 0; r < ROW_START; r++) {
+	/* an open flyout covers its row and the ones under it (ODST) */
+	int under = l->fly.open ? l->fly_row : NUM_ROWS;
+	if (!l->fly.open)
+		d_fill(MENU_X, by, MENU_W, l->focus == ROW_START ? START_H : ROW_H, uin_col_alpha(COL_BAR, a));
+	for (int r = 0; r < BW_MIN(under, ROW_START); r++) {
 		float y = row_top(r) + ROW_H / 2;
-		bool f = l->focus == r;
+		bool f = l->focus == r && !l->fly.open; /* no bar under a flyout: plain text */
 		uint32_t c = uin_col_alpha(f ? COL_FOCUS_TEXT : row_enabled(l, r) ? COL_TEXT : COL_DISABLED, a);
 		char value[40];
 		float vw;
@@ -635,6 +771,8 @@ static void draw_rows(const lobby_t *l, float a)
 			arrow(MENU_X + MENU_W - 15, y, 1, c);
 		}
 	}
+	if (under <= ROW_START)
+		return;
 	d_text(UIN_F_STD16, MENU_X + 6, row_top(ROW_START) + START_H / 2, start_label(l), UIN_LEFT | UIN_MIDDLE,
 	       uin_col_alpha(l->focus == ROW_START ? COL_FOCUS_TEXT : COL_TEXT, a));
 }
@@ -770,28 +908,13 @@ static void draw_status(const lobby_t *l, float a)
 	d_text(UIN_F_INTER10, 54, y, line, UIN_LEFT | UIN_TOP, uin_col_alpha(COL_SOFT, a));
 }
 
-static void draw_leave(const lobby_t *l, float a)
-{
-	/* the title's dialog look, in the middle of the frame */
-	const float x = LEAVE_X, y = LEAVE_Y, w = 300, h = LEAVE_H;
-	d_fill(0, 0, 960, 720, UIN_HEXA(0x000000, 0.5f * a));
-	d_fill(x, y, w, h, UIN_HEXA(0x242424, 0.97f * a));
-	d_fill(x, y, w, 2, uin_col_alpha(0x898989ffu, a));
-	d_fill(x, y + h - 2, w, 2, uin_col_alpha(0x898989ffu, a));
-	d_text(UIN_F_TG15, x + 15, y + 12, "LEAVE LOBBY?", UIN_LEFT | UIN_TOP, uin_col_alpha(COL_SOFT, a));
-	/* what leaving does (lobby-menu app.js LeaveConfirm): a host's lobby
-	 * ends for every guest */
-	d_text(UIN_F_INTER10, x + 15, y + 40,
-	       l->host ? "Leaving closes your lobby for everyone." : "You will return to the title menu.",
-	       UIN_LEFT | UIN_TOP, uin_col_alpha(COL_SOFT, a));
-}
-
 static void lobby_draw(uin_view_t *v, float x, float y, float w, float h)
 {
 	lobby_t *l = UIN_STATE(v, lobby_t);
 	float a = v->fade;
 	uin_xf_t xf;
 	uin_xf_fit(&xf, UIN_FRAME_LOBBY_W, UIN_FRAME_LOBBY_H, x, y, w, h);
+	l->xf = xf;
 	d_xf(&xf);
 	/* bgPanel: #3d3d3d at 0.7, faded in over its top 4.8% and out over its
 	 * last 5% (lobby-menu.css .bg-panel) */
@@ -807,22 +930,13 @@ static void lobby_draw(uin_view_t *v, float x, float y, float w, float h)
 		draw_chat(l, a);
 		draw_status(l, a);
 	}
-	if (l->leave) {
-		float la = BW_CLAMP((float)((uin_now() - l->leave_opened) / UIN_FADE_S), 0.0f, 1.0f);
-		draw_leave(l, la);
-		for (int i = 0; i < 2; i++) {
-			float ry = LEAVE_Y + LEAVE_ROWS + 24.0f * i;
-			bool f = l->lfocus == i;
-			if (f)
-				d_fill(336, ry, 288, 22, uin_col_alpha(COL_BAR, la));
-			d_text(UIN_F_STD8, 348, ry + 11, i ? "STAY" : "LEAVE", UIN_LEFT | UIN_MIDDLE,
-			       uin_col_alpha(f ? COL_FOCUS_TEXT : COL_TEXT, la));
-		}
-	}
 	d_xf(NULL);
-	if (l->leave)
+	if (l->fly.open) {
+		/* the lobby dimmed behind the flyout, with the flyout's hints */
+		uin_fly_dim(w, h);
 		uin_footer(w, h, "A=SELECT B=BACK");
-	else if (l->host)
+		uin_fly_draw(&l->fly, w, h);
+	} else if (l->host)
 		uin_footer(w, h, l->focus == ROW_START ? "A=START B=LEAVE" : "A=CHANGE B=LEAVE");
 	else
 		uin_footer(w, h, local_ready(l) ? "A=NOT_READY B=LEAVE" : "A=READY B=LEAVE");

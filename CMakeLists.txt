@@ -362,6 +362,7 @@ elseif(BULWARK_UI_NATIVE)
 		src/ui/uin_pause.c
 		src/ui/uin_hero.c
 		src/ui/uin_misc.c
+		src/ui/uin_flyout.c
 		src/ui/ui_qc.c)
 	target_link_libraries(bwui PUBLIC bwserver)
 	# PUBLIC: the client (cl_input.c, cl_lobby.c, later cl_menu.c and

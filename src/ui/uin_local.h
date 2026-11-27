@@ -174,6 +174,35 @@ bool uin_loading_draw(float w, float h);
  * UIN_FOOTER_BASELINE (scaled to the screen): spec lists button=label
  * pairs, "A=SELECT B=BACK X=READY"; labels use '_' for spaces */
 void uin_footer(float w, float h, const char *spec);
+
+/* --- uin_flyout.c: Halo 3: ODST's leaf menus for a screen's choices ----------------------
+ * A screen keeps a uin_flyout_t in its state, opens it from a row (in the
+ * 640 x 480 frame) and fills it, passes keys to uin_fly_key while it is
+ * open, and draws it last: uin_fly_dim over the screen, the screen's own
+ * hints for the flyout, then uin_fly_draw. */
+#define UIN_FLY_MAX 16
+#define UIN_FLY_SIDE_LINES 3
+typedef struct {
+	bool open;
+	bool side, side_slot; /* the dark right column, and its image slot */
+	bool disabled;        /* nothing can be picked (a list still searching) */
+	int n, focus, first;  /* choices, the focused one, the first shown */
+	float row_x, row_y;   /* the row that opened it */
+	double opened;
+	char title[28];
+	char items[UIN_FLY_MAX][28];
+	char empty[28];       /* shown when there are no choices */
+	char help[64];
+	char side_text[UIN_FLY_SIDE_LINES][28];
+} uin_flyout_t;
+enum { UIN_FLY_NONE, UIN_FLY_PICKED, UIN_FLY_CLOSED };
+void uin_fly_open(uin_flyout_t *f, const char *title, float row_x, float row_y);
+int uin_fly_add(uin_flyout_t *f, const char *label); /* its index, or -1 when full */
+void uin_fly_focus(uin_flyout_t *f, int item);
+/* UIN_FLY_PICKED (f->focus is the choice) or UIN_FLY_CLOSED once it shuts */
+int uin_fly_key(uin_flyout_t *f, int action);
+void uin_fly_dim(float w, float h);
+void uin_fly_draw(const uin_flyout_t *f, float w, float h);
 /* one button prompt (disc and label) ending at right on the baseline base,
  * through the current transform, for a dialog's own hints; returns its
  * left edge */

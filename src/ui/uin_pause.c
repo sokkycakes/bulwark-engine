@@ -55,8 +55,9 @@ typedef struct {
 	bool join;            /* no team yet in team rules: the hero row joins one */
 	bool no_heroes;       /* the rules name teams but let them play no hero */
 	char votes_y[8], votes_n[8];
-	bool confirm;         /* the Leave Game question is up */
-	int confirm_focus;    /* 0 LEAVE, 1 STAY */
+	bool confirm;         /* the Leave Game question is up, as a flyout */
+	uin_flyout_t fly;
+	uin_xf_t xf;          /* the frame as last drawn, for placing the flyout */
 } pause_t;
 
 /* --- data ----------------------------------------------------------------------------- */
@@ -128,6 +129,22 @@ static void move_focus(pause_t *p, int to)
 	uin_sound(UIN_SND_MOVE);
 }
 
+/* LEAVE GAME's question: a flyout from its row (uin_flyout.c) */
+static void open_confirm(pause_t *p)
+{
+	int w, h;
+	float x, y;
+	R_GetSize(&w, &h);
+	x = (p->xf.ox + P_ROW_X * p->xf.sx) * 640 / w;
+	y = (p->xf.oy + row_y[p->focus] * p->xf.sy) * 480 / h;
+	p->confirm = true;
+	uin_fly_open(&p->fly, "LEAVE", x, y);
+	uin_fly_add(&p->fly, "LEAVE");
+	uin_fly_add(&p->fly, "STAY");
+	uin_fly_focus(&p->fly, 1); /* STAY: a stray A doesn't end the game */
+	Str_Copy(p->fly.help, "YOU WILL LEAVE THE MATCH", sizeof(p->fly.help));
+}
+
 static void activate(pause_t *p)
 {
 	uin_sound(UIN_SND_ACCEPT);
@@ -149,8 +166,7 @@ static void activate(pause_t *p)
 		uin_cmd("menu_options\n");
 		break;
 	case ITEM_LEAVE:
-		p->confirm = true;
-		p->confirm_focus = 1; /* STAY: a stray A doesn't end the game */
+		open_confirm(p);
 		break;
 	}
 }
@@ -163,27 +179,14 @@ static void pause_key(uin_view_t *v, int action, int key, bool repeat)
 	if (key == K_ESCAPE)
 		return;
 	if (p->confirm) {
-		switch (action) {
-		case UIN_A_UP: case UIN_A_DOWN: case UIN_A_LEFT: case UIN_A_RIGHT:
-			p->confirm_focus ^= 1;
-			uin_sound(UIN_SND_MOVE);
-			break;
-		case UIN_A_ACCEPT:
-			if (p->confirm_focus == 0) {
-				uin_sound(UIN_SND_ACCEPT);
-				/* pause-menu/index.html's Leave Game, in its order */
-				uin_cmd("lobby_close\ndisconnect\nwebcore_closemenu\n");
-			} else {
-				uin_sound(UIN_SND_BACK);
-			}
+		int r;
+		if (uin_now() - p->fly.opened < UIN_FADE_S)
+			return;
+		r = uin_fly_key(&p->fly, action == UIN_A_START ? UIN_A_BACK : action);
+		if (r == UIN_FLY_PICKED && p->fly.focus == 0)
+			uin_cmd("lobby_close\ndisconnect\nwebcore_closemenu\n"); /* pause-menu/index.html's Leave Game, in its order */
+		if (r != UIN_FLY_NONE)
 			p->confirm = false;
-			break;
-		case UIN_A_BACK:
-		case UIN_A_START:
-			uin_sound(UIN_SND_BACK);
-			p->confirm = false;
-			break;
-		}
 		return;
 	}
 	switch (action) {
@@ -237,31 +240,13 @@ static void draw_focus_bar(float x, float y, float w, float h, float edge, float
 	}
 }
 
-static void draw_confirm(pause_t *p, float fade)
-{
-	/* a small box over the panel, in the error dialog's style (design 6.5) */
-	static const char *const choice[] = {"LEAVE", "STAY"};
-	const float bx = 440, by = 250, bw = 400, bh = 190;
-	d_fill(bx, by, bw, bh, uin_col_alpha(UIN_HEXA(0x1a1a1a, 0.92f), fade));
-	d_fill(bx, by, bw, 2, uin_col_alpha(UIN_COL_ACCENT, fade));
-	d_text(UIN_F_TG15, bx + 24, by + 22, "LEAVE GAME?", UIN_LEFT | UIN_TOP, uin_col_alpha(0xffffffffu, fade));
-	d_text(UIN_F_INTER10, bx + 24, by + 58, "You will leave the match.", UIN_LEFT | UIN_TOP,
-	       uin_col_alpha(0xd0d0d0ffu, fade));
-	for (int i = 0; i < 2; i++) {
-		float ry = by + 96 + i * 40;
-		if (p->confirm_focus == i)
-			draw_focus_bar(bx + 16, ry, bw - 32, P_ROW_H, 2, fade);
-		d_text_ex(UIN_F_TG15, bx + 16 + P_LABEL_X, ry + P_LABEL_Y, choice[i], UIN_LEFT | UIN_TOP,
-		          uin_col_alpha(0xffffffffu, fade), 0.1f, 0);
-	}
-}
-
 static void pause_draw(uin_view_t *v, float x, float y, float w, float h)
 {
 	pause_t *p = UIN_STATE(v, pause_t);
 	uin_xf_t xf;
 	float fade = v->fade, edge, bar_y, t;
 	uin_xf_stretch(&xf, UIN_FRAME_PAUSE_W, UIN_FRAME_PAUSE_H, x, y, w, h);
+	p->xf = xf;
 	d_xf(&xf);
 	/* one screen pixel tall, whatever the scale (max(1px, 100vh / 720)) */
 	edge = 1 / xf.sy;
@@ -319,10 +304,15 @@ static void pause_draw(uin_view_t *v, float x, float y, float w, float h)
 		d_text_ex(UIN_F_TG15, P_ROW_X + P_LABEL_X, row_y[i] + P_LABEL_Y, label, UIN_LEFT | UIN_TOP,
 		          uin_col_alpha(p->confirm ? 0x808080ffu : 0xffffffffu, fade), 0.1f, 0);
 	}
-	if (p->confirm)
-		draw_confirm(p, fade);
 	d_xf(NULL);
-	uin_footer(w, h, p->confirm ? "A=SELECT B=BACK" : "A=SELECT B=RETURN");
+	if (!p->confirm) {
+		uin_footer(w, h, "A=SELECT B=RETURN");
+		return;
+	}
+	/* the pause page dimmed behind the question, with its hints */
+	uin_fly_dim(w, h);
+	uin_footer(w, h, "A=SELECT B=BACK");
+	uin_fly_draw(&p->fly, w, h);
 }
 
 const uin_screen_t uin_pause_screen = {"pause", pause_open, NULL, pause_key, pause_frame, pause_draw};
