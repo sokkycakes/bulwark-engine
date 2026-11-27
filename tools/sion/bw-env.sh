@@ -46,7 +46,7 @@ bw_av_start() {
 	done
 }
 bw_run() {
-	set -- "$B/game/bulwark/bulwark" -basedir "$B/game" -game base -game stbuilt $(cat $B/args.txt 2> /dev/null) "$@"
+	set -- "$B/game/bulwark/bulwark" -basedir "$B/game" -game base $(cat $B/args.txt 2> /dev/null) "$@"
 	if [ "$BULWARK_KMS_MODE" != 0 ] && [ -n "$KMS_MODE" ]; then
 		# SDL's KMS/DRM sets the display mode closest to the window's size
 		w=${KMS_MODE%%x*} h=${KMS_MODE#*x}
