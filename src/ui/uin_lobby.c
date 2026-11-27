@@ -42,6 +42,40 @@
 #define PLATE_GAP 3.0f
 #define MAX_PLATES 6
 
+/* --- the 4:3 480i layout after Halo: Reach's custom-game lobby (ui_lobby_reach 1) ---------
+ * Reach's 4:3 positions (its 960 x 720 numbers x 2/3) in a 640 x 480 frame,
+ * kept inside the 480i title-safe area (64,48 to 576,432): breadcrumb, map
+ * panel, status line, the rows with a help line for the selected one, the
+ * roster in the right column and the button prompts under it. No chat.
+ * Positions only: nothing of Reach's art. */
+#define R_CRUMB_Y 50.0f
+#define R_MAP_X 64.0f
+#define R_MAP_Y 72.0f
+#define R_MAP_W 287.0f
+#define R_MAP_H 118.0f
+#define R_STATUS_Y 252.0f
+#define R_ROW_X 65.0f
+#define R_ROW_Y 268.0f
+#define R_ROW_W 286.0f
+#define R_ROW_H 16.0f     /* the 16 px face; seven rows end at 380 */
+#define R_HELP_Y 385.0f
+#define R_HELP_W 266.0f
+#define R_ROSTER_X 359.0f
+#define R_ROSTER_Y 48.0f
+#define R_ROSTER_W 217.0f
+#define R_PLATES_Y 72.0f
+#define R_PLATE_H 18.0f
+#define R_PLATE_GAP 1.5f  /* sixteen slots end at 384 */
+#define R_PROMPT_Y 403.0f
+
+static bool reach(void)
+{
+	static cvar_t *cv;
+	if (!cv)
+		cv = Cvar_Get("ui_lobby_reach", "0", 0, "Native UI: 1 lays the lobby out as Halo: Reach's 4:3 custom-game lobby");
+	return cv->ivalue != 0;
+}
+
 #define COL_BAR 0xbfbfbfffu
 #define COL_TEXT 0xffffffffu
 #define COL_FOCUS_TEXT 0x404040ffu
@@ -327,7 +361,14 @@ static bool row_enabled(const lobby_t *l, int row)
 	return l->host && l->can_change;
 }
 
-static float row_top(int row) { return row == ROW_START ? MENU_Y + ROW_START * ROW_H + START_GAP : MENU_Y + row * ROW_H; }
+static float row_top(int row)
+{
+	if (reach())
+		return R_ROW_Y + row * R_ROW_H; /* START GAME is the list's last row */
+	return row == ROW_START ? MENU_Y + ROW_START * ROW_H + START_GAP : MENU_Y + row * ROW_H;
+}
+
+static float row_x(void) { return reach() ? R_ROW_X : MENU_X; }
 
 static float bar_y(const lobby_t *l)
 {
@@ -447,7 +488,7 @@ static void open_fly(lobby_t *l, int row)
 	float x, y;
 	char label[28];
 	int cur = 0, k;
-	fly_point(l, MENU_X, row_top(row), &x, &y);
+	fly_point(l, row_x(), row_top(row), &x, &y);
 	uin_fly_open(f, row == ROW_START ? "LEAVE" : row_label[row], x, y);
 	l->fly_row = row;
 	switch (row) {
@@ -908,11 +949,178 @@ static void draw_status(const lobby_t *l, float a)
 	d_text(UIN_F_INTER10, 54, y, line, UIN_LEFT | UIN_TOP, uin_col_alpha(COL_SOFT, a));
 }
 
+/* --- the Reach 4:3 layout's drawing (640 x 480 frame) ------------------------------------ */
+
+static const char *const reach_help[NUM_ROWS] = {
+	"Choose the rules this lobby plays.", "Choose the map.", "Set how long a game lasts.",
+	"Set the score that wins the game.", "Fill the game with bots.", "Choose how well the bots play.",
+	"Start the game for everyone in the lobby.",
+};
+
+static void reach_preview(const lobby_t *l, float a)
+{
+	char line[64], name[48], fitted[48];
+	const char *rs = l->rs >= 0 ? rulesets[l->rs].label : l->ruleset;
+	d_text(UIN_F_TG15, R_MAP_X, R_CRUMB_Y, "MAIN MENU", UIN_LEFT | UIN_TOP, UIN_HEXA(0xffffff, 0.45f * a));
+	d_fill(R_MAP_X, R_MAP_Y, R_MAP_W, R_MAP_H, UIN_HEXA(0x3e3e3e, 0.65f * a));
+	d_text(UIN_F_INTER10, R_MAP_X + 6, R_MAP_Y + 6, rs[0] ? rs : "Waiting for settings", UIN_LEFT | UIN_TOP,
+	       UIN_HEXA(0xffffff, 0.7f * a));
+	if (l->tl)
+		snprintf(line, sizeof(line), "%d minute time limit", l->tl);
+	else
+		Str_Copy(line, "No time limit", sizeof(line));
+	d_text(UIN_F_INTER10, R_MAP_X + 6, R_MAP_Y + 20, line, UIN_LEFT | UIN_TOP, UIN_HEXA(0xffffff, 0.7f * a));
+	if (l->fl)
+		snprintf(line, sizeof(line), "%d frag limit", l->fl);
+	else
+		Str_Copy(line, "No frag limit", sizeof(line));
+	d_text(UIN_F_INTER10, R_MAP_X + 6, R_MAP_Y + 34, line, UIN_LEFT | UIN_TOP, UIN_HEXA(0xffffff, 0.7f * a));
+	/* the map's name over the panel's lower part, as Reach's title text */
+	map_title(l->mapi >= 0 ? map_ids[l->maps[l->mapi]] : l->map, name, sizeof(name));
+	d_text(UIN_F_INTERB26, R_MAP_X + 6, 149, d_text_fit(UIN_F_INTERB26, name, to_px(R_MAP_W - 12), fitted, sizeof(fitted)),
+	       UIN_LEFT | UIN_MIDDLE, UIN_HEXA(0xffffff, 0.8f * a));
+}
+
+static void reach_status(const lobby_t *l, float a)
+{
+	char line[128], fitted[128];
+	if (l->error[0])
+		Str_Copy(line, l->error, sizeof(line));
+	else if (!strcmp(l->phase, "COUNTDOWN") && l->remaining >= 0)
+		snprintf(line, sizeof(line), "%s: %d", l->status, (int)(l->remaining + 0.99));
+	else
+		Str_Copy(line, l->status, sizeof(line));
+	d_text(UIN_F_INTER10, R_ROW_X, R_STATUS_Y, d_text_fit(UIN_F_INTER10, line, to_px(R_ROW_W - 11), fitted, sizeof(fitted)),
+	       UIN_LEFT | UIN_TOP, uin_col_alpha(l->error[0] ? COL_ERROR : COL_SOFT, a));
+}
+
+static void reach_rows(const lobby_t *l, float a)
+{
+	bool locked = !(l->host && l->can_change);
+	int under = l->fly.open ? l->fly_row : NUM_ROWS; /* an open flyout covers its row and those under it */
+	if (!l->fly.open)
+		d_fill(R_ROW_X, bar_y(l), R_ROW_W, R_ROW_H, uin_col_alpha(COL_BAR, a));
+	if (locked) {
+		d_fill(R_ROW_X, R_ROW_Y, R_ROW_W, ROW_START * R_ROW_H, uin_col_alpha(0x3d3d3dffu, a));
+		d_text(UIN_F_INTER10, R_ROW_X + R_ROW_W / 2, R_ROW_Y + ROW_START * R_ROW_H / 2, "Lobby settings locked to Host.",
+		       UIN_CENTER | UIN_MIDDLE, uin_col_alpha(COL_TEXT, a));
+	}
+	for (int r = 0; r < BW_MIN(under, ROW_START); r++) {
+		float y = row_top(r) + R_ROW_H / 2;
+		bool f = l->focus == r && !l->fly.open;
+		uint32_t c = uin_col_alpha(f ? COL_FOCUS_TEXT : row_enabled(l, r) ? COL_TEXT : COL_DISABLED, a);
+		char value[40], fitted[40];
+		float vw;
+		if (locked)
+			break;
+		d_text(UIN_F_STD16, R_ROW_X + 6, y, row_label[r], UIN_LEFT | UIN_MIDDLE, c);
+		value_text(l, r, value, sizeof(value));
+		vw = d_text(UIN_F_STD16, R_ROW_X + R_ROW_W - 14, y, d_text_fit(UIN_F_STD16, value, to_px(130), fitted, sizeof(fitted)),
+		            UIN_RIGHT | UIN_MIDDLE, c);
+		if (f) {
+			arrow(R_ROW_X + R_ROW_W - 23 - to_frame(vw), y, -1, c);
+			arrow(R_ROW_X + R_ROW_W - 10, y, 1, c);
+		}
+	}
+	if (under > ROW_START)
+		d_text(UIN_F_STD16, R_ROW_X + 6, row_top(ROW_START) + R_ROW_H / 2, start_label(l), UIN_LEFT | UIN_MIDDLE,
+		       uin_col_alpha(l->focus == ROW_START && !l->fly.open ? COL_FOCUS_TEXT : COL_TEXT, a));
+	/* Reach's list help: the selected row's, or the guest's */
+	uin_text_wrap(UIN_F_INTER10, locked ? "The host chooses the game. Start game when you're ready." : reach_help[l->focus],
+	              R_ROW_X, R_HELP_Y, R_HELP_W, 13, 3, UIN_HEXA(0xffffff, 0.65f * a));
+}
+
+static void reach_roster(const lobby_t *l, float a)
+{
+	char count[24], name[40];
+	const char *net = !strcmp(l->network, "offline") ? "OFFLINE" : !strcmp(l->network, "online") ? "ONLINE" : "SYSTEM LINK";
+	d_fill(R_ROSTER_X, R_ROSTER_Y, R_ROSTER_W, 22, UIN_HEXA(0x242424, 0.72f * a));
+	d_text(UIN_F_INTER10, R_ROSTER_X + 6, R_ROSTER_Y + 11, net, UIN_LEFT | UIN_MIDDLE, uin_col_alpha(COL_TEXT, a));
+	snprintf(count, sizeof(count), "%d / %d", l->numplayers, l->max);
+	d_text(UIN_F_INTERB10, R_ROSTER_X + R_ROSTER_W - 6, R_ROSTER_Y + 11, count, UIN_RIGHT | UIN_MIDDLE,
+	       uin_col_alpha(COL_SOFT, a));
+	/* sixteen slots, the most a lobby seats, all inside the column */
+	for (int i = 0; i < l->numplayers && i < MAX_PLAYERS; i++) {
+		char upper[32];
+		size_t n = 0;
+		float py = R_PLATES_Y + i * (R_PLATE_H + R_PLATE_GAP);
+		for (const char *p = l->players[i].name; *p && n + 1 < sizeof(upper); p++)
+			upper[n++] = (char)toupper((unsigned char)*p);
+		upper[n] = 0;
+		d_fill(R_ROSTER_X, py, R_ROSTER_W, R_PLATE_H, uin_col_alpha(0x515151ffu, a));
+		if (l->players[i].host)
+			d_fill(R_ROSTER_X, py, 3, R_PLATE_H, uin_col_alpha(UIN_COL_FOCUS, a));
+		d_text(UIN_F_INTERB10, R_ROSTER_X + 8, py + R_PLATE_H / 2, d_text_fit(UIN_F_INTERB10, upper, to_px(150), name, sizeof(name)),
+		       UIN_LEFT | UIN_MIDDLE, uin_col_alpha(l->players[i].connected ? COL_TEXT : COL_DISABLED, a));
+		if (l->players[i].ready)
+			d_text(UIN_F_INTER10, R_ROSTER_X + R_ROSTER_W - 6, py + R_PLATE_H / 2, "READY", UIN_RIGHT | UIN_MIDDLE,
+			       uin_col_alpha(COL_READY, a));
+	}
+}
+
+/* one prompt: the pad's glyph (or its letter in a disc), then the label;
+ * returns where the next one goes */
+static float reach_prompt(const char *key, const char *label, float x, float a)
+{
+	char letter[16];
+	int g = uin_pad_glyph(key, letter, sizeof(letter));
+	if (g)
+		d_pic(g, x, R_PROMPT_Y, 18, 18, 0, 0, 1, 1, uin_col_alpha(0xffffffffu, a));
+	else {
+		d_fill(x, R_PROMPT_Y, 18, 18, UIN_HEXA(0xffffff, 0.2f * a));
+		d_text(UIN_F_INTERB10, x + 9, R_PROMPT_Y + 9, letter, UIN_CENTER | UIN_MIDDLE, uin_col_alpha(COL_TEXT, a));
+	}
+	return x + 22 + to_frame(d_text(UIN_F_STD16, x + 22, R_PROMPT_Y + 9, label, UIN_LEFT | UIN_MIDDLE,
+	                                uin_col_alpha(COL_TEXT, a))) + 14;
+}
+
+static void reach_prompts(const lobby_t *l, float a)
+{
+	float x = R_ROSTER_X;
+	const char *accept = l->fly.open ? "SELECT" : l->host ? (l->focus == ROW_START ? "START" : "SELECT")
+	                                    : local_ready(l) ? "NOT READY" : "READY";
+	x = reach_prompt("GP_A", accept, x, a);
+	reach_prompt("GP_B", l->fly.open ? "BACK" : "LEAVE", x, a);
+}
+
+static void reach_draw(lobby_t *l, float x, float y, float w, float h, float a)
+{
+	uin_xf_t xf;
+	uin_xf_stretch(&xf, 640, 480, x, y, w, h);
+	l->xf = xf;
+	d_xf(&xf);
+	/* the left column's panel, as the page's .bg-panel */
+	d_fill(58, 44, 300, 392, UIN_HEXA(0x3d3d3d, 0.7f * a));
+	if (l->have) {
+		reach_preview(l, a);
+		reach_status(l, a);
+		reach_rows(l, a);
+		reach_roster(l, a);
+	}
+	d_xf(NULL);
+	if (l->fly.open) {
+		/* the lobby dimmed behind the flyout; the prompts stay over the dim */
+		uin_fly_dim(w, h);
+		d_xf(&xf);
+		reach_prompts(l, 1);
+		d_xf(NULL);
+		uin_fly_draw(&l->fly, w, h);
+		return;
+	}
+	d_xf(&xf);
+	reach_prompts(l, a);
+	d_xf(NULL);
+}
+
 static void lobby_draw(uin_view_t *v, float x, float y, float w, float h)
 {
 	lobby_t *l = UIN_STATE(v, lobby_t);
 	float a = v->fade;
 	uin_xf_t xf;
+	if (reach()) {
+		reach_draw(l, x, y, w, h, a);
+		return;
+	}
 	uin_xf_fit(&xf, UIN_FRAME_LOBBY_W, UIN_FRAME_LOBBY_H, x, y, w, h);
 	l->xf = xf;
 	d_xf(&xf);

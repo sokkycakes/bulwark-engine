@@ -81,12 +81,12 @@ static void layout(const uin_flyout_t *f, float *x, float *tab_y, float *y, int 
 	*y = floorf(BW_MAX(y0, BW_MIN(f->row_y, y1 - h)));
 }
 
-/* up to two lines of help, broken between words, in the 16 px face */
-static void draw_help(const char *help, float x, float y, float w, uint32_t c)
+/* up to max_lines of text in face, broken between words, line_h apart */
+void uin_text_wrap(int face, const char *text, float x, float y, float w, float line_h, int max_lines, uint32_t c)
 {
-	char line[64];
-	const char *p = help;
-	for (int n = 0; n < 2 && *p; n++) {
+	char line[96];
+	const char *p = text;
+	for (int n = 0; n < max_lines && *p; n++) {
 		size_t len = 0, fit = 0;
 		while (p[len]) {
 			size_t next = len;
@@ -96,7 +96,7 @@ static void draw_help(const char *help, float x, float y, float w, uint32_t c)
 				break;
 			memcpy(line, p, next);
 			line[next] = 0;
-			if (d_text_width(UIN_F_STD16, line, 0) > w && fit)
+			if (d_text_width(face, line, 0) > w && fit)
 				break;
 			fit = next;
 			len = next;
@@ -108,9 +108,9 @@ static void draw_help(const char *help, float x, float y, float w, uint32_t c)
 			fit = BW_MIN(strlen(p), sizeof(line) - 1);
 		memcpy(line, p, fit);
 		line[fit] = 0;
-		if (n == 1 && p[fit]) /* more than two lines: cut the second */
-			d_text_fit(UIN_F_STD16, p, w, line, sizeof(line));
-		d_text(UIN_F_STD16, x, y + n * 18, line, UIN_LEFT | UIN_TOP, c);
+		if (n == max_lines - 1 && p[fit]) /* more than fits: cut the last line */
+			d_text_fit(face, p, w, line, sizeof(line));
+		d_text(face, x, y + n * line_h, line, UIN_LEFT | UIN_TOP, c);
 		p += fit;
 		while (*p == ' ')
 			p++;
@@ -218,7 +218,8 @@ void uin_fly_draw(const uin_flyout_t *f, float w, float h)
 	d_grad_h(bx, line_y, FLY_BLOCK_W, FLY_LINE_H, UIN_HEXA(0xffffff, 0.9f * a), UIN_HEXA(0xffffff, 0.1f * a));
 	d_grad_v(bx, line_y + FLY_LINE_H, FLY_BLOCK_W, FLY_FADE_H, UIN_HEXA(0xb2b8c0, 0), UIN_HEXA(0x1e2228, 0.55f * a));
 	if (f->help[0])
-		draw_help(f->help, bx + 12, line_y + FLY_LINE_H + 6, FLY_BLOCK_W - 20, uin_col_alpha(COL_HELP, a));
+		uin_text_wrap(UIN_F_STD16, f->help, bx + 12, line_y + FLY_LINE_H + 6, FLY_BLOCK_W - 20, 18, 2,
+		              uin_col_alpha(COL_HELP, a));
 
 	/* black_50: the dark column, with an image slot and the focused
 	 * choice's details */

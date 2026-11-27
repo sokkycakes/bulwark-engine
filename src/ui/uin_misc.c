@@ -4,6 +4,9 @@
  * ISC licence, see LICENSE. */
 #include "uin_local.h"
 
+#include "../client/client.h"
+#include "../common/fs.h"
+
 #include <ctype.h>
 #include <stdio.h>
 
@@ -246,4 +249,67 @@ bool uin_loading_draw(float w, float h)
 	d_fill(48, 424, 544 * frac, 6, UIN_COL_ACCENT);
 	d_xf(NULL);
 	return true;
+}
+
+/* --- controller prompts ------------------------------------------------------------------ */
+
+#define MAX_GLYPHS 24
+static struct {
+	char path[160];
+	int handle;
+} glyphs[MAX_GLYPHS];
+static int numglyphs;
+
+/* a glyph PNG of the engine's data folder ("{images}/..." is its
+ * panorama/images), decoded and uploaded once */
+static int glyph_image(const char *path)
+{
+	char os[1024];
+	FILE *f;
+	long len;
+	uint8_t *data, *rgba;
+	int w, h, handle = 0;
+	for (int i = 0; i < numglyphs; i++)
+		if (!strcmp(glyphs[i].path, path))
+			return glyphs[i].handle;
+	if (!strncmp(path, "{images}/", 9) && FS_EngineDir()[0]) {
+		snprintf(os, sizeof(os), "%s/panorama/images/%s", FS_EngineDir(), path + 9);
+		if ((f = fopen(os, "rb"))) {
+			fseek(f, 0, SEEK_END);
+			len = ftell(f);
+			fseek(f, 0, SEEK_SET);
+			data = len > 0 ? Mem_Alloc((size_t)len) : NULL;
+			if (data && fread(data, 1, (size_t)len, f) == (size_t)len &&
+			    (rgba = R_DecodeImageFile(data, (size_t)len, &w, &h))) {
+				handle = R_UploadImage(path, rgba, w, h);
+				Mem_Free(rgba);
+			}
+			Mem_Free(data);
+			fclose(f);
+		}
+	}
+	if (numglyphs < MAX_GLYPHS) {
+		Str_Copy(glyphs[numglyphs].path, path, sizeof(glyphs[0].path));
+		glyphs[numglyphs++].handle = handle;
+	}
+	return handle;
+}
+
+int uin_pad_glyph(const char *key, char *label, size_t labelsize)
+{
+	static const struct {
+		const char *key, *file, *label;
+	} xbox[] = {{"GP_A", "south", "A"}, {"GP_B", "east", "B"}, {"GP_X", "west", "X"}, {"GP_Y", "north", "Y"},
+	            {"GP_START", "start", "START"}, {"GP_BACK", "back", "BACK"}};
+	char path[160] = "", name[64] = "";
+	if (!(IN_PadGlyph && IN_PadGlyph(key, -1, path, sizeof(path), name, sizeof(name)) && path[0])) {
+		for (size_t i = 0; i < BW_ARRAY_COUNT(xbox); i++)
+			if (!strcmp(key, xbox[i].key)) {
+				snprintf(path, sizeof(path), "{images}/glyphs/xbox/%s.png", xbox[i].file);
+				Str_Copy(name, xbox[i].label, sizeof(name));
+			}
+	}
+	if (label)
+		Str_Copy(label, name[0] ? name : key, labelsize);
+	return path[0] ? glyph_image(path) : 0;
 }

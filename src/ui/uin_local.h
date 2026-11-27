@@ -202,6 +202,16 @@ void uin_fly_focus(uin_flyout_t *f, int item);
 /* UIN_FLY_PICKED (f->focus is the choice) or UIN_FLY_CLOSED once it shuts */
 int uin_fly_key(uin_flyout_t *f, int action);
 void uin_fly_dim(float w, float h);
+/* up to max_lines of text broken between words, line_h apart (frame units) */
+void uin_text_wrap(int face, const char *text, float x, float y, float w, float line_h, int max_lines, uint32_t c);
+
+/* --- uin_misc.c: controller prompts -------------------------------------------------------
+ * the glyph picture of a pad button (key "GP_A", "GP_B", ...) for the pad
+ * used last, from the engine's Xelu glyph sets (data/panorama/images/
+ * glyphs/<set>/), Xbox's when the engine names none: an engine image
+ * handle for d_pic, 0 when there is no picture; label gets the button's
+ * name ("A", "Cross") */
+int uin_pad_glyph(const char *key, char *label, size_t labelsize);
 void uin_fly_draw(const uin_flyout_t *f, float w, float h);
 /* one button prompt (disc and label) ending at right on the baseline base,
  * through the current transform, for a dialog's own hints; returns its
