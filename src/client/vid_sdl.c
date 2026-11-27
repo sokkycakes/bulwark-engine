@@ -66,6 +66,8 @@ static void web_follow_canvas(void)
 }
 #endif
 
+static void render_size_init(void);
+
 /* --- game controllers ------------------------------------------------------ */
 
 /* slots hold an SDL controller or a Steam Input one (in_steam.c); a slot is
@@ -655,6 +657,7 @@ bool VID_Init(int width, int height, bool fullscreen)
 	Cmd_AddD("in_restart", InRestart_f, "Reopen the game controllers");
 	Cmd_AddD("in_deviceids", InDeviceIds_f, "List the input devices");
 	SDL_GL_SetSwapInterval(vid_vsync->value ? 1 : 0);
+	render_size_init();
 	SDL_StartTextInput();
 	in_padglyphs = Cvar_Get("in_padglyphs", "xbox", CVAR_READONLY,
 	                        "Button prompts for the controller used last: xbox, xbox360, ps4, ps5, switch, steamdeck "
@@ -709,9 +712,105 @@ bool VID_Active(void) { return window != NULL; }
 static bool win_focus = true, win_minimised;
 bool VID_Focused(void) { return !window || (win_focus && !win_minimised); }
 
+/* --- fixed render size ----------------------------------------------------- */
+
+/* BULWARK_RENDER_SIZE=WxH draws every frame into an offscreen framebuffer of
+ * that size and stretches it over the screen at the swap. It is for display
+ * modes whose pixels aren't square, such as the Sion's 2880x480i for a VGA
+ * transcoder, which the renderer would otherwise take for a 6:1 screen. */
+#define RS_FRAMEBUFFER 0x8D40
+#define RS_READ_FRAMEBUFFER 0x8CA8
+#define RS_DRAW_FRAMEBUFFER 0x8CA9
+#define RS_RENDERBUFFER 0x8D41
+#define RS_COLOR_ATTACHMENT0 0x8CE0
+#define RS_DEPTH_STENCIL_ATTACHMENT 0x821A
+#define RS_RGBA8 0x8058
+#define RS_DEPTH24_STENCIL8 0x88F0
+#define RS_COLOR_BUFFER_BIT 0x4000
+#define RS_LINEAR 0x2601
+#define RS_SCISSOR_TEST 0x0C11
+
+static struct {
+	int w, h;            /* 0 when drawing straight to the screen */
+	unsigned fbo, rb[2];
+	void (*GenFramebuffers)(int, unsigned *);
+	void (*BindFramebuffer)(unsigned, unsigned);
+	void (*GenRenderbuffers)(int, unsigned *);
+	void (*BindRenderbuffer)(unsigned, unsigned);
+	void (*RenderbufferStorage)(unsigned, unsigned, int, int);
+	void (*FramebufferRenderbuffer)(unsigned, unsigned, unsigned, unsigned);
+	void (*BlitFramebuffer)(int, int, int, int, int, int, int, int, unsigned, unsigned);
+	void (*Disable)(unsigned);
+} rs;
+
+static void render_size_init(void)
+{
+	const char *s = getenv("BULWARK_RENDER_SIZE");
+	int w, h;
+	if (!s || sscanf(s, "%dx%d", &w, &h) != 2 || w < 64 || h < 64)
+		return;
+#define RS_PROC(name) *(void **)&rs.name = SDL_GL_GetProcAddress("gl" #name)
+	RS_PROC(GenFramebuffers);
+	RS_PROC(BindFramebuffer);
+	RS_PROC(GenRenderbuffers);
+	RS_PROC(BindRenderbuffer);
+	RS_PROC(RenderbufferStorage);
+	RS_PROC(FramebufferRenderbuffer);
+	RS_PROC(BlitFramebuffer);
+	RS_PROC(Disable);
+#undef RS_PROC
+	if (!rs.GenFramebuffers || !rs.BlitFramebuffer || !rs.Disable)
+		return;
+	rs.GenFramebuffers(1, &rs.fbo);
+	rs.GenRenderbuffers(2, rs.rb);
+	rs.BindRenderbuffer(RS_RENDERBUFFER, rs.rb[0]);
+	rs.RenderbufferStorage(RS_RENDERBUFFER, RS_RGBA8, w, h);
+	rs.BindRenderbuffer(RS_RENDERBUFFER, rs.rb[1]);
+	rs.RenderbufferStorage(RS_RENDERBUFFER, RS_DEPTH24_STENCIL8, w, h);
+	rs.BindFramebuffer(RS_FRAMEBUFFER, rs.fbo);
+	rs.FramebufferRenderbuffer(RS_FRAMEBUFFER, RS_COLOR_ATTACHMENT0, RS_RENDERBUFFER, rs.rb[0]);
+	rs.FramebufferRenderbuffer(RS_FRAMEBUFFER, RS_DEPTH_STENCIL_ATTACHMENT, RS_RENDERBUFFER, rs.rb[1]);
+	rs.w = w, rs.h = h;
+	Con_Printf("rendering at %dx%d, stretched to the screen\n", w, h);
+}
+
+/* the stretched frame to the screen, then the offscreen one bound again */
+static void render_size_present(void)
+{
+	int sw, sh;
+	SDL_GL_GetDrawableSize(window, &sw, &sh);
+	rs.Disable(RS_SCISSOR_TEST);
+	rs.BindFramebuffer(RS_READ_FRAMEBUFFER, rs.fbo);
+	rs.BindFramebuffer(RS_DRAW_FRAMEBUFFER, 0);
+	rs.BlitFramebuffer(0, 0, rs.w, rs.h, 0, 0, sw, sh, RS_COLOR_BUFFER_BIT, RS_LINEAR);
+	SDL_GL_SwapWindow(window);
+	rs.BindFramebuffer(RS_FRAMEBUFFER, rs.fbo);
+}
+
+/* window coordinates to render coordinates */
+static float mouse_x(float x)
+{
+	int sw, sh;
+	if (!rs.w)
+		return x;
+	SDL_GetWindowSize(window, &sw, &sh);
+	return sw > 0 ? x * rs.w / sw : x;
+}
+
+static float mouse_y(float y)
+{
+	int sw, sh;
+	if (!rs.w)
+		return y;
+	SDL_GetWindowSize(window, &sw, &sh);
+	return sh > 0 ? y * rs.h / sh : y;
+}
+
 void VID_GetSize(int *w, int *h)
 {
-	if (window)
+	if (window && rs.w)
+		*w = rs.w, *h = rs.h;
+	else if (window)
 		SDL_GL_GetDrawableSize(window, w, h);
 	else
 		*w = 640, *h = 480;
@@ -726,7 +825,10 @@ void VID_Swap(void)
 		vsync = (int)vid_vsync->value;
 		SDL_GL_SetSwapInterval(vsync ? 1 : 0);
 	}
-	SDL_GL_SwapWindow(window);
+	if (rs.w)
+		render_size_present();
+	else
+		SDL_GL_SwapWindow(window);
 }
 
 void *VID_GetProcAddress(const char *name) { return SDL_GL_GetProcAddress(name); }
@@ -759,14 +861,20 @@ void VID_GetMousePos(float *x, float *y)
 {
 	int ix, iy;
 	SDL_GetMouseState(&ix, &iy);
-	*x = (float)ix;
-	*y = (float)iy;
+	*x = mouse_x((float)ix);
+	*y = mouse_y((float)iy);
 }
 
 void VID_SetMousePos(float x, float y)
 {
-	if (window)
-		SDL_WarpMouseInWindow(window, (int)x, (int)y);
+	int sw, sh;
+	if (!window)
+		return;
+	if (rs.w) {
+		SDL_GetWindowSize(window, &sw, &sh);
+		x = x * sw / rs.w, y = y * sh / rs.h;
+	}
+	SDL_WarpMouseInWindow(window, (int)x, (int)y);
 }
 
 static int mouse_button(int b)
@@ -840,7 +948,7 @@ bool VID_PumpEvents(void)
 			if (grabbed)
 				IN_MouseMove((float)ev.motion.xrel, (float)ev.motion.yrel);
 			else
-				IN_MouseAbs((float)ev.motion.x, (float)ev.motion.y);
+				IN_MouseAbs(mouse_x((float)ev.motion.x), mouse_y((float)ev.motion.y));
 			break;
 		case SDL_MOUSEBUTTONDOWN:
 		case SDL_MOUSEBUTTONUP: {
