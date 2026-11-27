@@ -13,7 +13,10 @@ if(EMSCRIPTEN)
 else()
 	set(BULWARK_WEB OFF)
 endif()
-if(NINTENDO_3DS OR NINTENDO_DS)
+# The original Xbox builds with nxdk's toolchain file
+# (-DCMAKE_TOOLCHAIN_FILE=$NXDK_DIR/share/toolchain-nxdk.cmake); see
+# docs/platforms/xbox.md.
+if(NINTENDO_3DS OR NINTENDO_DS OR NXDK)
 	set(BULWARK_CONSOLE ON)
 	set(CMAKE_DL_LIBS "") # no dynamic linker (src/common/sys_dl.h)
 else()
@@ -29,6 +32,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 	add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-sign-compare)
 	add_compile_definitions(_GNU_SOURCE)
 endif()
+if(NXDK)
+	include(src/platform/xbox/xbox.cmake)
+endif()
 
 # The DS (4 MB of RAM, no FPU) can't host the engine: it gets a small Quake
 # map viewer on its 3D hardware instead (docs/platforms/nds.md).
@@ -36,8 +42,30 @@ endif()
 if(NINTENDO_DS)
 	add_executable(bulwark_nds src/platform/nds/main_nds.c src/platform/nds/world_nds.c src/platform/nds/link_nds.c src/platform/nds/fs_nds.c
 	               src/platform/nds/models_nds.c src/platform/nds/multipass_nds.c
-	               src/platform/nds/portals_nds.c src/platform/nds/skel_nds.c)
+	               src/platform/nds/portals_nds.c src/platform/nds/skel_nds.c src/platform/nds/pmove_nds.c
+	               src/platform/nds/hull_nds.c src/platform/nds/weapon_nds.c src/platform/nds/hud_nds.c
+	               src/platform/nds/events_nds.c src/platform/nds/sound_nds.c)
 	target_link_libraries(bulwark_nds PRIVATE dswifi9 filesystem fat m)
+	# sound runs a few hundred microseconds a frame: Thumb at -Os is about 11 KB smaller than
+	# ARM at -O2, which the map load's lowest free RAM needs more (docs/platforms/nds.md "Sound")
+	set_source_files_properties(src/platform/nds/sound_nds.c PROPERTIES COMPILE_OPTIONS "-Os;-mthumb")
+	# libgcc's soft-float add, multiply/divide, compare and float-to-int run from ITCM (the
+	# linker script puts *.itcm.* objects there): the movement prediction spends about half
+	# its time in them. The same objects, so the same results, only faster fetched.
+	execute_process(COMMAND ${CMAKE_C_COMPILER} -march=armv5te -mtune=arm946e-s -print-libgcc-file-name
+	                OUTPUT_VARIABLE NDS_LIBGCC OUTPUT_STRIP_TRAILING_WHITESPACE)
+	set(NDS_SF_OBJS _arm_addsubsf3 _arm_muldivsf3 _arm_cmpsf2 _arm_fixsfsi _arm_unordsf2)
+	string(REPLACE ";" " " NDS_SF_LIST "${NDS_SF_OBJS}")
+	set(NDS_SF_OUT "")
+	foreach(o ${NDS_SF_OBJS})
+		list(APPEND NDS_SF_OUT ${CMAKE_BINARY_DIR}/sf_itcm/${o}.itcm.o)
+	endforeach()
+	file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/sf_itcm)
+	add_custom_command(OUTPUT ${NDS_SF_OUT}
+		COMMAND sh -c "for o in ${NDS_SF_LIST}; do ${CMAKE_AR} x ${NDS_LIBGCC} $o.o && mv $o.o $o.itcm.o; done"
+		WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/sf_itcm VERBATIM)
+	set_source_files_properties(${NDS_SF_OUT} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+	target_sources(bulwark_nds PRIVATE ${NDS_SF_OUT})
 	set(BULWARK_NDS_NITROFS "" CACHE PATH "Folder to pack into the ROM (maps/, gfx/palette.lmp)")
 	if(BULWARK_NDS_NITROFS)
 		nds_create_rom(bulwark_nds NAME "Bulwark" SUBTITLE1 "Link client and map viewer" SUBTITLE2 "github.com/sokkycakes"
@@ -48,7 +76,11 @@ if(NINTENDO_DS)
 	return()
 endif()
 
-find_package(Threads REQUIRED)
+if(NXDK)
+	add_library(Threads::Threads INTERFACE IMPORTED) # src/platform/xbox/posix_xbox.c
+else()
+	find_package(Threads REQUIRED)
+endif()
 
 add_library(bwcommon STATIC
 	src/common/common.c
@@ -98,7 +130,9 @@ target_link_libraries(bwnet PUBLIC bwcommon Threads::Threads ${CMAKE_DL_LIBS})
 add_library(bwqcvm STATIC
 	src/qcvm/qcvm.c
 	src/qcvm/qc_exec.c
+	src/qcvm/qc_jit.c
 	src/qcvm/qc_strings.c
+	src/qcvm/qc_scan.c
 	src/qcvm/qc_builtins_core.c
 	src/qcvm/qc_extra.c
 	src/qcvm/qc_debug.c
@@ -121,6 +155,20 @@ else()
 	set(bw_desktop_default ON)
 endif()
 option(BULWARK_UI_PANORAMA "Panorama UI views (PanoramaEngine, C++20)" ${bw_desktop_default})
+# the native C UI (src/ui/ui_native.c): Stiletto's HUD and menus drawn
+# straight through the 2D API, for the Xbox where PanoramaEngine costs
+# about 3.5 MB of XBE. The 3DS can opt in; the DS keeps hud_nds.c.
+if(NXDK)
+	set(bw_native_default ON)
+else()
+	set(bw_native_default OFF)
+endif()
+option(BULWARK_UI_NATIVE "Native C UI (Stiletto HUD and menus) instead of PanoramaEngine" ${bw_native_default})
+if(BULWARK_UI_NATIVE AND BULWARK_UI_PANORAMA)
+	# one ui.h backend per build, and QuickJS comes with PanoramaEngine
+	set(BULWARK_UI_PANORAMA OFF)
+	set(BULWARK_SCRIPT_JS OFF)
+endif()
 option(BULWARK_SCRIPT_JS "JavaScript scripting (needs BULWARK_UI_PANORAMA for QuickJS)" ${bw_desktop_default})
 if(BULWARK_SCRIPT_JS AND NOT BULWARK_UI_PANORAMA)
 	message(WARNING "BULWARK_SCRIPT_JS needs PanoramaEngine's QuickJS: turned off")
@@ -130,6 +178,10 @@ if(BULWARK_SCRIPT_LUA)
 	file(GLOB LUA_SOURCES third_party/lua-5.4.7/*.c)
 	add_library(bwlua STATIC ${LUA_SOURCES})
 	target_include_directories(bwlua PUBLIC third_party/lua-5.4.7)
+	if(NXDK)
+		# nxdk defines _WIN32, but Lua's Windows paths (popen, LoadLibrary) aren't there
+		target_compile_options(bwlua PRIVATE -U_WIN32)
+	endif()
 	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 		target_compile_options(bwlua PRIVATE -w)
 	endif()
@@ -218,6 +270,11 @@ if(NOT BULWARK_CONSOLE AND NOT BULWARK_WEB)
 	add_executable(bsptest tests/bsp/bsptest.c)
 	target_link_libraries(bsptest bwserver)
 	add_test(NAME bsp COMMAND bsptest WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+	# seeded random traces; compare two builds' output to prove a collision change exact
+	add_executable(tracefuzz tests/bsp/tracefuzz.c)
+	target_link_libraries(tracefuzz bwserver)
+	add_test(NAME tracefuzz COMMAND sh -c "$<TARGET_FILE:tracefuzz> tests data 20000 maps/q1test.bsp maps/hltest.bsp > /dev/null"
+	         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 	add_test(NAME bots COMMAND ${CMAKE_SOURCE_DIR}/tests/bots/run.sh $<TARGET_FILE:bulwark-ded>)
 	add_test(NAME uri COMMAND ${CMAKE_SOURCE_DIR}/tests/uri/run.sh $<TARGET_FILE:bulwark-ded>)
 	# the master server on its own; tests/serverbrowser/run.py is the end-to-end run (needs Stiletto and a display)
@@ -262,11 +319,54 @@ if(BULWARK_UI_PANORAMA)
 	set(PANORAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 	set(PANORAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(PANORAMA_BUILD_PERFORMANCE_TESTS OFF CACHE BOOL "" FORCE)
+	if(NXDK)
+		# quickjs-libc is the qjs shell's OS layer (files, timers, workers):
+		# neither PanoramaEngine nor src/script uses it, and nxdk can't host it
+		set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
+	endif()
 	add_subdirectory(third_party/PanoramaEngine EXCLUDE_FROM_ALL)
+	if(NXDK)
+		# as Lua: nxdk defines _WIN32, but QuickJS's Win32 code wants the
+		# desktop API (threads, module paths, code pages). Its POSIX code
+		# runs on the shims in src/platform/xbox/compat.
+		target_compile_options(qjs PRIVATE -U_WIN32 -w "SHELL:-include sys/time.h")
+		target_compile_definitions(qjs PRIVATE NO_TM_GMTOFF)
+		# nxdk builds C++ without exceptions and has no C++ exception runtime.
+		# Package reading and source cooking report errors by throwing: they
+		# keep exceptions, and a throw stops the console (cxxrt_xbox.c).
+		set_source_files_properties(
+			third_party/PanoramaEngine/src/panorama_package.cpp
+			third_party/PanoramaEngine/src/panorama_source_cooker.cpp
+			third_party/PanoramaEngine/src/panorama_resource_provider.cpp
+			TARGET_DIRECTORY PanoramaEngine
+			PROPERTIES COMPILE_OPTIONS "-fexceptions;-fcxx-exceptions")
+		# nxdk has no dynamic TLS initialisation (___dyn_tls_init). The
+		# engine runs its views on the main thread only and PanoramaEngine
+		# starts no threads, so its per-thread statistics become globals.
+		target_compile_definitions(PanoramaEngine PRIVATE thread_local=)
+		# std::filesystem's library half and the C++ exception entry points
+		target_link_libraries(PanoramaEngine PRIVATE bwxboxcxx)
+	endif()
 	add_library(bwui STATIC
 		src/ui/ui_panorama.cpp
 		src/ui/ui_qc.c)
 	target_link_libraries(bwui PUBLIC bwserver PRIVATE PanoramaEngine)
+elseif(BULWARK_UI_NATIVE)
+	add_library(bwui STATIC
+		src/ui/ui_native.c
+		src/ui/uin_draw.c
+		src/ui/uin_atlas.c
+		src/ui/uin_hud.c
+		src/ui/uin_title.c
+		src/ui/uin_lobby.c
+		src/ui/uin_pause.c
+		src/ui/uin_hero.c
+		src/ui/uin_misc.c
+		src/ui/ui_qc.c)
+	target_link_libraries(bwui PUBLIC bwserver)
+	# PUBLIC: the client (cl_input.c, cl_lobby.c, later cl_menu.c and
+	# cl_emenu.c) links bwui and sees it too
+	target_compile_definitions(bwui PUBLIC BW_UI_NATIVE=1)
 else()
 	add_library(bwui STATIC
 		src/ui/ui_null.c
@@ -363,6 +463,8 @@ elseif(BULWARK_WEB)
 		-sEXPORTED_FUNCTIONS=_main,_malloc,_free
 		-sENVIRONMENT=web,node)
 	set_target_properties(bulwark PROPERTIES SUFFIX ".js")
+elseif(NXDK)
+	bulwark_xbox_executable()
 elseif(SDL2_FOUND)
 	add_executable(bulwark src/main.c src/client/vid_sdl.c src/client/in_steam.c src/client/steaminput.c src/sound/snd_sdl.c)
 	target_include_directories(bulwark PRIVATE ${SDL2_INCLUDE_DIRS})

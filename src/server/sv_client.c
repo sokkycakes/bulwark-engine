@@ -177,7 +177,11 @@ static void client_print(client_t *c, int level, const char *text)
 	MSG_WriteByte(&m, svc_print);
 	MSG_WriteByte(&m, level);
 	MSG_WriteString(&m, text);
-	if (c->bot || (sv_chat_only && c != sv_chat_only))
+	if (sv_chat_only && c != sv_chat_only)
+		return;
+	if (c->link) /* a DS: the link's EVENT carries it */
+		SV_LinkPrint(c, level, text);
+	if (c->bot)
 		return;
 	client_reliable(c, &m);
 }
@@ -1263,14 +1267,18 @@ static void set_input_globals(const usercmd_t *u)
 /* --- lag compensation (after Source's CLagCompensationManager) ---------- */
 
 #define LAG_HISTORY 256
+/* one player in one recorded frame: only the origin is rewound */
+typedef struct {
+	bool valid;
+	float origin[3];
+} lagent_t;
 typedef struct {
 	double time;
-	struct {
-		bool valid;
-		float origin[3], mins[3], maxs[3];
-	} ent[256];
+	lagent_t *ent; /* svs.maxclients entries in lag_ents */
 } lagframe_t;
-static lagframe_t *lag_frames;
+static lagframe_t lag_frames[LAG_HISTORY];
+static lagent_t *lag_ents; /* LAG_HISTORY x lag_width, sized by the slots in use */
+static int lag_width;
 static int lag_head; /* next slot to write */
 
 void SV_LagCompensationRecord(void)
@@ -1279,8 +1287,16 @@ void SV_LagCompensationRecord(void)
 	int n = BW_MIN(svs.maxclients, 256);
 	if (!sv_unlag->ivalue || svs.maxclients < 2)
 		return;
-	if (!lag_frames)
-		lag_frames = Mem_Alloc(sizeof(lagframe_t) * LAG_HISTORY);
+	if (!lag_ents || lag_width != n) {
+		/* the slot count changes only while nobody is connected, so the
+		 * history recorded for the old count has nothing worth keeping */
+		Mem_Free(lag_ents);
+		lag_ents = Mem_Alloc(sizeof(lagent_t) * (size_t)n * LAG_HISTORY);
+		lag_width = n;
+		lag_head = 0;
+		for (int k = 0; k < LAG_HISTORY; k++)
+			lag_frames[k].time = 0, lag_frames[k].ent = &lag_ents[(size_t)k * (size_t)n];
+	}
 	f = &lag_frames[lag_head++ % LAG_HISTORY];
 	f->time = sv.time;
 	for (int i = 0; i < n; i++) {
@@ -1289,8 +1305,6 @@ void SV_LagCompensationRecord(void)
 		if (!f->ent[i].valid)
 			continue;
 		memcpy(f->ent[i].origin, &QC_EdictFields(sv.vm, c->edict)[F.origin], sizeof(float) * 3);
-		memcpy(f->ent[i].mins, &QC_EdictFields(sv.vm, c->edict)[F.mins], sizeof(float) * 3);
-		memcpy(f->ent[i].maxs, &QC_EdictFields(sv.vm, c->edict)[F.maxs], sizeof(float) * 3);
 	}
 }
 
@@ -1306,7 +1320,7 @@ static void lag_rewind(client_t *c, const usercmd_t *u, lagrestore_t *restore)
 	double target;
 	int n = BW_MIN(svs.maxclients, 256);
 	memset(restore, 0, sizeof(lagrestore_t) * (size_t)n);
-	if (!sv_unlag->ivalue || svs.maxclients < 2 || !lag_frames || !u->servertime_ms)
+	if (!sv_unlag->ivalue || svs.maxclients < 2 || !lag_ents || lag_width != n || !u->servertime_ms)
 		return;
 	target = u->servertime_ms / 1000.0 - BW_MAX(c->interp, 0.0f);
 	if (sv.time - target > sv_maxunlag->value)
@@ -1361,7 +1375,7 @@ static void lag_restore(lagrestore_t *restore)
 
 void SV_RunStandardPlayerPhysics(int e);
 
-static void run_usercmd(client_t *c, const usercmd_t *u)
+static void run_usercmd_now(client_t *c, const usercmd_t *u)
 {
 	qcvm_t *vm = sv.vm;
 	lagrestore_t restore[256];
@@ -1402,6 +1416,21 @@ static void run_usercmd(client_t *c, const usercmd_t *u)
 	c->lastcmd = cmd.sequence;
 	SV_MVDUsercmd(c, &cmd);
 }
+
+/* timed for host_speeds' slowest frame: a player's command runs the game's
+ * movement, weapons and, for a bot, its AI */
+static void run_usercmd(client_t *c, const usercmd_t *u)
+{
+	double t0 = Sys_Seconds();
+	run_usercmd_now(c, u);
+	double t = Sys_Seconds() - t0;
+	if (t > sv_slowest_cmd) {
+		sv_slowest_cmd = t;
+		Str_Copy(sv_slowest_cmd_who, c->name, sizeof(sv_slowest_cmd_who));
+	}
+}
+
+void SV_RunUsercmd(client_t *c, const usercmd_t *u) { run_usercmd(c, u); }
 
 static void read_usercmd(msg_t *m, const usercmd_t *from, usercmd_t *to)
 {
@@ -1837,6 +1866,21 @@ void SV_ReadPackets(void)
 
 /* --- per frame ---------------------------------------------------------- */
 
+/* one command for a bot, repeating its last one */
+static void bot_command(client_t *c, float msec)
+{
+	usercmd_t cmd;
+	if (c->state != CS_SPAWNED || !c->bot || c->linkcmds)
+		return;
+	cmd = c->lastucmd;
+	cmd.sequence = c->lastcmd + 1;
+	cmd.msec = msec;
+	cmd.servertime_ms = (uint32_t)(sv.time * 1000); /* no lag to rewind */
+	cmd.impulse = 0;
+	c->cmd_budget = BW_MAX(c->cmd_budget, cmd.msec);
+	run_usercmd(c, &cmd);
+}
+
 void SV_ClientsPreThink(void)
 {
 	qcvm_t *vm = sv.vm;
@@ -1855,18 +1899,21 @@ void SV_ClientsPreThink(void)
 	/* bots send no input, so each frame runs one command for them, repeating
 	 * the last one; the game fills input_* from its AI inside
 	 * SV_RunClientCommand, as Nuclide's bots do */
+	for (int i = 0; i < svs.maxclients; i++)
+		bot_command(&svs.clients[i], sv.frametime);
+}
+
+/* Time the world skipped (sv_maxticks) still refills movement budgets, and
+ * bots get it as commands of their own, so they keep pace with players. */
+void SV_ClientsDroppedTime(double t)
+{
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		usercmd_t cmd;
-		if (c->state != CS_SPAWNED || !c->bot)
+		if (c->state != CS_SPAWNED)
 			continue;
-		cmd = c->lastucmd;
-		cmd.sequence = c->lastcmd + 1;
-		cmd.msec = sv.frametime;
-		cmd.servertime_ms = (uint32_t)(sv.time * 1000); /* no lag to rewind */
-		cmd.impulse = 0;
-		c->cmd_budget = BW_MAX(c->cmd_budget, cmd.msec);
-		run_usercmd(c, &cmd);
+		c->cmd_budget = BW_MIN(c->cmd_budget + (float)t, 0.25f);
+		for (double left = t; left > 0.0005; left -= 0.1)
+			bot_command(c, (float)BW_MIN(left, 0.1));
 	}
 }
 
@@ -1907,6 +1954,8 @@ void SV_ClientsAfterPhysics(void)
 		MSG_WriteVarUInt(&h, (uint32_t)msg_broadcast.len);
 		for (int i = 0; i < svs.maxclients; i++) {
 			client_t *c = &svs.clients[i];
+			if (c->state == CS_SPAWNED && c->link)
+				SV_LinkGameMessages(c, (const uint8_t *)msg_broadcast.data, (int)msg_broadcast.len);
 			if (c->state != CS_SPAWNED || !gets_broadcasts(c))
 				continue;
 			sb_write(&c->datagram, &h);
@@ -1942,6 +1991,10 @@ void SV_SendClientMessages(void)
 		}
 		rate = c->updaterate > 0 ? c->updaterate : 1.0f / sv.frametime;
 		rate = BW_MAX(sv_minupdaterate->value, BW_MIN(rate, sv_maxupdaterate->value));
+#ifdef BW_XBOX
+		/* snapshots between ticks resend little but cost a SendEntity pass */
+		rate = BW_MIN(rate, 1.0f / sv.frametime);
+#endif
 		if (now < c->next_snapshot || !Netchan_CanSend(&c->chan))
 			continue;
 		c->next_snapshot = BW_MAX(c->next_snapshot + 1.0 / rate, now - 0.5 / rate);
@@ -1999,10 +2052,19 @@ static void write_bytes(qcvm_t *vm, const void *data, size_t len)
 	int to = (int)QC_PFLOAT(vm, 0);
 	strbuf_t *sb;
 	if (to == 2) {
-		for (int i = 0; i < svs.maxclients; i++)
-			if (svs.clients[i].state != CS_FREE && gets_broadcasts(&svs.clients[i]))
+		for (int i = 0; i < svs.maxclients; i++) /* a link player's goes to sv_link.c as it is written */
+			if (svs.clients[i].state != CS_FREE && svs.clients[i].link)
+				SV_LinkQCWrite(&svs.clients[i], data, (int)len);
+			else if (svs.clients[i].state != CS_FREE && gets_broadcasts(&svs.clients[i]))
 				SB_Append(&svs.clients[i].qcrel, data, len);
 		return;
+	}
+	if (to == 1) {
+		client_t *c = SV_ClientForEdict(QC_GInt(vm, G.msg_entity));
+		if (c && c->state != CS_FREE && c->link) {
+			SV_LinkQCWrite(c, data, (int)len);
+			return;
+		}
 	}
 	sb = write_target(vm, to);
 	if (!sb)
@@ -2088,11 +2150,15 @@ static void bi_multicast(qcvm_t *vm)
 		return;
 	MSG_WriteByte(&h, svc_qcmessage);
 	MSG_WriteVarUInt(&h, (uint32_t)msg_multicast.len);
+	/* who caused it, for the DS link's bullet effects: self, or what owns self */
+	int cause = QC_GInt(vm, G.self);
+	if (cause > svs.maxclients && cause < vm->num_edicts && QC_EInt(vm, cause, F.owner) > 0)
+		cause = QC_EInt(vm, cause, F.owner);
 	/* PVS multicasts go to clients that may see the point; PHS ones (sounds
 	 * carry around corners) go to everyone */
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		if (c->state != CS_SPAWNED || c->bot)
+		if (c->state != CS_SPAWNED || (c->bot && !c->link))
 			continue;
 		if (one ? c->edict != target : is_seat(c))
 			continue;
@@ -2100,6 +2166,10 @@ static void bi_multicast(qcvm_t *vm)
 			continue;
 		if ((to == 2 || to == 5) && !client_sees(c, QC_PVEC(vm, 0)))
 			continue;
+		if (c->link) { /* a DS: it reads none of this but bullet impacts */
+			SV_LinkMulticast(c, (const uint8_t *)msg_multicast.data, msg_multicast.len, cause);
+			continue;
+		}
 		if (reliable)
 			SB_Append(&c->qcrel, msg_multicast.data, msg_multicast.len);
 		else {
@@ -2149,6 +2219,8 @@ static void bi_centerprint(qcvm_t *vm)
 	client_t *c = SV_ClientForEdict(QC_PENT(vm, 0));
 	LOCALMSG(m, 4200);
 	concat_from(vm, 1, text, sizeof(text));
+	if (c && c->state != CS_FREE && c->link)
+		SV_LinkCenterPrint(c, text);
 	if (!c || c->state == CS_FREE || c->bot)
 		return;
 	MSG_WriteByte(&m, svc_centerprint);
@@ -2162,6 +2234,8 @@ static void bi_stuffcmd(qcvm_t *vm)
 	client_t *c = SV_ClientForEdict(QC_PENT(vm, 0));
 	LOCALMSG(m, 4200);
 	concat_from(vm, 1, text, sizeof(text));
+	if (c && c->state != CS_FREE && c->link)
+		SV_LinkStuffCmd(c, text); /* its sounds and music (sv_link.c) */
 	if (!c || c->state == CS_FREE || c->bot)
 		return;
 	MSG_WriteByte(&m, svc_stufftext);
@@ -2176,6 +2250,8 @@ static void bi_stuffcmdflags(qcvm_t *vm)
 	client_t *c = SV_ClientForEdict(QC_PENT(vm, 0));
 	LOCALMSG(m, 4200);
 	concat_from(vm, 2, text, sizeof(text));
+	if (c && c->state != CS_FREE && c->link)
+		SV_LinkStuffCmd(c, text); /* its sounds and music (sv_link.c) */
 	if (!c || c->state == CS_FREE || c->bot)
 		return;
 	MSG_WriteByte(&m, svc_stufftext);
@@ -2407,6 +2483,7 @@ static void bi_trailparticles(qcvm_t *vm)
 static void write_sound(int e, int chan, int idx, float vol, float atten, float pitch, int flags, const float *org)
 {
 	LOCALMSG(m, 64);
+	SV_LinkSoundLog(e, chan, idx); /* sv_link_log: what a PC client gets, to check a device against */
 	MSG_WriteByte(&m, svc_sound);
 	MSG_WriteEntity(&m, e);
 	MSG_WriteByte(&m, chan & 0xff);
@@ -2421,6 +2498,8 @@ static void write_sound(int e, int chan, int idx, float vol, float atten, float 
 		client_t *c = &svs.clients[i];
 		if (c->state == CS_SPAWNED && gets_broadcasts(c))
 			sb_write(&c->datagram, &m);
+		else if (c->state == CS_SPAWNED && c->link) /* a link player: as a SOUND record (sv_link.c) */
+			SV_LinkSound(c, e, chan, idx, vol, atten, pitch, flags, org);
 	}
 }
 

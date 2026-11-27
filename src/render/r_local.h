@@ -189,6 +189,7 @@ typedef struct {
 	GLuint *lightmaps;
 	int numlightmaps;
 	int lightmapsize;
+	int lightmaprows;  /* rows uploaded over all pages, when pages are cut shorter (0: all full) */
 	bool deluxe;       /* odd pages hold light directions */
 	rmodel_t *submodels;
 	int numsubmodels;
@@ -315,7 +316,11 @@ typedef struct {
 	float color[3];
 } rdlight_t;
 
+#ifdef BW_LOWMEM
+#define R_MAX_ENTITIES 1024 /* as many as the server's and client game's edicts; lqdm1 draws about 50 */
+#else
 #define R_MAX_ENTITIES 4096
+#endif
 #define R_MAX_DLIGHTS 64
 
 typedef struct {
@@ -358,6 +363,7 @@ typedef struct {
 } rstats_t;
 extern rstats_t r_stats;
 extern double r_time;
+extern unsigned r_framenum; /* counts R_BeginFrame calls */
 
 void R_ClearScene(void);
 rentity_t *R_AllocEntity(void);

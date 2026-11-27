@@ -719,13 +719,6 @@ static void apply_pad_defaults(void)
 		Key_SetBinding(pad_defaults[i].key, pad_defaults[i].cmd);
 }
 
-/* in_paddefaults: put the controller layout back, whatever is bound now */
-static void InPadDefaults_f(int argc, const char **argv)
-{
-	(void)argc, (void)argv;
-	apply_pad_defaults();
-}
-
 static bool pad_any_bound(void)
 {
 	for (int k = K_GP_DPAD_UP; k <= K_GP_LAST; k++)
@@ -742,6 +735,17 @@ static void PadDefaultsIfUnbound_f(int argc, const char **argv)
 	(void)argc, (void)argv;
 	if (!pad_any_bound())
 		apply_pad_defaults();
+}
+
+/* in_paddefaults: put the controller layout back, whatever is bound now.
+ * in_paddefaults unbound: only if no controller button is bound, as a pad's
+ * arrival does (the Xbox's xbox_ui.cfg runs it: there the pads are found
+ * inside VID_Init, before the game's configs start with unbindall) */
+static void InPadDefaults_f(int argc, const char **argv)
+{
+	if (argc > 1 && !Str_ICmp(argv[1], "unbound") && pad_any_bound())
+		return;
+	apply_pad_defaults();
 }
 
 void IN_ControllerAdded(int dev)
@@ -964,7 +968,7 @@ void IN_Init(void)
 	Cmd_Add("unbind", Unbind_f);
 	Cmd_Add("unbindall", Unbindall_f);
 	Cmd_AddD("pad_defaults_ifunbound", PadDefaultsIfUnbound_f, "Bind the controller's buttons to the game's layout, only if none of them is bound");
-	Cmd_AddD("in_paddefaults", InPadDefaults_f, "Bind the controller's buttons to the game's layout (pad_defaults.cfg) or the engine's");
+	Cmd_AddD("in_paddefaults", InPadDefaults_f, "in_paddefaults [unbound]: bind the controller's buttons to the game's layout (pad_defaults.cfg) or the engine's (unbound: only if none is bound)");
 	Cmd_Add("bindlist", Bindlist_f);
 	Cmd_AddD("rotate", Rotate_f, "rotate <degrees> [seconds]: turn the view");
 	Cmd_AddD("bindlevel", Bindlevel_f, "bindlevel <key> <level> [command]: a binding that runs at a lower execution level");

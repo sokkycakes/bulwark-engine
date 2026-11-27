@@ -745,6 +745,11 @@ static const struct {
 } builtin_rulesets[] = {
 	{"DUEL", "Duel", false},       {"DEATHMATCH", "Deathmatch", false}, {"TEAMDM", "Team Deathmatch", false},
 	{"DOMINATION", "Domination", false}, {"FREEZETAG", "Freeze Tag", true}, {"ARCHSTILETTO", "Archstiletto", true},
+#ifdef BW_UI_NATIVE
+	/* the native lobby offers last man standing too: Stiletto ships
+	 * progs/lastmanstanding.dat but registers no lobby modes of its own */
+	{"LASTMANSTANDING", "Last Man Standing", false},
+#endif
 };
 
 static struct {

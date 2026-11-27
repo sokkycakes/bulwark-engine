@@ -29,6 +29,7 @@ typedef struct cvar_s {
 	int modified;
 	int changed_at; /* cvar_generation when it last changed, to tell which of several was set last */
 	struct cvar_s *next;
+	struct cvar_s *hashnext; /* bucket chain for Cvar_Find */
 } cvar_t;
 
 bool Cvar_MayFlag(cvar_t *v, int flags);

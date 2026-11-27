@@ -19,6 +19,7 @@
 typedef struct {
 	int32_t org[3]; /* eye position in 1/8 map units */
 	int yaw, pitch; /* libnds angles (32768 to a turn); pitch up is positive */
+	int roll;       /* the view leaning, positive to the right */
 } ndscam_t;
 
 typedef struct {
@@ -33,6 +34,8 @@ typedef struct {
 bool World_Load(const char *path, const uint16_t *palette, char *err, int errsize);
 void World_Free(void);
 bool World_Loaded(void);
+/* world_nds.c: the clip hulls for the link's movement prediction (hull_nds.c) */
+const char *World_HullError(void); /* why the last map has none, "" if it has */
 void World_StartPosition(ndscam_t *cam);
 int World_Spots(ndscam_t *out, int max); /* where to look round from: starts, landmarks, path nodes */
 void World_Draw(const ndscam_t *cam, ndsstats_t *stats);
@@ -59,6 +62,7 @@ int World_LightAt(const int16_t *org); /* 0..31, from the floor below */
 int World_TextureBytes(void);
 int World_TextureFails(void); /* textures of this map VRAM had no room for */
 bool World_HasLit(void); /* the map came with coloured light (.lit) */
+float World_TraceFraction(const float start[3], const float end[3]); /* a point through hull 0, the world alone */
 /* brush entities as a server has them (link play): shown or not, and moved
  * to org (1/8 units) and turned by ang (pitch yaw roll, libnds angles); org
  * NULL puts it back where the map built it */
@@ -86,11 +90,25 @@ void Ents_Free(void);
 /* models the server names, for linked play (link_nds.c): Ents_Model loads
  * a path such as models/scientist.mdl once (-1 if it can't), Ents_Clear
  * empties the list each frame and Ents_AddLinked puts one in it, playing
- * sequence seq (mapped to its baked clip) from ticks since it started */
+ * sequence seq (mapped to its baked clip) ms into it; Ents_SetTime gives
+ * the clock a walk or run the server doesn't play goes by. Ents_LerpFrames
+ * blends between the baked frames (default on) */
 int Ents_Model(const char *path);
 void Ents_Clear(void);
 void Ents_Counts(int *loaded, int *failed);
-int Ents_AddLinked(int mdl, const int16_t *org, int yaw, int seq, int ticks, int speed, int light); /* light -1: look it up; returns it */
+/* light -1: look it up; returns it. alpha 0-255 (255 opaque); dead: a body,
+ * which plays a death clip of the model's when seq maps to none */
+int Ents_AddLinked(int mdl, const int16_t *org, int yaw, int seq, uint32_t ms, int speed, int light, int alpha, bool dead);
+void Ents_SetViewModel(int mdl, int seq, uint32_t ms, int light); /* the weapon in hand, -1 for none; light -1: a default */
+void Ents_SetTime(uint32_t ms);
+extern bool Ents_LerpFrames;
+extern int32_t Ents_ViewOfs[3]; /* the view model moved by this (1/8 units: forward, left, up), for bob */
+extern int Ents_ViewAng[3];     /* and turned by this (libnds angles): pitch (nose down), yaw (left), roll (right) */
+/* view models other than Half-Life's own (Counter-Strike Online's and the like) are moved by this
+ * as well (1/8 units: forward, left, up; link.txt vm_forward, vm_right, vm_up): they are built to
+ * sit higher and further right */
+extern int32_t Ents_ViewShift[3];
+bool Ents_ViewShifted(void); /* the view model in hand takes Ents_ViewShift */
 void Ents_Draw(const ndscam_t *cam, ndsstats_t *stats);        /* world and models together */
 /* Ents_Draw in parts, for two passes: Select culls and sorts after World_Begin;
  * DrawPass draws the models on one side of split2 (squared map units) */
@@ -114,6 +132,7 @@ void Fs_Init(void);
 int Fs_NumPaks(void);
 uint8_t *Fs_Load(const char *name, size_t *size); /* malloc'd, with a 0 after the end */
 uint8_t *Fs_LoadRange(const char *name, long pos, long len, size_t *size); /* part of one, the same way */
+long Fs_Size(const char *name); /* -1: not there */
 void Fs_List(const char *dir, const char *ext, void (*fn)(const char *name, void *user), void *user);
 
 /* skel_nds.c: skeletons cut down on the PC (tools/nds/skelreduce), posed on
@@ -133,6 +152,34 @@ void Skel_Pose(const skel_t *s, int clip, int32_t time, skmat_t *out); /* time i
 void Skel_Draw(const skel_t *s, const skmat_t *pose, const int32_t *org, int yaw);
 void Skel_Bench(const char *args, char *result, int resultsize); /* "<file> <copies> [clip]" */
 void Skel_View(const char *args);                                /* "<file> <copies>", until START */
+
+/* frame profiling: compiled in only with BULWARK_NDS_PROF (the rig's measurement
+ * builds define it); otherwise every macro is empty. PROF_T(t) starts a lap in a
+ * local, PROF_LAP(i, t) adds the time since to section i and starts the next */
+enum {
+	PROF_BEGIN,   /* World_Begin: PVS or portal flood */
+	PROF_SELECT,  /* Ents_Select */
+	PROF_COLLECT, /* World_Collect: the tree walk */
+	PROF_ENTS,    /* the models sent (Ents_DrawPass) */
+	PROF_WAIT1,   /* waiting on the geometry engine before the world */
+	PROF_CHAIN,   /* the world's faces into texture chains */
+	PROF_SUBMIT,  /* the world's faces sent */
+	PROF_REST,    /* things, markers, effects */
+	PROF_WAIT2,   /* waiting on the geometry engine at the end */
+	PROF_N
+};
+#ifdef BULWARK_NDS_PROF
+extern uint32_t Nds_Prof[PROF_N], Nds_ProfMax[PROF_N], Nds_ProfFrame[PROF_N];
+uint64_t tickGetCount(void);
+#define PROF_T(t) uint32_t t = (uint32_t)tickGetCount()
+#define PROF_LAP(i, t) do { uint32_t n_ = (uint32_t)tickGetCount(); Nds_ProfFrame[i] += n_ - (t); (t) = n_; } while (0)
+extern uint32_t Nds_ProfCount[8];
+#define PROF_COUNT(i, n) (Nds_ProfCount[i] += (n))
+#else
+#define PROF_COUNT(i, n) ((void)0)
+#define PROF_T(t) do { } while (0)
+#define PROF_LAP(i, t) do { } while (0)
+#endif
 
 /* main_nds.c */
 void Nds_PrintResults(void); /* the bench results so far, on the bottom screen */

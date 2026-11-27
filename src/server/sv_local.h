@@ -7,6 +7,7 @@
 #include "../net/netchan.h"
 #include "../net/protocol.h"
 #include "../common/infoblob.h"
+#include "../common/skel.h"
 
 #define SV_MAX_MODELS 4096
 #define SV_MAX_SOUNDS 4096
@@ -108,6 +109,7 @@ typedef struct client_s {
 	 * its own netchan: what it is sent goes through the parent's, behind
 	 * svc_seat. docs/spec/splitscreen.md */
 	int parent, seat;
+	bool linkcmds; /* a link player that sends its own commands (link v2): not driven by the bot loop */
 	netchan_t chan;
 	char name[64];
 	char userinfo[2048];
@@ -176,8 +178,10 @@ void SV_ClientsMapChanged(void); /* after a new map is spawned */
 void SV_ReadPackets(void);
 void SV_ClientsPreThink(void);
 void SV_ClientsPostThink(void);
+void SV_ClientsDroppedTime(double t);
 void SV_SendClientMessages(void);
 void SV_ClientsAfterPhysics(void);
+void SV_RunUsercmd(client_t *c, const usercmd_t *u); /* one command, as a client's move runs it */
 void SV_BroadcastPrecache(int kind, int index, const char *name);
 void SV_ClientPrint(client_t *c, int level, const char *text);
 void SV_BroadcastPrint(int level, const char *text); /* to every player and the console */
@@ -283,6 +287,14 @@ bool SV_MapExists(const char *mapname); /* maps/<name>.scene/.bsp/.vxmap/.ftew *
 void SV_Shutdown(void);
 void SV_DropClients(const char *reason); /* sv_cmds.c */
 void SV_Frame(double dt);
+extern int sv_frameticks; /* server frames the last SV_Frame ran (host_speeds) */
+/* where the server's part of a host frame went, for host_speeds' slowest
+ * frame: the host clears it each frame */
+enum { SVP_READ, SVP_START, SVP_ROUTES, SVP_PRETHINK, SVP_ENTITIES, SVP_POSTTHINK, SVP_END, SVP_CLIENTS, SVP_GC, SVP_SEND, SVP_COUNT };
+extern double sv_phase_seconds[SVP_COUNT];
+extern const char *const sv_phase_names[SVP_COUNT];
+extern double sv_slowest_cmd;        /* the longest player command in it */
+extern char sv_slowest_cmd_who[64]; /* whose it was */
 int SV_ModelIndex(const char *name, bool precache);
 int SV_SoundIndex(const char *name, bool precache);
 void SV_InfoSet(char *info, size_t size, const char *key, const char *value);
@@ -323,6 +335,7 @@ typedef struct worldctx_s {
 	bspmap_t *world;
 	bool (*brushmodel)(int modelindex, bspmap_t **bsp, int *submodel);
 	struct vxworld_s *voxel; /* the voxel grid, part of the world (ent 0) */
+	struct area_s *area; /* sv_world.c's index of linked entities, made on first use */
 } worldctx_t;
 /* Points the world functions (SV_Move and friends) at another module's
  * entities, e.g. the client's; NULL restores the server. Returns the previous
@@ -332,7 +345,11 @@ bspmap_t *SV_CurrentWorld(void); /* the map of the current context */
 
 void SV_LinkEdict(int e, bool touch_triggers);
 void SV_UnlinkEdict(int e);
+/* SV_Move leaves tr->inwater false: it costs a point-contents query and
+ * only trace_inwater reads it, so SV_MoveWater is for traces QC sees */
 void SV_Move(const float *start, const float *mins, const float *maxs, const float *end, int type, int passent, svtrace_t *tr);
+void SV_MoveWater(const float *start, const float *mins, const float *maxs, const float *end, int type, int passent,
+                  svtrace_t *tr);
 int SV_PointContentsBits(const float *p);
 bool SV_InsideBrushEntity(int pusher, int e);
 int SV_ContentsToQuake(int bits);
@@ -350,6 +367,7 @@ extern const qc_builtin_t sv_route_builtins[];
 void SV_RunRoutes(void);
 void SV_FreeRoutes(void);
 const char *SV_ModelName(qcvm_t *vm, int index);
+const framegroup_t *SV_ModelFramegroups(int modelindex, int *count); /* sv_builtins.c */
 
 /* world builtins that work on whichever VM and world context is current;
  * the client calls them with its own context set */
@@ -380,6 +398,16 @@ void SV_LinkInit(void);
 void SV_LinkReadPackets(void);
 void SV_LinkSend(void);
 void SV_LinkClientDropped(client_t *c, const char *reason);
+void SV_LinkMulticast(client_t *c, const uint8_t *data, int len, int cause); /* bullet impacts for a DS */
+/* what a link player's client would show (sv_link.c, EVENT): prints, centerprints, the game's messages */
+void SV_LinkPrint(client_t *c, int level, const char *text);
+void SV_LinkCenterPrint(client_t *c, const char *text);
+void SV_LinkGameMessages(client_t *c, const uint8_t *data, int len);
+void SV_LinkQCWrite(client_t *c, const void *data, int len);
+/* the server's sound() and pointsound() for a link player (svc_sound skips bots) */
+void SV_LinkSound(client_t *c, int e, int chan, int idx, float vol, float atten, float pitch, int flags, const float *org);
+void SV_LinkSoundLog(int e, int chan, int idx);
+void SV_LinkStuffCmd(client_t *c, const char *text); /* play, playvol, music for a link player */
 client_t *SV_SpawnLinkClient(const char *name, int link);
 void SV_UpdateStats(client_t *c);
 void SV_ResetStats(client_t *c);

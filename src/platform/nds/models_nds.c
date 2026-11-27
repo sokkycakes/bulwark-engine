@@ -30,16 +30,26 @@
 #define HEADER 84
 
 typedef struct {
+	uint32_t st[3]; /* each corner's TEXCOORD as the GPU takes it: s | t << 16 (t16) */
 	uint16_t v[3];
-	int16_t s[3], t[3]; /* t16 */
 } mtri_t;
+
+/* a corner of a triangle strip: the same TEXCOORD and vertex as mtri_t's, and
+ * whether a strip starts here */
+typedef struct {
+	uint32_t st;
+	uint16_t v;
+	uint16_t begin;
+} mcorner_t;
 
 typedef struct {
 	char name[40];
 	bool bad;
 	int numverts, numtris, numframes;
 	uint8_t *frames; /* numframes * numverts * 4: x, y, z, shade 0..31 */
-	mtri_t *tris;
+	mtri_t *tris;       /* until the strips are made (make_strips), or if they couldn't be */
+	mcorner_t *corners; /* the triangles as strips: 1.8 corners a triangle against 3 on the HL models */
+	int numcorners;
 	int32_t scale[3], trans[3]; /* for the matrix: f32, in 1/8 map units */
 	int16_t mins[3], maxs[3];   /* map units, model space (yaw turns x and y) */
 	int16_t radius;
@@ -48,7 +58,9 @@ typedef struct {
 	int numclips, numseqs;
 	struct {
 		uint16_t first;
-		uint8_t frames, fps, loop, act;
+		uint16_t lap;          /* ms the clip's frames take (frame f at f * lap / frames) */
+		uint8_t frames : 7, loop : 1;
+		uint8_t act;
 	} clips[MAX_CLIPS];
 	uint8_t *seqclip;
 } mdl_t;
@@ -56,11 +68,14 @@ typedef struct {
 typedef struct {
 	int mdl;
 	int16_t org[3];
+	int8_t next;   /* the next baked frame, from frame, */
+	uint8_t blend; /* and blend/256 of the way to it (0: frame alone) */
 	int yaw;
 	int phase;
 	int frame; /* -1: animate from phase */
 	int light;
 	int32_t dist;
+	uint8_t alpha; /* 255 opaque; less: fading out (a body), drawn translucent */
 } ent_t;
 
 static mdl_t mdls[MAX_MDLS];
@@ -68,6 +83,36 @@ static int nummdls;
 static ent_t ents[MAX_ENTS];
 static int numents;
 static int viewmodel = -1;
+static int viewframe, viewlight = 24; /* its frame now, and its light */
+static int viewframe2, viewblend;
+static uint32_t clockms; /* Ents_SetTime: what plays a walk or run the server doesn't */
+static uint32_t *mix;    /* draw_mdl's blended frame: on the heap once a model blends, to Ents_Free */
+static bool mixtried;    /* and asked for: without room, models step from frame to frame until then */
+bool Ents_LerpFrames = true;
+int32_t Ents_ViewOfs[3];
+int32_t Ents_ViewShift[3];
+
+/* Half-Life's own view models, which sit where they should on the DS as they are */
+static bool hl_viewmodel(const char *name)
+{
+	static const char *const hl[] = {"v_357", "v_9mmar", "v_9mmhandgun", "v_crossbow", "v_crowbar", "v_egon",
+	                                 "v_gauss", "v_grenade", "v_hgun", "v_rpg", "v_satchel", "v_satchel_radio",
+	                                 "v_shotgun", "v_squeak", "v_tripmine"};
+	const char *b = strrchr(name, '/');
+	size_t n;
+	b = b ? b + 1 : name;
+	n = strcspn(b, ".");
+	for (size_t i = 0; i < sizeof(hl) / sizeof(hl[0]); i++)
+		if (strlen(hl[i]) == n && !strncasecmp(b, hl[i], n))
+			return true;
+	return false;
+}
+
+bool Ents_ViewShifted(void)
+{
+	return viewmodel >= 0 && !hl_viewmodel(mdls[viewmodel].name);
+}
+int Ents_ViewAng[3];
 static int pal_owner; /* the texture that holds the palette */
 static const uint16_t *palette;
 static int ticks;
@@ -132,14 +177,132 @@ static int upload_skin(const uint8_t *src, int sw, int sh, int *tw, int *th, con
 	return 0;
 }
 
+/* the triangles as greedy strips, each triangle in its own winding (the GPU
+ * turns every second triangle of a strip round itself); then the triangles
+ * go. Left as triangles if there's no room */
+static bool same_corner(const mtri_t *a, int i, const mtri_t *b, int j) { return a->v[i] == b->v[j] && a->st[i] == b->st[j]; }
+
+typedef struct {
+	const mtri_t *tris;
+	const uint16_t *first, *list; /* the triangles at each vertex: list[first[v]..first[v + 1]) */
+	uint8_t *used;
+} stripper_t;
+
+/* the unused triangle to put after a strip of len triangles whose last two
+ * corners are corner li then lj of triangle lt: the next one's winding starts
+ * with those two (len even) or the other way round (len odd). Returns it, and
+ * k: the corner of it where the shared edge starts */
+static int strip_next(const stripper_t *sp, int lt, int li, int lj, int len, int *k)
+{
+	const mtri_t *p = &sp->tris[lt];
+	int a = len % 2 == 0 ? li : lj, b = len % 2 == 0 ? lj : li;
+	for (int e = sp->first[p->v[a]]; e < sp->first[p->v[a] + 1]; e++) {
+		int u = sp->list[e];
+		const mtri_t *q = &sp->tris[u];
+		if (sp->used[u])
+			continue;
+		for (int j = 0; j < 3; j++)
+			if (same_corner(q, j, p, a) && same_corner(q, (j + 1) % 3, p, b)) {
+				*k = j;
+				return u;
+			}
+	}
+	return -1;
+}
+
+/* the working lists are 16-bit and the corners are made last, so this costs
+ * about 20 bytes a triangle on top of the model while it runs (a model can
+ * load right after a map, the tightest moment for RAM) */
+#define STRIP_BEGIN 0x8000 /* in a ref: a strip starts at this corner */
+static void make_strips(mdl_t *m)
+{
+	int nt = m->numtris, nv = m->numverts, n = 0;
+	uint16_t *refs, *first, *list, *cur; /* refs: each corner as its triangle * 3 + its corner */
+	uint8_t *used;
+	if (nt <= 0 || nt * 3 >= STRIP_BEGIN || nv >= 65536)
+		return;
+	refs = malloc(sizeof(uint16_t) * (size_t)nt * 3);
+	first = calloc((size_t)nv + 1, sizeof(uint16_t));
+	list = malloc(sizeof(uint16_t) * (size_t)nt * 3);
+	used = calloc((size_t)nt, 1);
+	cur = malloc(sizeof(uint16_t) * (size_t)nv);
+	if (!refs || !first || !list || !used || !cur) {
+		free(cur), free(used), free(list), free(first), free(refs);
+		return;
+	}
+	for (int t = 0; t < nt; t++)
+		for (int k = 0; k < 3; k++)
+			first[m->tris[t].v[k] + 1]++;
+	for (int v = 0; v < nv; v++)
+		first[v + 1] += first[v];
+	memcpy(cur, first, sizeof(uint16_t) * (size_t)nv);
+	for (int t = 0; t < nt; t++)
+		for (int k = 0; k < 3; k++)
+			list[cur[m->tris[t].v[k]]++] = (uint16_t)t;
+	free(cur);
+	{
+		stripper_t sp = {m->tris, first, list, used};
+		for (int t = 0; t < nt; t++) {
+			int best = 0, bestlen = 0;
+			if (used[t])
+				continue;
+			/* from each of its three turns, as far as it goes (marking with 2 to
+			 * measure, then clearing the ones marked); keep the longest. The marked
+			 * ones are listed past refs[n]: a strip took at most 3 refs a triangle, so
+			 * there is a place there for every triangle not used yet */
+			for (int r = 0; r < 3; r++) {
+				int len = 1, lt = t, li = (r + 1) % 3, lj = (r + 2) % 3, k, u;
+				uint16_t *marked = refs + n;
+				used[t] = 2, marked[0] = (uint16_t)t;
+				while ((u = strip_next(&sp, lt, li, lj, len, &k)) >= 0) {
+					/* the old last corner is the new triangle's corner k + 1 (len was
+					 * even) or k (odd); its third corner is the new last */
+					li = len % 2 == 0 ? (k + 1) % 3 : k, lj = (k + 2) % 3, lt = u;
+					used[u] = 2, marked[len++] = (uint16_t)u;
+				}
+				for (int i = 0; i < len; i++)
+					used[marked[i]] = 0;
+				if (len > bestlen)
+					bestlen = len, best = r;
+			}
+			{
+				int len = 1, lt = t, li = (best + 1) % 3, lj = (best + 2) % 3, k, u;
+				used[t] = 1;
+				for (int j = 0; j < 3; j++)
+					refs[n++] = (uint16_t)(t * 3 + (best + j) % 3 | (j == 0 ? STRIP_BEGIN : 0));
+				while ((u = strip_next(&sp, lt, li, lj, len, &k)) >= 0) {
+					refs[n++] = (uint16_t)(u * 3 + (k + 2) % 3);
+					li = len % 2 == 0 ? (k + 1) % 3 : k, lj = (k + 2) % 3, lt = u;
+					used[u] = 1, len++;
+				}
+			}
+		}
+	}
+	free(used), free(list), free(first);
+	m->corners = malloc(sizeof(mcorner_t) * (size_t)n);
+	if (m->corners) {
+		for (int i = 0; i < n; i++) {
+			int r = refs[i] & ~STRIP_BEGIN;
+			const mtri_t *tr = &m->tris[r / 3];
+			m->corners[i].st = tr->st[r % 3], m->corners[i].v = tr->v[r % 3];
+			m->corners[i].begin = (refs[i] & STRIP_BEGIN) != 0;
+		}
+		m->numcorners = n;
+		free(m->tris);
+		m->tris = NULL;
+	}
+	free(refs);
+}
+
 /* shade bytes for one frame: light from above and a little in front, by vertex normal */
-static void shade_frame(mdl_t *m, uint8_t *fr, const int32_t *idx, const float *scale)
+static void shade_frame(mdl_t *m, uint8_t *fr, const float *scale)
 {
 	float *n = calloc((size_t)m->numverts * 3, sizeof(float));
 	if (!n)
 		return;
 	for (int t = 0; t < m->numtris; t++) {
-		const uint8_t *a = fr + idx[t * 3] * 4, *b = fr + idx[t * 3 + 1] * 4, *c = fr + idx[t * 3 + 2] * 4;
+		const uint16_t *idx = m->tris[t].v;
+		const uint8_t *a = fr + idx[0] * 4, *b = fr + idx[1] * 4, *c = fr + idx[2] * 4;
 		float e1[3], e2[3], fn[3];
 		for (int k = 0; k < 3; k++)
 			e1[k] = (b[k] - a[k]) * scale[k], e2[k] = (c[k] - a[k]) * scale[k];
@@ -149,7 +312,7 @@ static void shade_frame(mdl_t *m, uint8_t *fr, const int32_t *idx, const float *
 		fn[2] = e2[0] * e1[1] - e2[1] * e1[0];
 		for (int v = 0; v < 3; v++)
 			for (int k = 0; k < 3; k++)
-				n[idx[t * 3 + v] * 3 + k] += fn[k];
+				n[idx[v] * 3 + k] += fn[k];
 	}
 	for (int v = 0; v < m->numverts; v++) {
 		float *p = n + v * 3, len = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
@@ -159,20 +322,117 @@ static void shade_frame(mdl_t *m, uint8_t *fr, const int32_t *idx, const float *
 	free(n);
 }
 
+/* A model file, read whole when it is small and a part at a time when not,
+ * so a big one never sits in RAM next to the frames made from it */
+#define MDL_WHOLE (64 * 1024) /* files up to this size are read in one go */
+#define MDL_PART (16 * 1024)  /* bigger ones this much at a time */
+
+typedef struct {
+	const char *path;
+	uint8_t *buf; /* the file's bytes [at, at + len) */
+	long at, len;
+	long least; /* the file is at least this long, if it is well formed */
+	bool whole;
+} mfile_t;
+
+/* n bytes from pos, or NULL if the file is shorter. When the bytes have to
+ * be read, up to ahead of them are, so the next calls find theirs; what an
+ * earlier call returned is gone then. */
+static const uint8_t *mfile_get(mfile_t *f, long pos, long n, long ahead)
+{
+	size_t got = 0;
+	long len;
+	if (pos < 0 || n <= 0)
+		return NULL;
+	if (f->buf && pos >= f->at && pos + n <= f->at + f->len)
+		return f->buf + (pos - f->at);
+	if (f->whole)
+		return NULL;
+	free(f->buf);
+	f->len = 0;
+	/* no further than the file surely goes: past the end a loose file reads nothing */
+	len = BW_NDS_MAX(n, BW_NDS_MIN(ahead, f->least - pos));
+	f->buf = Fs_LoadRange(f->path, pos, len, &got);
+	if (len > n && (!f->buf || (long)got < n)) {
+		free(f->buf);
+		f->buf = Fs_LoadRange(f->path, pos, n, &got);
+	}
+	if (!f->buf || (long)got < n) {
+		free(f->buf);
+		f->buf = NULL;
+		return NULL;
+	}
+	f->at = pos, f->len = (long)got;
+	return f->buf;
+}
+
+/* the trailer hlmdl.py adds after the frames: clips, the sequence map and the
+ * skin's own palette; true if the model has its own palette */
+static bool load_trailer(mdl_t *m, mfile_t *f, long at, uint16_t *ownpal)
+{
+	const uint8_t *t = mfile_get(f, at, 6, 6);
+	long len;
+	int nc, ns;
+	if (!t || memcmp(t, "DSHL", 4))
+		return false;
+	nc = t[4] | t[5] << 8;
+	len = 6 + nc * 6 + 2;
+	if (!(t = mfile_get(f, at, len, len)))
+		return false;
+	ns = t[len - 2] | t[len - 1] << 8;
+	len += ns + 768 + 8;
+	/* the file ends with the trailer's offset and "DSHL" again */
+	if (!(t = mfile_get(f, at, len, len)) || rd32(t + len - 8) != at || memcmp(t + len - 4, "DSHL", 4))
+		return false;
+	f->least = BW_NDS_MAX(f->least, at + len);
+	for (int c = 0; c < nc && c < MAX_CLIPS; c++) {
+		const uint8_t *e = t + 6 + c * 6;
+		int frames = BW_NDS_CLAMP(e[2], 1, 127), fps = e[3] ? e[3] : 10;
+		m->clips[c].first = (uint16_t)(e[0] | e[1] << 8);
+		m->clips[c].frames = (uint8_t)frames, m->clips[c].lap = (uint16_t)((frames * 1000 + fps / 2) / fps);
+		m->clips[c].loop = e[4] != 0, m->clips[c].act = e[5];
+		m->numclips = c + 1;
+	}
+	/* hlmdl.py since the u8 fps: each clip's lap in ms, just before the trailer, which
+	 * an older loader doesn't read (the fps rounds a 3 s, 10-frame clip to 3.33 s) */
+	if (nc > 0 && nc <= MAX_CLIPS && at >= 4 + 2 * nc) {
+		/* read with the trailer, which stays where t points */
+		long pre = 4 + 2 * nc;
+		const uint8_t *d = mfile_get(f, at - pre, pre + len, pre + len);
+		if (d) {
+			if (!memcmp(d, "DSLP", 4))
+				for (int c = 0; c < nc; c++)
+					if (d[4 + c * 2] | d[5 + c * 2] << 8)
+						m->clips[c].lap = (uint16_t)(d[4 + c * 2] | d[5 + c * 2] << 8);
+			t = d + pre;
+		} else if (!(t = mfile_get(f, at, len, len)))
+			return false;
+	}
+	t += 6 + nc * 6 + 2;
+	if (ns > 0 && (m->seqclip = malloc((size_t)ns))) {
+		memcpy(m->seqclip, t, (size_t)ns);
+		m->numseqs = ns;
+		t += ns;
+		for (int i = 0; i < 256; i++)
+			ownpal[i] = RGB15(t[i * 3] >> 3, t[i * 3 + 1] >> 3, t[i * 3 + 2] >> 3);
+		return true;
+	}
+	return false;
+}
+
 static int load_mdl(const char *name)
 {
 	char path[64];
 	size_t size;
-	uint8_t *d;
-	const uint8_t *p, *end;
+	const uint8_t *p;
+	long at, skinat = -1;
 	mdl_t *m;
+	mfile_t f = {0};
 	int numskins, sw, sh, nv, nt, nf, tw = 0, th = 0;
-	int32_t *idx = NULL;
 	float scale[3];
-	const uint8_t *skin = NULL;
 	static uint16_t ownpal[256];
 	bool haveown = false;
-	int maxframes;
+	int maxframes, room;
 	for (int i = 0; i < nummdls; i++)
 		if (!strcmp(mdls[i].name, name))
 			return mdls[i].bad ? -1 : i;
@@ -186,77 +446,71 @@ static int load_mdl(const char *name)
 		snprintf(path, sizeof(path), "%s", name);
 	else
 		snprintf(path, sizeof(path), "progs/%s.mdl", name);
-	if (!(d = Fs_Load(path, &size)))
+	f.path = path;
+	if (!(p = mfile_get(&f, 0, HEADER, HEADER)))
 		return -1;
-	end = d + size;
-	if (size < HEADER || memcmp(d, "IDPO", 4) || rd32(d + 4) != 6)
+	if (memcmp(p, "IDPO", 4) || rd32(p + 4) != 6)
 		goto fail;
-	numskins = rd32(d + 48), sw = rd32(d + 52), sh = rd32(d + 56);
-	nv = rd32(d + 60), nt = rd32(d + 64), nf = rd32(d + 68);
-	if (sw <= 0 || sh <= 0 || nv <= 0 || nt <= 0 || nf <= 0 || nv > 4096)
+	numskins = rd32(p + 48), sw = rd32(p + 52), sh = rd32(p + 56);
+	nv = rd32(p + 60), nt = rd32(p + 64), nf = rd32(p + 68);
+	/* past these the sizes below wrap in the DS's 32-bit long */
+	if (sw <= 0 || sh <= 0 || nv <= 0 || nt <= 0 || nf <= 0 || nv > 4096 || nt > 65536 || nf > 65536 || sw > 1024 ||
+	    sh > 1024 || numskins > 256)
 		goto fail;
 	for (int k = 0; k < 3; k++) {
-		scale[k] = rdf(d + 8 + k * 4);
+		scale[k] = rdf(p + 8 + k * 4);
 		m->scale[k] = (int32_t)lrintf(scale[k] * 8 * 4096);
-		m->trans[k] = (int32_t)lrintf(rdf(d + 20 + k * 4) * 8);
-		m->mins[k] = (int16_t)lrintf(rdf(d + 20 + k * 4));
-		m->maxs[k] = (int16_t)lrintf(rdf(d + 20 + k * 4) + 255 * scale[k]);
+		m->trans[k] = (int32_t)lrintf(rdf(p + 20 + k * 4) * 8);
+		m->mins[k] = (int16_t)lrintf(rdf(p + 20 + k * 4));
+		m->maxs[k] = (int16_t)lrintf(rdf(p + 20 + k * 4) + 255 * scale[k]);
 	}
-	m->radius = (int16_t)lrintf(rdf(d + 32));
-	/* the trailer hlmdl.py adds: clips, the sequence map and the skin's own palette */
-	if (size > 8 + 4 + 768 && !memcmp(end - 4, "DSHL", 4)) {
-		uint32_t at = (uint32_t)rd32(end - 8);
-		const uint8_t *t = d + at;
-		if (at + 6 < size && !memcmp(t, "DSHL", 4)) {
-			int nc = t[4] | t[5] << 8, ns;
-			t += 6;
-			for (int c = 0; c < nc && c < MAX_CLIPS && t + 6 <= end; c++, t += 6) {
-				m->clips[c].first = (uint16_t)(t[0] | t[1] << 8);
-				m->clips[c].frames = t[2] ? t[2] : 1, m->clips[c].fps = t[3] ? t[3] : 10;
-				m->clips[c].loop = t[4], m->clips[c].act = t[5];
-				m->numclips = c + 1;
-			}
-			t = d + at + 6 + nc * 6;
-			ns = t + 2 <= end ? t[0] | t[1] << 8 : 0;
-			t += 2;
-			if (ns > 0 && t + ns + 768 <= end && (m->seqclip = malloc((size_t)ns))) {
-				memcpy(m->seqclip, t, (size_t)ns);
-				m->numseqs = ns;
-				t += ns;
-				for (int i = 0; i < 256; i++)
-					ownpal[i] = RGB15(t[i * 3] >> 3, t[i * 3 + 1] >> 3, t[i * 3 + 2] >> 3);
-				haveown = true;
-			}
-		}
+	m->radius = (int16_t)lrintf(rdf(p + 32));
+	/* the shortest the rest can be (a group of skins or frames is longer than
+	 * one of them); a small file is read whole */
+	f.least = HEADER + BW_NDS_MAX(numskins, 0) * (4 + (long)sw * sh) + (long)nv * 12 + (long)nt * 16 +
+	          (long)nf * (28 + (long)nv * 4);
+	if (f.least <= MDL_WHOLE) {
+		free(f.buf);
+		f.buf = NULL;
+		if (!(f.buf = Fs_Load(path, &size)))
+			return -1;
+		f.at = 0, f.len = (long)size, f.whole = true;
 	}
-	p = d + HEADER;
+
+	/* the first skin; the rest are passed over */
+	at = HEADER;
 	for (int s = 0; s < numskins; s++) {
-		int type = rd32(p);
-		p += 4;
-		if (type == 0) {
-			if (!skin)
-				skin = p;
-			p += sw * sh;
-		} else {
-			int n = rd32(p);
-			if (!skin)
-				skin = p + 4 + n * 4;
-			p += 4 + n * 4 + n * sw * sh;
-		}
-		if (p > end)
+		if (!(p = mfile_get(&f, at, 4, 8)))
 			goto fail;
+		if (rd32(p) == 0) {
+			if (skinat < 0)
+				skinat = at + 4;
+			at += 4 + (long)sw * sh;
+		} else {
+			int n;
+			if (!(p = mfile_get(&f, at + 4, 4, 4)))
+				goto fail;
+			n = rd32(p);
+			if (n <= 0 || n > 256) /* a group of skins; past this the sizes wrap */
+				goto fail;
+			if (skinat < 0)
+				skinat = at + 8 + n * 4;
+			at += 8 + n * 4 + (long)n * sw * sh;
+		}
 	}
-	if (skin)
-		m->tex = upload_skin(skin, sw, sh, &tw, &th, haveown ? ownpal : NULL);
+	/* the trailer starts where the frames end, each one frame as hlmdl.py writes them */
+	haveown = load_trailer(m, &f, at + (long)nv * 12 + (long)nt * 16 + (long)nf * (28 + (long)nv * 4), ownpal);
+	if (skinat >= 0 && (p = mfile_get(&f, skinat, (long)sw * sh, (long)sw * sh)))
+		m->tex = upload_skin(p, sw, sh, &tw, &th, haveown ? ownpal : NULL);
 
 	/* triangles, with their texture coordinates at each corner */
 	{
-		const uint8_t *st = p, *tri = p + nv * 12;
-		if (tri + nt * 16 > end)
+		const uint8_t *st, *tri;
+		if (!(st = mfile_get(&f, at, (long)nv * 12 + (long)nt * 16, (long)nv * 12 + (long)nt * 16)))
 			goto fail;
+		tri = st + nv * 12;
 		m->tris = malloc(sizeof(mtri_t) * (size_t)nt);
-		idx = malloc(sizeof(int32_t) * (size_t)nt * 3);
-		if (!m->tris || !idx)
+		if (!m->tris)
 			goto fail;
 		for (int t = 0; t < nt; t++) {
 			bool front = rd32(tri + t * 16) != 0;
@@ -268,52 +522,81 @@ static int load_mdl(const char *name)
 				if (!front && rd32(st + v * 12))
 					s += sw / 2; /* the back half of a seam */
 				m->tris[t].v[k] = (uint16_t)v;
-				m->tris[t].s[k] = (int16_t)((s * tw * 16 + tw * 8) / sw);
-				m->tris[t].t[k] = (int16_t)((tt * th * 16 + th * 8) / sh);
-				idx[t * 3 + k] = v;
+				m->tris[t].st[k] = (uint16_t)(int16_t)((s * tw * 16 + tw * 8) / sw) |
+				                   (uint32_t)(uint16_t)(int16_t)((tt * th * 16 + th * 8) / sh) << 16;
 			}
 		}
-		p = tri + nt * 16;
+		at += (long)nv * 12 + (long)nt * 16;
+	}
+	if (!f.whole) {
+		/* the triangles' bytes are done with before the frames take their room */
+		free(f.buf);
+		f.buf = NULL, f.len = 0;
 	}
 	m->numverts = nv, m->numtris = nt;
 
-	/* frames, flattening groups, up to MAX_FRAMES */
+	/* frames, flattening groups, up to MAX_FRAMES; room for one a group
+	 * (exact unless there are groups), more when a group needs it */
 	maxframes = m->numclips ? MAX_HL_FRAMES : MAX_FRAMES;
-	m->frames = malloc((size_t)BW_NDS_MIN(nf * 4, maxframes) * nv * 4);
+	room = BW_NDS_MIN(nf, maxframes);
+	m->frames = malloc((size_t)room * nv * 4);
 	if (!m->frames)
 		goto fail;
-	for (int f = 0; f < nf && m->numframes < maxframes; f++) {
-		int type = rd32(p), n = 1;
-		p += 4;
+	for (int fi = 0; fi < nf && m->numframes < maxframes; fi++) {
+		int type, n = 1;
+		if (!(p = mfile_get(&f, at, 4, MDL_PART)))
+			goto fail;
+		type = rd32(p);
+		at += 4;
 		if (type != 0) {
+			if (!(p = mfile_get(&f, at, 4, MDL_PART)))
+				goto fail;
 			n = rd32(p);
-			p += 4 + 8 + n * 4; /* count, bounds, intervals */
+			if (n <= 0 || n > 65536) /* a group of frames; past this the sizes wrap */
+				goto fail;
+			at += 4 + 8 + n * 4; /* count, bounds, intervals */
 		}
 		for (int g = 0; g < n && m->numframes < maxframes; g++) {
-			uint8_t *fr = m->frames + (size_t)m->numframes * nv * 4;
-			p += 8 + 16; /* bounds and name */
-			if (p + nv * 4 > end)
+			uint8_t *fr;
+			if (m->numframes == room) {
+				/* this group's frames, and one for each entry after it */
+				int want = (int)BW_NDS_MIN((int64_t)m->numframes + (n - g) + (nf - fi - 1), maxframes);
+				uint8_t *more = realloc(m->frames, (size_t)want * nv * 4);
+				if (!more)
+					goto fail;
+				m->frames = more, room = want;
+			}
+			fr = m->frames + (size_t)m->numframes * nv * 4;
+			at += 8 + 16; /* bounds and name */
+			if (!(p = mfile_get(&f, at, (long)nv * 4, MDL_PART)))
 				goto fail;
 			for (int v = 0; v < nv; v++)
 				fr[v * 4] = p[v * 4], fr[v * 4 + 1] = p[v * 4 + 1], fr[v * 4 + 2] = p[v * 4 + 2];
-			shade_frame(m, fr, idx, scale);
+			shade_frame(m, fr, scale);
 			m->numframes++;
-			p += nv * 4;
+			at += (long)nv * 4;
 		}
 	}
 	if (!m->numframes)
 		goto fail;
-	free(idx);
-	free(d);
+	if (m->numframes < room) {
+		/* a group shorter than it said: give the rest back */
+		uint8_t *less = realloc(m->frames, (size_t)m->numframes * nv * 4);
+		if (less)
+			m->frames = less;
+	}
+	free(f.buf);
+	make_strips(m);
 	m->bad = false;
 	return (int)(m - mdls);
 fail:
-	free(idx);
-	free(d);
+	free(f.buf);
 	free(m->tris);
+	free(m->corners);
 	free(m->frames);
 	free(m->seqclip);
-	m->tris = NULL, m->frames = NULL, m->seqclip = NULL;
+	m->tris = NULL, m->corners = NULL, m->numcorners = 0, m->frames = NULL, m->seqclip = NULL;
+	m->numframes = 0;
 	if (m->tex)
 		glDeleteTextures(1, &m->tex), m->tex = 0;
 	return -1;
@@ -330,8 +613,9 @@ static void add_ent(int mdl, const float *org, float angle, int phase)
 		e->org[c] = (int16_t)BW_NDS_CLAMP(lrintf(org[c]), -4000, 4000);
 	e->yaw = (int)(angle * 32768 / 360);
 	e->phase = phase;
-	e->frame = -1;
+	e->frame = -1, e->blend = 0;
 	e->light = World_LightAt(e->org);
+	e->alpha = 255;
 }
 
 /* classnames to models, for the shapes Quake's own progs give them */
@@ -382,6 +666,7 @@ void Ents_Load(const uint16_t *pal)
 		e = end + 1;
 	}
 	viewmodel = load_mdl("v_shot");
+	viewframe = 0, viewlight = 24;
 }
 
 int Ents_AddCrowd(const ndscam_t *cam, const char *model, int count)
@@ -423,14 +708,54 @@ static int clip_for(const mdl_t *m, int act)
 	return -1;
 }
 
+void Ents_SetTime(uint32_t ms) { clockms = ms; }
+
+/* the baked frames ms into a clip, and how far between them: Half-Life
+ * models are posed at any time into a sequence (the PC's frame1time), the
+ * DS has at most 10 frames a second of each, so it blends the two around
+ * that time when Ents_LerpFrames is set */
+static void clip_frames(const mdl_t *m, int clip, uint32_t ms, int *frame, int *frame2, int *blend)
+{
+	uint32_t lap = m->clips[clip].lap ? m->clips[clip].lap : 1000, pos;
+	int n = m->clips[clip].frames, f, next;
+	/* frames x 256: under 65536 ms x 127 frames x 256, within 32 bits */
+	if (m->clips[clip].loop)
+		ms %= lap;
+	else if (ms >= lap)
+		ms = lap;
+	pos = ms * (uint32_t)n * 256 / lap;
+	f = (int)(pos >> 8);
+	*blend = Ents_LerpFrames ? (int)(pos & 255) : 0;
+	if (m->clips[clip].loop)
+		f %= n, next = f + 1 < n ? f + 1 : 0;
+	else if (f >= n - 1)
+		f = next = n - 1, *blend = 0;
+	else
+		next = f + 1;
+	*frame = m->clips[clip].first + f;
+	*frame2 = m->clips[clip].first + next;
+}
+
+/* a death the model has a clip for (GoldSrc's ACT_DIESIMPLE to ACT_DIEVIOLENT), -1 for none */
+static int death_clip(const mdl_t *m, int clip)
+{
+	if (m->clips[clip].act >= 36 && m->clips[clip].act <= 39)
+		return clip;
+	for (int c = 0; c < m->numclips; c++)
+		if (m->clips[c].act >= 36 && m->clips[c].act <= 39)
+			return c;
+	return -1;
+}
+
 /* speed: map units a second the thing is moving at, to walk or run a model
- * the server only has standing (players animate on their own machines) */
-int Ents_AddLinked(int mdl, const int16_t *org, int yaw, int seq, int elapsed, int speed, int light)
+ * the server only has standing (players animate on their own machines);
+ * ms: how long its sequence has played */
+int Ents_AddLinked(int mdl, const int16_t *org, int yaw, int seq, uint32_t ms, int speed, int light, int alpha, bool dead)
 {
 	const mdl_t *m;
 	ent_t *e;
 	float o[3] = {org[0], org[1], org[2]};
-	int clip = 0, f;
+	int clip = 0;
 	if (mdl < 0 || mdl >= nummdls || mdls[mdl].bad || numents >= MAX_ENTS)
 		return light;
 	m = &mdls[mdl];
@@ -438,24 +763,46 @@ int Ents_AddLinked(int mdl, const int16_t *org, int yaw, int seq, int elapsed, i
 	e->mdl = mdl;
 	for (int c = 0; c < 3; c++)
 		e->org[c] = (int16_t)BW_NDS_CLAMP(o[c], -4000, 4000);
-	e->yaw = yaw, e->phase = 0, e->frame = -1;
+	e->yaw = yaw, e->phase = 0, e->frame = -1, e->blend = 0;
+	e->alpha = (uint8_t)BW_NDS_CLAMP(alpha, 0, 255);
 	/* the floor's light takes a walk through the leaf's faces: the caller keeps it */
 	e->light = light >= 0 ? light : World_LightAt(e->org);
 	if (!m->numclips)
 		return e->light;
 	if (seq >= 0 && seq < m->numseqs)
 		clip = m->seqclip[seq];
-	if (m->clips[clip].act == 1 || clip == 0) { /* standing while moving: walk or run */
+	if (dead) { /* a body lies down: a death the model has no clip for (player.mdl's
+	             * headshot, spin and gutshot deaths) gets one it has */
+		int c = death_clip(m, clip);
+		clip = c >= 0 ? c : clip;
+	} else if (m->clips[clip].act == 1 || clip == 0) { /* standing while moving: walk or run */
 		int c = speed > 200 ? clip_for(m, 4) : speed > 40 ? clip_for(m, 3) : -1;
 		if (c < 0 && speed > 40)
 			c = clip_for(m, speed > 200 ? 3 : 4);
 		if (c >= 0)
-			clip = c, elapsed = ticks;
+			clip = c, ms = clockms;
 	}
-	f = elapsed * m->clips[clip].fps / 60;
-	f = m->clips[clip].loop ? f % m->clips[clip].frames : BW_NDS_MIN(f, m->clips[clip].frames - 1);
-	e->frame = m->clips[clip].first + f;
+	{
+		int f2, bl;
+		clip_frames(m, clip, ms, &e->frame, &f2, &bl);
+		/* the next frame as an offset: a clip of over 128 frames goes without blending at its end */
+		e->next = (int8_t)(f2 - e->frame >= -128 ? f2 - e->frame : 0), e->blend = (uint8_t)(f2 - e->frame >= -128 ? bl : 0);
+	}
 	return e->light;
+}
+
+/* the weapon in hand, for linked play: the model (-1 for none) and its sequence, playing for ms */
+void Ents_SetViewModel(int mdl, int seq, uint32_t ms, int light)
+{
+	const mdl_t *m;
+	int clip = 0;
+	viewmodel = mdl >= 0 && mdl < nummdls && !mdls[mdl].bad ? mdl : -1;
+	viewframe = 0, viewblend = 0, viewlight = light >= 0 ? light : 24;
+	if (viewmodel < 0 || !(m = &mdls[viewmodel])->numclips)
+		return;
+	if (seq >= 0 && seq < m->numseqs)
+		clip = m->seqclip[seq];
+	clip_frames(m, clip, ms, &viewframe, &viewframe2, &viewblend);
 }
 
 void Ents_Free(void)
@@ -463,6 +810,7 @@ void Ents_Free(void)
 	for (int i = 0; i < nummdls; i++) {
 		free(mdls[i].frames);
 		free(mdls[i].tris);
+		free(mdls[i].corners);
 		free(mdls[i].seqclip);
 		if (mdls[i].tex)
 			glDeleteTextures(1, &mdls[i].tex);
@@ -470,12 +818,38 @@ void Ents_Free(void)
 	nummdls = numents = 0;
 	viewmodel = -1;
 	pal_owner = 0;
+	free(mix);
+	mix = NULL, mixtried = false;
 }
 
-ITCM_CODE static void draw_mdl(const mdl_t *m, int frame, int light)
+#define MAX_BLEND_VERTS 512 /* a bigger model is drawn without blending */
+/* blending costs about 50 us a model (melonDS): only the nearest
+ * BLEND_MODELS within BLEND_DIST map units blend; further off, a blend moves
+ * a vertex by less than a pixel */
+#define BLEND_DIST 768
+#define BLEND_MODELS 12
+static int32_t blend_lim;
+/* the per-corner loop runs from ITCM as ARM code (the file is Thumb) */
+ITCM_CODE __attribute__((target("arm"))) static void draw_mdl(const mdl_t *m, int frame, int frame2, int blend, int light)
 {
 	const uint8_t *fr = m->frames + (size_t)(frame % m->numframes) * m->numverts * 4;
 	uint16_t lut[32];
+	if (blend > 0 && frame2 != frame && m->numverts <= MAX_BLEND_VERTS && (mix || (!mixtried && (mixtried = true, mix = malloc(MAX_BLEND_VERTS * 4))))) {
+		/* between two baked frames: each vertex blend/256 of the way to the
+		 * next one, once (a vertex serves about five triangle corners) */
+		const uint32_t *a = (const uint32_t *)fr;
+		const uint32_t *b = (const uint32_t *)(m->frames + (size_t)(frame2 % m->numframes) * m->numverts * 4);
+		uint32_t wb = (uint32_t)blend, wa = 256 - wb;
+		/* x, y, z and shade at once, two bytes to a 16-bit lane: a byte
+		 * times 256 at most still fits its lane */
+		for (int i = 0; i < m->numverts; i++) {
+			uint32_t va = a[i], vb = b[i];
+			uint32_t lo = ((va & 0xff00ffu) * wa + (vb & 0xff00ffu) * wb) >> 8 & 0xff00ffu;
+			uint32_t hi = (((va >> 8) & 0xff00ffu) * wa + ((vb >> 8) & 0xff00ffu) * wb) & 0xff00ff00u;
+			mix[i] = lo | hi;
+		}
+		fr = (const uint8_t *)mix;
+	}
 	for (int i = 0; i < 32; i++) {
 		int c = i * light / 24;
 		c = c > 31 ? 31 : c;
@@ -483,17 +857,33 @@ ITCM_CODE static void draw_mdl(const mdl_t *m, int frame, int light)
 	}
 	glBindTexture(GL_TEXTURE_2D, m->tex);
 	glScalef32(m->scale[0], m->scale[1], m->scale[2]);
-	glBegin(GL_TRIANGLES);
-	for (int t = 0; t < m->numtris; t++) {
-		const mtri_t *tr = &m->tris[t];
-		for (int k = 0; k < 3; k++) {
-			const uint8_t *v = fr + tr->v[k] * 4;
-			glColor(lut[v[3]]);
-			glTexCoord2t16(tr->s[k], tr->t[k]);
-			glVertex3v16(v[0], v[1], v[2]);
+	{
+		/* a corner is three loads: its vertex (x, y, z, shade in one word), its TEXCOORD, its index */
+		const uint32_t *fv = (const uint32_t *)(const void *)fr;
+		if (m->corners) {
+			const mcorner_t *cn = m->corners, *end = cn + m->numcorners;
+			for (; cn < end; cn++) {
+				uint32_t v = fv[cn->v];
+				if (cn->begin)
+					GFX_BEGIN = GL_TRIANGLE_STRIP;
+				GFX_COLOR = lut[v >> 24];
+				GFX_TEX_COORD = cn->st;
+				GFX_VERTEX16 = (v & 0xff) | (v & 0xff00) << 8;
+				GFX_VERTEX16 = (v >> 16) & 0xff;
+			}
+		} else {
+			const mtri_t *tr = m->tris, *end = tr + m->numtris;
+			GFX_BEGIN = GL_TRIANGLES;
+			for (; tr < end; tr++)
+				for (int k = 0; k < 3; k++) {
+					uint32_t v = fv[tr->v[k]];
+					GFX_COLOR = lut[v >> 24];
+					GFX_TEX_COORD = tr->st[k];
+					GFX_VERTEX16 = (v & 0xff) | (v & 0xff00) << 8;
+					GFX_VERTEX16 = (v >> 16) & 0xff;
+				}
 		}
 	}
-	glEnd();
 }
 
 /* GPU polygons a model stores, about: half its triangles survive back-face culling */
@@ -526,6 +916,8 @@ void Ents_Select(const ndscam_t *cam)
 			order[k] = order[k - 1], k--;
 		order[k] = i;
 	}
+	blend_lim = numorder > BLEND_MODELS ? ents[order[BLEND_MODELS - 1]].dist : BLEND_DIST * BLEND_DIST;
+	blend_lim = BW_NDS_MIN(blend_lim, BLEND_DIST * BLEND_DIST);
 }
 
 /* what the visible models will cost the GPU, nearest first: about half
@@ -544,12 +936,25 @@ int Ents_Costs(int32_t *dist2, int *polys, int max, int *viewpolys)
 static void draw_ent(const ent_t *e)
 {
 	const mdl_t *m = &mdls[e->mdl];
+	if (e->alpha < 255) {
+		/* fading: translucent, with a polygon ID other than the effects' (56 to 59
+		 * are free) so its own polygons don't blend over each other; alpha 0
+		 * would be wireframe */
+		if (e->alpha < 8)
+			return;
+		glPolyFmt(POLY_ALPHA(e->alpha >> 3) | POLY_CULL_BACK | POLY_ID(56 + (int)(e - ents) % 4));
+	}
 	glPushMatrix();
 	glTranslatef32(e->org[0] * 8, e->org[1] * 8, e->org[2] * 8);
 	glRotateZi(e->yaw);
 	glTranslatef32(m->trans[0], m->trans[1], m->trans[2]);
-	draw_mdl(m, e->frame >= 0 ? e->frame : ticks / 6 + e->phase, e->light);
+	if (e->frame >= 0) /* further off, a blend moves a vertex less than a pixel */
+		draw_mdl(m, e->frame, e->frame + e->next, e->dist <= blend_lim ? e->blend : 0, e->light);
+	else
+		draw_mdl(m, ticks / 6 + e->phase, 0, 0, e->light);
 	glPopMatrix(1);
+	if (e->alpha < 255)
+		glPolyFmt(POLY_ALPHA(31) | POLY_CULL_BACK);
 }
 
 /* flicker < 0: the nearest models that fit MAX_ENT_POLYS, the rest left out.
@@ -564,11 +969,19 @@ void Ents_DrawPass(const ndscam_t *cam, int32_t split2, bool nearside, bool with
 	int sent = 0, drawn = 0, stored = 0, numrest = 0, restcost = 0;
 	glPolyFmt(POLY_ALPHA(31) | POLY_CULL_BACK);
 	if (withviewmodel && viewmodel >= 0) {
-		ndscam_t eyecam = {{0, 0, 0}, 0, 0};
+		ndscam_t eyecam = {{0, 0, 0}, 0, 0, 0};
 		const mdl_t *m = &mdls[viewmodel];
 		World_SetView(&eyecam);
+		glTranslatef32(Ents_ViewOfs[0], Ents_ViewOfs[1], Ents_ViewOfs[2]);
+		if (Ents_ViewShifted())
+			glTranslatef32(Ents_ViewShift[0], Ents_ViewShift[1], Ents_ViewShift[2]);
+		/* turned about the eye the way Quake turns an entity: yaw, then
+		 * pitch, then roll (map axes: x forward, y left, z up) */
+		glRotateZi(Ents_ViewAng[1]);
+		glRotateYi(Ents_ViewAng[0]);
+		glRotateXi(Ents_ViewAng[2]);
 		glTranslatef32(m->trans[0], m->trans[1], m->trans[2]);
-		draw_mdl(m, 0, 24);
+		draw_mdl(m, viewframe, viewframe2, viewblend, viewlight);
 		World_SetView(cam);
 		sent += m->numtris, stored += STORED(m), drawn++;
 	}
@@ -637,11 +1050,27 @@ int Ents_FlickerBudget(int worldpolys, int worldverts)
 void Ents_Draw(const ndscam_t *cam, ndsstats_t *st)
 {
 	int polys, verts, wverts, wpolys;
+	PROF_T(pt);
 	World_Begin(cam, st);
+	PROF_LAP(PROF_BEGIN, pt);
 	Ents_Select(cam);
-	World_Collect();
-	wpolys = World_Cost(0, World_NumTreeFaces(), INT32_MAX, true, &wverts);
-	Ents_DrawPass(cam, INT32_MAX, true, true, Ents_FlickerBudget(wpolys, wverts), st);
+	PROF_LAP(PROF_SELECT, pt);
+	if (Ents_Flicker) {
+		/* the models share what the world leaves: count the world first */
+		World_Collect();
+		PROF_LAP(PROF_COLLECT, pt);
+		wpolys = World_Cost(0, World_NumTreeFaces(), INT32_MAX, true, &wverts);
+		Ents_DrawPass(cam, INT32_MAX, true, true, Ents_FlickerBudget(wpolys, wverts), st);
+		PROF_LAP(PROF_ENTS, pt);
+	} else {
+		/* the models first, then the tree walk while the geometry engine
+		 * works through them, so the count below needn't wait */
+		Ents_DrawPass(cam, INT32_MAX, true, true, -1, st);
+		PROF_LAP(PROF_ENTS, pt);
+		World_Collect();
+		PROF_LAP(PROF_COLLECT, pt);
+	}
 	Gpu_Counts(&polys, &verts);
+	PROF_LAP(PROF_WAIT1, pt);
 	World_DrawPass(0, World_NumTreeFaces(), INT32_MAX, true, st, WORLD_MAX_VERTS - verts, WORLD_MAX_POLYS - polys);
 }

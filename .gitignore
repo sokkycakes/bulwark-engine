@@ -9,3 +9,10 @@ tests/script/game/scripts/vscripts/test_qc.lno
 
 # written by the lobby_snapshot console command into the working directory
 lobby_snapshot.json
+
+# baked DS HUD fonts (tools/nds/dsfont.py) are made from fonts we may not redistribute
+*.dsf
+
+# DS sound packs and music (tools/nds/sndpack.py) are game data
+*.dsp
+*.dsm

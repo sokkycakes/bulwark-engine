@@ -26,9 +26,12 @@
 #include <string.h>
 
 #include "nds.h"
+#include "hull_nds.h"
 #include "portals_nds.h"
 
 #define BSPVERSION 29
+/* the hot loops run from ITCM as ARM code (the rest of the file is Thumb) */
+#define ARM_CODE __attribute__((target("arm")))
 #define MAX_GPU_VERTS WORLD_MAX_VERTS
 #define MAX_GPU_POLYS WORLD_MAX_POLYS
 #define TEX_BUDGET (192 * 1024) /* VRAM banks A and B, less 64 KB for model skins (C and D hold captures) */
@@ -37,11 +40,16 @@
 enum { L_ENTITIES, L_PLANES, L_TEXTURES, L_VERTEXES, L_VISIBILITY, L_NODES, L_TEXINFO, L_FACES, L_LIGHTING,
        L_CLIPNODES, L_LEAFS, L_MARKSURFACES, L_EDGES, L_SURFEDGES, L_MODELS, NUM_LUMPS };
 
+/* in the order the GPU takes them, so a vertex is three words: s t is
+ * TEXCOORD's parameter, x y VTX_16's first and z its second (the GPU
+ * ignores the top half, where the colour is) */
 typedef struct {
-	int16_t x, y, z; /* 1/8 map units */
 	int16_t s, t;    /* t16: texels * 16 */
+	int16_t x, y;    /* 1/8 map units */
+	int16_t z;
 	uint16_t color;  /* RGB15 */
 } dvert_t;
+_Static_assert(sizeof(dvert_t) == 12, "three words a vertex");
 
 typedef struct {
 	int32_t n[3]; /* 4.12 */
@@ -51,6 +59,7 @@ typedef struct {
 typedef struct {
 	int plane;
 	bool back;      /* the face looks along -normal */
+	int8_t ptype;   /* the plane's axis when it is one (normal +x, +y or +z), else -1 */
 	int firstvert;  /* into verts[], in strip order */
 	int numverts;
 	int tex;        /* -1: not drawn */
@@ -63,7 +72,8 @@ typedef struct {
 	int plane;
 	int children[2]; /* >= 0 node, < 0 leaf -(c + 1) */
 	int16_t mins[3], maxs[3];
-	int parent;
+	int16_t parent;
+	int8_t ptype;    /* as face_t's */
 	int visframe;
 } node_t;
 
@@ -96,6 +106,7 @@ typedef struct {
 	int ang[3];     /* pitch yaw roll, libnds angles */
 	int32_t home[3]; /* the entity's "origin" in the map: Half-Life builds models with an
 	                    origin brush round 0 0 0 and puts them there */
+	int headnode0;   /* the model's root in the drawing tree, for hull 0 traces */
 } submodel_t;
 
 static struct {
@@ -138,6 +149,14 @@ static struct {
 	int portaltests, pvsleaves;
 	int loadms;             /* portal building time, for the stats */
 	bool haslit;            /* coloured light from a .lit */
+	int modelgen;           /* counts changes to the brush entities' states (World_ModelState) */
+	/* what the last World_Collect worked from: the same again gives the same list */
+	struct {
+		bool valid;
+		int32_t eye[3];
+		int yaw, pitch, roll, visframe, modelgen;
+	} kept;
+	int viewyaw, viewpitch, viewroll; /* this frame's (World_Begin) */
 	int texfailed;          /* textures VRAM had no room for */
 } w;
 
@@ -191,6 +210,7 @@ void World_Free(void)
 	free(w.visdist);
 	free(w.vismodel);
 	memset(&w, 0, sizeof(w));
+	Hull_Free();
 }
 
 bool World_Loaded(void) { return w.loaded; }
@@ -212,6 +232,7 @@ static void stored_size(const uint8_t *mt, int avail, int *pw, int *ph)
 		*pw = (uint16_t)rd16(mt + 44), *ph = (uint16_t)rd16(mt + 46);
 }
 
+static int plane_type(int p);
 static void load_textures(const uint8_t *lump, int len, const uint16_t *palette)
 {
 	static uint16_t pal[256], palswap[256];
@@ -330,15 +351,16 @@ static uint16_t light_color(int l)
 	return RGB15(c, c, c);
 }
 
-/* the light at a point of a face, from its lightmap(s), bilinear; samples
- * are stride bytes apart (1 for the map's own, 3 for a .lit), and chan picks
- * the byte. lightlen counts samples. */
-static int sample_light(const uint8_t *light, int lightlen, int lightofs, const uint8_t *styles, int lw, int lh,
-                        float u, float v, int stride, int chan)
+/* the light at a point of a face, from its lightmap(s), bilinear; light is
+ * the face's first sample (NULL: none, full bright), avail how many samples
+ * from there are there, samples are stride bytes apart (1 for the map's
+ * own, 3 for a .lit), and chan picks the byte */
+static int sample_light(const uint8_t *light, int avail, const uint8_t *styles, int lw, int lh, float u, float v,
+                        int stride, int chan)
 {
 	int x0, y0, x1, y1, total = 0;
 	float fx, fy;
-	if (lightofs < 0)
+	if (!light)
 		return 255;
 	if (u < 0)
 		u = 0;
@@ -353,8 +375,8 @@ static int sample_light(const uint8_t *light, int lightlen, int lightofs, const 
 	y1 = y0 + 1 < lh ? y0 + 1 : y0;
 	fx = u - x0, fy = v - y0;
 	for (int s = 0; s < 4 && styles[s] != 255; s++) {
-		const uint8_t *m = light + (lightofs + s * lw * lh) * stride + chan;
-		if (lightofs + (s + 1) * lw * lh > lightlen)
+		const uint8_t *m = light + s * lw * lh * stride + chan;
+		if ((s + 1) * lw * lh > avail)
 			break;
 		total += (int)((m[(y0 * lw + x0) * stride] * (1 - fx) + m[(y0 * lw + x1) * stride] * fx) * (1 - fy) +
 		               (m[(y1 * lw + x0) * stride] * (1 - fx) + m[(y1 * lw + x1) * stride] * fx) * fy);
@@ -374,9 +396,10 @@ static int sample_light(const uint8_t *light, int lightlen, int lightofs, const 
 
 typedef struct {
 	int16_t x, y, z;
-	int32_t s, t;   /* t16, not yet moved near zero */
 	uint16_t color;
+	int32_t s, t;   /* t16, not yet moved near zero */
 } mvert_t;
+_Static_assert(sizeof(mvert_t) == 16, "the merge pool is the load's biggest block: no padding");
 
 typedef struct {
 	int first, num; /* into the mvert pool, fan order */
@@ -531,10 +554,49 @@ out:
 	free(idx);
 }
 
-/* coloured light for the map being loaded: a Quake-style .lit (QLIT,
- * version 1, RGB a sample), or NULL */
-static const uint8_t *lit;
-static int litsamples;
+/* the light of the map being loaded, read as the faces want it: a window
+ * of LIGHTWIN bytes of a Quake-style .lit (QLIT, version 1, RGB a sample)
+ * or of the BSP's own lighting lump, moved forward as the faces go (their
+ * light is in face order), never all of it at once: c5a1's .lit is 1 MB,
+ * and with the lumps and the merge pool it made the load's peak */
+#define LIGHTWIN (64 * 1024)
+typedef struct {
+	char path[300];
+	long base, len; /* where the light starts in the file, and its bytes */
+	int stride;     /* bytes a sample: 3 for a .lit, 1 for the lump */
+	uint8_t *buf;
+	long lo, n;     /* the bytes in buf */
+} lightwin_t;
+static lightwin_t lightwin;
+
+/* the light of a face (samples from lightofs on, as many as want), or NULL; *avail: how many are there */
+static const uint8_t *light_at(lightwin_t *lw, int lightofs, int want, int *avail)
+{
+	long ofs = (long)lightofs * lw->stride, n;
+	if (lightofs < 0 || !lw->len || ofs >= lw->len)
+		return NULL;
+	n = BW_NDS_MIN((long)want * lw->stride, lw->len - ofs);
+	if (!lw->buf || ofs < lw->lo || ofs + n > lw->lo + lw->n) {
+		long get = BW_NDS_MIN(BW_NDS_MAX(n, (long)LIGHTWIN), lw->len - ofs);
+		size_t got = 0;
+		free(lw->buf);
+		if (!(lw->buf = Fs_LoadRange(lw->path, lw->base + ofs, get, &got)) && get > n)
+			lw->buf = Fs_LoadRange(lw->path, lw->base + ofs, get = n, &got); /* a file cut short */
+		lw->lo = ofs, lw->n = lw->buf ? (long)got : 0;
+		if (!lw->buf || lw->n < n)
+			return NULL;
+	}
+	*avail = (int)((lw->lo + lw->n - ofs) / lw->stride);
+	return lw->buf + (ofs - lw->lo);
+}
+
+static void light_close(lightwin_t *lw)
+{
+	free(lw->buf);
+	memset(lw, 0, sizeof(*lw));
+}
+
+static void drop_lump(int i);
 
 static int light_channel(int c)
 {
@@ -545,7 +607,7 @@ static int light_channel(int c)
 static bool load_faces(const uint8_t *d, const uint32_t *ofs, const uint32_t *len)
 {
 	const uint8_t *vx = lp[L_VERTEXES], *ed = lp[L_EDGES], *se = lp[L_SURFEDGES];
-	const uint8_t *ti = lp[L_TEXINFO], *fc = lp[L_FACES], *light = lp[L_LIGHTING];
+	const uint8_t *ti = lp[L_TEXINFO], *fc = lp[L_FACES];
 	int numvx = (int)(len[L_VERTEXES] / 12), numedges = (int)(len[L_EDGES] / 4);
 	int numse = (int)(len[L_SURFEDGES] / 4), numti = (int)(len[L_TEXINFO] / 40);
 	w.numfaces = (int)(len[L_FACES] / 20);
@@ -574,13 +636,14 @@ static bool load_faces(const uint8_t *d, const uint32_t *ofs, const uint32_t *le
 		const uint8_t *f = fc + i * 20;
 		face_t *face = &w.faces[i];
 		int first = (int)rd32(f + 4), num = rd16(f + 8), texinfo = rd16(f + 10), lightofs = (int)rd32(f + 16);
-		const uint8_t *t;
+		const uint8_t *t, *light;
 		float vecs[2][4], smin = 1e9f, smax = -1e9f, tmin = 1e9f, tmax = -1e9f, sscale, tscale;
 		float pos[64][3], st[64][2];
-		int lw, lh, bmins, bmint, texnum;
+		int lw, lh, bmins, bmint, texnum, avail = 0;
 		tex_t *tex;
 		face->plane = rd16(f);
 		face->back = rd16(f + 2) != 0;
+		face->ptype = (int8_t)plane_type(face->plane);
 		face->frame = -1;
 		face->next = -1;
 		face->tex = -1;
@@ -617,6 +680,12 @@ static bool load_faces(const uint8_t *d, const uint32_t *ofs, const uint32_t *le
 		tscale = (float)tex->th / tex->h;
 		face->tex = texnum;
 		mf[i].first = poolused, mf[i].num = num;
+		{
+			int nstyles = 0;
+			while (nstyles < 4 && f[12 + nstyles] != 255)
+				nstyles++;
+			light = tex->fullbright ? NULL : light_at(&lightwin, lightofs, nstyles * lw * lh, &avail);
+		}
 		for (int k = 0; k < num; k++) {
 			mvert_t *mv = &pool[poolused++];
 			int l;
@@ -627,24 +696,35 @@ static bool load_faces(const uint8_t *d, const uint32_t *ofs, const uint32_t *le
 			mv->t = lrintf(st[k][1] * tscale * 16);
 			if (tex->fullbright) {
 				mv->color = light_color(255);
-			} else if (lit) {
+			} else if (lightwin.stride == 3) {
 				int rgb[3];
 				for (int c = 0; c < 3; c++)
-					rgb[c] = light_channel(sample_light(lit, litsamples, lightofs, f + 12, lw, lh, st[k][0] / 16 - bmins,
+					rgb[c] = light_channel(sample_light(light, avail, f + 12, lw, lh, st[k][0] / 16 - bmins,
 					                                    st[k][1] / 16 - bmint, 3, c));
 				mv->color = RGB15(rgb[0], rgb[1], rgb[2]);
 			} else {
-				l = sample_light(light, (int)len[L_LIGHTING], lightofs, f + 12, lw, lh, st[k][0] / 16 - bmins,
-				                 st[k][1] / 16 - bmint, 1, 0);
+				l = sample_light(light, avail, f + 12, lw, lh, st[k][0] / 16 - bmins, st[k][1] / 16 - bmint, 1, 0);
 				mv->color = light_color(l);
 			}
 		}
 	}
+	/* the BSP's face lumps and the light are done with: the merge and the
+	 * GPU's vertices below go where they were */
+	light_close(&lightwin);
+	vx = ed = se = ti = fc = NULL;
+	drop_lump(L_VERTEXES), drop_lump(L_EDGES), drop_lump(L_SURFEDGES), drop_lump(L_TEXINFO), drop_lump(L_FACES);
 	if (World_MergeFaces)
 		merge_faces(mf, pool, &poolused, poolsize);
 	/* out to the GPU's layout: strip order, texture coordinates moved near zero
 	 * (t16 only reaches +-2048 texels) by whole repeats of the texture */
-	w.verts = malloc(sizeof(dvert_t) * (size_t)numse);
+	{ /* as many as the faces merging left (2/3 to 4/5 of the BSP's), so the
+	   * vertices don't need room the pool still holds */
+		int nv = 0;
+		for (int i = 0; i < w.numfaces; i++)
+			if (w.faces[i].tex >= 0 && w.faces[i].alias < 0 && mf[i].num >= 3)
+				nv += mf[i].num;
+		w.verts = malloc(sizeof(dvert_t) * (size_t)(nv ? nv : 1));
+	}
 	if (!w.verts) {
 		free(pool), free(mf);
 		return false;
@@ -688,6 +768,7 @@ static bool load_faces(const uint8_t *d, const uint32_t *ofs, const uint32_t *le
 	free(pool), free(mf);
 	return true;
 bad:
+	light_close(&lightwin);
 	free(pool), free(mf);
 	return false;
 }
@@ -705,6 +786,20 @@ int World_TotalPolys(void)
 
 /* --- tree and visibility ---------------------------------------------------------------- */
 
+/* the axis a plane's normal is (exactly +x, +y or +z), so the eye's side is one
+ * compare: n . eye - dist with n = 4096 on that axis; -1 for any other */
+static int plane_type(int p)
+{
+	const plane_t *pl;
+	if (p < 0 || p >= w.numplanes)
+		return -1;
+	pl = &w.planes[p];
+	for (int c = 0; c < 3; c++)
+		if (pl->n[c] == 4096 && !pl->n[(c + 1) % 3] && !pl->n[(c + 2) % 3])
+			return c;
+	return -1;
+}
+
 static void load_tree(const uint8_t *d, const uint32_t *ofs, const uint32_t *len)
 {
 	const uint8_t *p = lp[L_PLANES], *n = lp[L_NODES], *l = lp[L_LEAFS], *m = w.markbuf;
@@ -716,7 +811,9 @@ static void load_tree(const uint8_t *d, const uint32_t *ofs, const uint32_t *len
 		w.planes[i].dist = (int32_t)lrintf(rdf(p + i * 20 + 12) * 32768);
 	}
 	w.numnodes = (int)(len[L_NODES] / 24);
-	w.nodes = malloc(sizeof(node_t) * (size_t)w.numnodes);
+	if (w.numnodes > 32767)
+		w.numnodes = 0; /* children are 16-bit: no such map */
+	w.nodes = malloc(sizeof(node_t) * (size_t)(w.numnodes ? w.numnodes : 1));
 	for (int i = 0; i < w.numnodes; i++) {
 		const uint8_t *q = n + i * 24;
 		node_t *nd = &w.nodes[i];
@@ -726,6 +823,7 @@ static void load_tree(const uint8_t *d, const uint32_t *ofs, const uint32_t *len
 		for (int c = 0; c < 3; c++)
 			nd->mins[c] = rd16(q + 8 + c * 2), nd->maxs[c] = rd16(q + 14 + c * 2);
 		nd->parent = -1;
+		nd->ptype = (int8_t)plane_type(nd->plane);
 		nd->visframe = 0;
 	}
 	w.numleafs = (int)(len[L_LEAFS] / 28);
@@ -746,7 +844,7 @@ static void load_tree(const uint8_t *d, const uint32_t *ofs, const uint32_t *len
 		for (int s = 0; s < 2; s++) {
 			int c = w.nodes[i].children[s];
 			if (c >= 0 && c < w.numnodes)
-				w.nodes[c].parent = i;
+				w.nodes[c].parent = (int16_t)i;
 			else if (c < 0 && -(c + 1) < w.numleafs)
 				w.leafs[-(c + 1)].parent = i;
 		}
@@ -829,6 +927,8 @@ static void mark_visible(int leaf)
 
 static void build_portals(const uint8_t *d, const uint32_t *ofs, const uint32_t *len);
 static void place_models(void);
+static void resolve_marks(void);
+static void load_hulls(const char *path);
 
 /* --- loading ----------------------------------------------------------------------------- */
 
@@ -917,19 +1017,23 @@ static bool world_load(const char *path, const uint16_t *palette, char *err, int
 			load_tree(NULL, ofs, len);
 		drop_lump(L_NODES), drop_lump(L_LEAFS);
 		memcpy(side + strlen(side) - 4, ".lit", 4);
-		b = uselit ? Fs_Load(side, &n) : NULL;
+		b = uselit ? Fs_LoadRange(side, 0, 8, &n) : NULL;
 		*triedlit = b != NULL;
-		if (b && n >= 8 && !memcmp(b, "QLIT", 4) && rd32(b + 4) == 1)
-			lit = b + 8, litsamples = (int)((n - 8) / 3);
-		w.haslit = lit != NULL;
+		light_close(&lightwin);
+		if (b && n >= 8 && !memcmp(b, "QLIT", 4) && rd32(b + 4) == 1) /* RGB a sample */
+			snprintf(lightwin.path, sizeof(lightwin.path), "%s", side), lightwin.base = 8,
+			    lightwin.len = BW_NDS_MAX(Fs_Size(side) - 8, 0L), lightwin.stride = 3;
+		else
+			snprintf(lightwin.path, sizeof(lightwin.path), "%s", path), lightwin.base = (long)ofs[L_LIGHTING],
+			    lightwin.len = (long)len[L_LIGHTING], lightwin.stride = 1;
+		free(b);
+		w.haslit = lightwin.stride == 3;
 		ok = ok && get_lump(path, L_VERTEXES, ofs, len) && get_lump(path, L_EDGES, ofs, len) &&
 		     get_lump(path, L_SURFEDGES, ofs, len) && get_lump(path, L_TEXINFO, ofs, len) &&
-		     get_lump(path, L_FACES, ofs, len) && get_lump(path, L_MODELS, ofs, len) &&
-		     (lit || get_lump(path, L_LIGHTING, ofs, len));
+		     get_lump(path, L_FACES, ofs, len) && get_lump(path, L_MODELS, ofs, len);
 		if (ok)
 			ok = load_faces(NULL, ofs, len);
-		free(b);
-		lit = NULL;
+		light_close(&lightwin);
 		drop_lump(L_VERTEXES), drop_lump(L_EDGES), drop_lump(L_SURFEDGES), drop_lump(L_TEXINFO);
 		drop_lump(L_FACES), drop_lump(L_LIGHTING);
 		if (!ok) {
@@ -947,17 +1051,79 @@ static bool world_load(const char *path, const uint16_t *palette, char *err, int
 			w.models[i].mins[c] = (int16_t)BW_NDS_CLAMP(lrintf(rdf(q + c * 4)), -32767, 32767);
 			w.models[i].maxs[c] = (int16_t)BW_NDS_CLAMP(lrintf(rdf(q + 12 + c * 4)), -32767, 32767);
 		}
+		w.models[i].headnode0 = (int)rd32(q + 36);
 		w.models[i].firstface = (int)rd32(q + 56);
 		w.models[i].numfaces = (int)rd32(q + 60);
 		if (i == 0)
 			w.visleafs = BW_NDS_MIN((int)rd32(q + 52), w.numleafs - 1);
 	}
 	drop_lump(L_MODELS);
+	resolve_marks();
 	place_models();
 	build_portals(NULL, ofs, len);
 	drop_lumps();
 	w.loaded = true;
+	load_hulls(path);
 	return true;
+}
+
+/* --- clip hulls for the link's movement prediction (hull_nds.c) ------------------------- */
+
+#define HULL_RESERVE (256 * 1024) /* left free for what loads after the map, the studio models: they come
+                                    * first, a map that only just fits goes without prediction */
+static char hullerr[64];
+
+const char *World_HullError(void) { return hullerr; }
+
+static long hull_read(void *ctx, const char *path, long ofs, long len, void *dst)
+{
+	size_t n = 0;
+	uint8_t *b = Fs_LoadRange(path, ofs, len, &n);
+	if (!b)
+		return -1;
+	n = n < (size_t)len ? n : (size_t)len;
+	memcpy(dst, b, n);
+	free(b);
+	return (long)n;
+}
+
+/* hull 0 is the drawing tree, in the renderer's fixed point (load_tree), placed at origin */
+static void world_hull0(void *ctx, int model, const float origin[3], const float start[3], const float end[3],
+                        hulltrace_t *tr)
+{
+	if (model < 0 || model >= w.nummodels || !w.numnodes || !w.numleafs) {
+		memset(tr, 0, sizeof(*tr));
+		tr->fraction = 1;
+		memcpy(tr->endpos, end, sizeof(tr->endpos));
+		return;
+	}
+	Hull_Trace0Fixed((const hull_fxnode_t *)(const void *)w.nodes, (int)sizeof(node_t),
+	                 (const hull_fxplane_t *)(const void *)w.planes, (int)sizeof(plane_t), &w.leafs[0].contents,
+	                 (int)sizeof(leaf_t), w.models[model].headnode0, origin, start, end, tr);
+}
+
+static const hull0_if world_hull0_if = {NULL, world_hull0};
+
+/* a point trace through the world alone (hull 0), as far as it gets: the HUD's
+ * nameplates and target ID look for a wall between the eye and a teammate */
+float World_TraceFraction(const float start[3], const float end[3])
+{
+	static const float zero[3] = {0, 0, 0};
+	hulltrace_t tr;
+	world_hull0(NULL, 0, zero, start, end, &tr);
+	return tr.startsolid ? 0.0f : tr.fraction;
+}
+_Static_assert(offsetof(node_t, plane) == offsetof(hull_fxnode_t, plane) &&
+               offsetof(node_t, children) == offsetof(hull_fxnode_t, children) && offsetof(leaf_t, contents) == 0 &&
+               sizeof(plane_t) == sizeof(hull_fxplane_t), "the tree as Hull_Trace0Fixed reads it");
+
+/* after the map, so the two loads' peaks don't stack; without them (no .hul, or no room) the
+ * map still loads and the link shows the server's view as before */
+static void load_hulls(const char *path)
+{
+	hullerr[0] = 0;
+	if (Hull_Load(path, 0, hull_read, NULL, HULL_RESERVE, hullerr, sizeof(hullerr)))
+		Hull_SetHull0(&world_hull0_if);
 }
 
 /* a big Half-Life map may not fit with its coloured light (three bytes a
@@ -979,6 +1145,31 @@ bool World_Load(const char *path, const uint16_t *palette, char *err, int errsiz
 }
 
 /* brush entities with an "origin": where the map has them to begin with */
+/* each leaf's marks as the tree walk wants them: a face merged away becomes
+ * the face that took it in, faces that aren't drawn go, and each face once.
+ * In place: a leaf's list only gets shorter (World_LightAt reads them too) */
+static void resolve_marks(void)
+{
+	for (int l = 0; l < w.numleafs; l++) {
+		leaf_t *lf = &w.leafs[l];
+		int out = lf->firstmark, end = BW_NDS_MIN(lf->firstmark + lf->nummarks, w.nummarks);
+		for (int m = lf->firstmark; m < end; m++) {
+			int i = w.marks[m], k;
+			if (i >= w.numfaces)
+				continue;
+			if (w.faces[i].alias >= 0)
+				i = w.faces[i].alias;
+			if (w.faces[i].tex < 0)
+				continue;
+			for (k = lf->firstmark; k < out && w.marks[k] != i; k++)
+				;
+			if (k == out)
+				w.marks[out++] = (uint16_t)i;
+		}
+		lf->nummarks = BW_NDS_MAX(out - lf->firstmark, 0);
+	}
+}
+
 static void place_models(void)
 {
 	const char *e = w.entities;
@@ -1085,8 +1276,9 @@ typedef struct {
 	int32_t n[3]; /* 4.12, pointing into the view */
 } fplane_t;
 
-static fplane_t frustum[4];
-static int32_t eye[3];
+/* in DTCM: the tree walk reads them for every node */
+DTCM_BSS static fplane_t frustum[4];
+DTCM_BSS static int32_t eye[3];
 static int32_t vfwd[3], vright[3], vup[3]; /* the view's axes in map space (4.12) */
 
 /* false if the box (map units) is wholly outside the view */
@@ -1103,47 +1295,114 @@ static bool box_visible(const int16_t *mins, const int16_t *maxs)
 	return true;
 }
 
-static inline void add_face(int i)
+/* box_visible for the tree walk: only the planes in *clip (a bit each) are
+ * tested, and those the box lies wholly inside are dropped from it, so the
+ * boxes inside it (a node's children) skip them. The same answer as
+ * box_visible, as a child's box lies inside its parent's */
+static inline bool box_clip(const int16_t *mins, const int16_t *maxs, int *clip)
+{
+	int c = *clip;
+	for (int i = 0; i < 4; i++) {
+		const int32_t *n;
+		int32_t px, py, pz, nx, ny, nz;
+		if (!(c & (1 << i)))
+			continue;
+		n = frustum[i].n;
+		if (n[0] >= 0)
+			px = maxs[0], nx = mins[0];
+		else
+			px = mins[0], nx = maxs[0];
+		if (n[1] >= 0)
+			py = maxs[1], ny = mins[1];
+		else
+			py = mins[1], ny = maxs[1];
+		if (n[2] >= 0)
+			pz = maxs[2], nz = mins[2];
+		else
+			pz = mins[2], nz = maxs[2];
+		if (n[0] * (px * 8 - eye[0]) + n[1] * (py * 8 - eye[1]) + n[2] * (pz * 8 - eye[2]) < 0)
+			return false;
+		if (n[0] * (nx * 8 - eye[0]) + n[1] * (ny * 8 - eye[1]) + n[2] * (nz * 8 - eye[2]) >= 0)
+			c &= ~(1 << i);
+	}
+	*clip = c;
+	return true;
+}
+
+/* what the tree walk reads for every node and face, in DTCM, so it isn't
+ * read again through w after each call (World_Collect fills it) */
+DTCM_BSS static struct {
+	node_t *nodes;
+	leaf_t *leafs;
+	const plane_t *planes;
+	face_t *faces;
+	const uint16_t *marks;
+	int *vislist;
+	int numnodes, visframe, frame, numvis;
+} wk;
+
+/* the eye's side of a plane: n . eye - dist, one compare for an axial plane */
+static inline int32_t plane_dist(const plane_t *pl, int ptype)
+{
+	if (ptype >= 0)
+		return (eye[ptype] << 12) - pl->dist;
+	return pl->n[0] * eye[0] + pl->n[1] * eye[1] + pl->n[2] * eye[2] - pl->dist;
+}
+
+/* a leaf's face (marks already resolved: drawn, not merged away) */
+static inline void add_leafface(int i)
+{
+	face_t *f = &wk.faces[i];
+	int32_t d;
+	if (f->frame == wk.frame)
+		return;
+	f->frame = wk.frame;
+	d = plane_dist(&wk.planes[f->plane], f->ptype);
+	if (f->back ? d > 0 : d < 0)
+		return; /* turned away */
+	wk.vislist[wk.numvis++] = i;
+}
+
+/* a brush entity's face; returns whether it went in the list */
+static inline bool add_face(int i)
 {
 	face_t *f = &w.faces[i];
-	const plane_t *pl;
 	int32_t d;
 	if (f->alias >= 0)
 		i = f->alias, f = &w.faces[i];
 	if (f->frame == w.frame || f->tex < 0)
-		return;
+		return false;
 	f->frame = w.frame;
-	pl = &w.planes[f->plane];
-	d = pl->n[0] * eye[0] + pl->n[1] * eye[1] + pl->n[2] * eye[2] - pl->dist;
+	d = plane_dist(&w.planes[f->plane], f->ptype);
 	if (f->back ? d > 0 : d < 0)
-		return; /* turned away */
+		return false; /* turned away */
 	w.vislist[w.numvis++] = i;
+	return true;
 }
 
-static void walk(int n)
+/* clip: the frustum planes the node's parent wasn't wholly inside (box_clip) */
+ITCM_CODE ARM_CODE static void walk(int n, int clip)
 {
 	while (n >= 0) {
-		node_t *nd = &w.nodes[n];
-		const plane_t *pl = &w.planes[nd->plane];
+		const node_t *nd = &wk.nodes[n];
 		int near;
-		if (nd->visframe != w.visframe || !box_visible(nd->mins, nd->maxs))
+		if (nd->visframe != wk.visframe || (clip && !box_clip(nd->mins, nd->maxs, &clip)))
 			return;
 		/* the eye's side first, so faces come out nearest first */
-		near = pl->n[0] * eye[0] + pl->n[1] * eye[1] + pl->n[2] * eye[2] - pl->dist < 0;
-		walk(nd->children[near]);
+		near = plane_dist(&wk.planes[nd->plane], nd->ptype) < 0;
+		walk(nd->children[near], clip);
 		n = nd->children[!near];
-		if (n >= w.numnodes)
+		if (n >= wk.numnodes)
 			return;
 	}
 	{
-		leaf_t *lf = &w.leafs[-(n + 1)];
-		if (-(n + 1) == 0 || lf->visframe != w.visframe || !box_visible(lf->mins, lf->maxs))
+		const leaf_t *lf = &wk.leafs[-(n + 1)];
+		const uint16_t *mk, *end;
+		if (-(n + 1) == 0 || lf->visframe != wk.visframe || (clip && !box_clip(lf->mins, lf->maxs, &clip)))
 			return;
-		for (int m = 0; m < lf->nummarks; m++) {
-			int idx = lf->firstmark + m;
-			if (idx < w.nummarks)
-				add_face(w.marks[idx]);
-		}
+		/* resolve_marks kept every list inside the lump */
+		for (mk = wk.marks + lf->firstmark, end = mk + lf->nummarks; mk < end; mk++)
+			add_leafface(*mk);
 	}
 }
 
@@ -1157,8 +1416,16 @@ static void setup_frustum(const ndscam_t *cam)
 	memcpy(vfwd, fwd, sizeof(vfwd)), memcpy(vright, right, sizeof(vright)), memcpy(vup, up, sizeof(vup));
 	/* half angles: 35 degrees up and down; 4:3 makes about 43 across.
 	 * Each side plane leans in from the eye: n = fwd * sin(a) +- side * cos(a) */
-	const int sv = sinLerp(35 * 32768 / 360), cv = cosLerp(35 * 32768 / 360);
-	const int sh = sinLerp(44 * 32768 / 360), ch = cosLerp(44 * 32768 / 360);
+	int sv = sinLerp(35 * 32768 / 360), cv = cosLerp(35 * 32768 / 360);
+	int sh = sinLerp(44 * 32768 / 360), ch = cosLerp(44 * 32768 / 360);
+	if (cam->roll & 0xffff) {
+		/* a rolled view (a shake) turns the screen's rectangle about fwd: the planes take
+		 * the box around it, tan h' = tan h cos r + tan v sin r, tan v' = tan h sin r + tan v cos r */
+		float r = fabsf((float)(int16_t)cam->roll) * (2 * (float)M_PI / 32768.0f);
+		float th = (float)sh / ch, tv = (float)sv / cv, cr = cosf(r), sr = sinf(r);
+		float h2 = th * cr + tv * sr, v2 = th * sr + tv * cr, nh = sqrtf(1 + h2 * h2), nv = sqrtf(1 + v2 * v2);
+		sh = (int)(4096 * h2 / nh), ch = (int)(4096 / nh), sv = (int)(4096 * v2 / nv), cv = (int)(4096 / nv);
+	}
 	for (int c = 0; c < 3; c++) {
 		frustum[0].n[c] = (fwd[c] * sh + right[c] * ch) >> 12; /* left edge: normal points right */
 		frustum[1].n[c] = (fwd[c] * sh - right[c] * ch) >> 12;
@@ -1189,8 +1456,16 @@ static inline bool chain_face(int i, int *verts, int *polys, int maxverts, int m
 	return true;
 }
 
-ITCM_CODE static void draw_chains(void)
+/* the tree's faces from..to into their textures' chains, in what's left of the budget */
+ITCM_CODE ARM_CODE static void chain_range(int from, int to, int *verts, int *polys, int maxverts, int maxpolys, ndsstats_t *st)
 {
+	for (int k = from; k < to; k++)
+		chain_face(w.vislist[k], verts, polys, maxverts, maxpolys, st);
+}
+
+ITCM_CODE ARM_CODE static void draw_chains(void)
+{
+	uint32_t colour = ~0u; /* the GPU keeps the last COLOR: send it only when it changes */
 	for (int t = 0; t < w.numtexs; t++) {
 		tex_t *tex = &w.texs[t];
 		int i = tex->chain;
@@ -1199,18 +1474,21 @@ ITCM_CODE static void draw_chains(void)
 		glBindTexture(GL_TEXTURE_2D, tex->name);
 		for (; i >= 0; i = w.faces[i].next) {
 			const face_t *f = &w.faces[i];
-			const dvert_t *v = &w.verts[f->firstvert];
-			glBegin(GL_QUAD_STRIP);
-			for (int k = 0; k < f->numverts; k++, v++) {
-				glColor(v->color);
-				glTexCoord2t16(v->s, v->t);
-				glVertex3v16(v->x, v->y, v->z);
+			const uint32_t *v = (const uint32_t *)&w.verts[f->firstvert];
+			int n = f->numverts;
+			GFX_BEGIN = GL_QUAD_STRIP;
+			for (int k = 0; k < n; k++, v += 3) {
+				uint32_t st = v[0], xy = v[1], zc = v[2];
+				if (zc >> 16 != colour)
+					GFX_COLOR = colour = zc >> 16;
+				GFX_TEX_COORD = st;
+				GFX_VERTEX16 = xy;
+				GFX_VERTEX16 = zc;
 			}
-			if (f->numverts & 1) {
-				v--;
-				glVertex3v16(v->x, v->y, v->z);
+			if (n & 1) {
+				GFX_VERTEX16 = v[-2];
+				GFX_VERTEX16 = v[-1];
 			}
-			glEnd();
 		}
 		tex->chain = -1;
 	}
@@ -1222,6 +1500,7 @@ void World_SetView(const ndscam_t *cam)
 	static const m4x4 axes = {{0, 0, -4096, 0, -4096, 0, 0, 0, 0, 4096, 0, 0, 0, 0, 0, 4096}};
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
+	glRotateZi(cam->roll);
 	glRotateXi(-cam->pitch);
 	glRotateYi(-cam->yaw);
 	glMultMatrix4x4(&axes);
@@ -1397,6 +1676,7 @@ void World_Begin(const ndscam_t *cam, ndsstats_t *st)
 	memcpy(eye, cam->org, sizeof(eye));
 	leaf = point_leaf(eye);
 	setup_frustum(cam);
+	w.viewyaw = cam->yaw, w.viewpitch = cam->pitch, w.viewroll = cam->roll;
 	if (World_Portals != WORLD_PORTALS_OFF && w.portals.numportals && leaf > 0 && leaf <= w.visleafs &&
 	    w.portals.leaffirst[leaf] != w.portals.leaffirst[leaf + 1]) {
 		if (leaf != w.lastleaf)
@@ -1439,13 +1719,22 @@ void World_ModelState(int m, bool shown, const int32_t *org, const int *ang)
 	if (m <= 0 || m >= w.nummodels)
 		return;
 	sm = &w.models[m];
-	sm->hidden = !shown;
 	if (!org)
 		org = sm->home, ang = NULL;
-	sm->moved = org[0] || org[1] || org[2] || (ang && (ang[0] || ang[1] || ang[2]));
-	memcpy(sm->org, org, sizeof(sm->org));
-	for (int c = 0; c < 3; c++)
-		sm->ang[c] = ang ? (int16_t)ang[c] : 0;
+	{
+		bool moved = org[0] || org[1] || org[2] || (ang && (ang[0] || ang[1] || ang[2]));
+		int a[3];
+		for (int c = 0; c < 3; c++)
+			a[c] = ang ? (int16_t)ang[c] : 0;
+		if (sm->hidden == !shown && sm->moved == moved && !memcmp(sm->org, org, sizeof(sm->org)) &&
+		    !memcmp(sm->ang, a, sizeof(a)))
+			return; /* as it was: World_Collect may keep its list */
+		w.modelgen++;
+		sm->hidden = !shown;
+		sm->moved = moved;
+		memcpy(sm->org, org, sizeof(sm->org));
+		memcpy(sm->ang, a, sizeof(sm->ang));
+	}
 }
 
 int World_NumModels(void) { return w.nummodels; }
@@ -1496,12 +1785,30 @@ static void model_box(const submodel_t *sm, int16_t *mins, int16_t *maxs)
 
 void World_Collect(void)
 {
-	w.numvis = 0;
-	if (!w.loaded)
+	if (!w.loaded) {
+		w.numvis = 0;
 		return;
-	if (w.numnodes)
-		walk(0);
+	}
+	/* standing still, looking the same way, with the same PVS: the tree's
+	 * faces are what they were (the walk takes most of a frame on a big map) */
+	if (w.kept.valid && w.kept.visframe == w.visframe && w.kept.yaw == w.viewyaw && w.kept.pitch == w.viewpitch && w.kept.roll == w.viewroll &&
+	    !memcmp(w.kept.eye, eye, sizeof(eye))) {
+		if (w.kept.modelgen == w.modelgen)
+			return; /* and the brush entities' too */
+		w.numvis = w.numtreevis;
+	} else if (w.numnodes) {
+		w.numvis = 0;
+		wk.nodes = w.nodes, wk.leafs = w.leafs, wk.planes = w.planes, wk.faces = w.faces;
+		wk.marks = w.marks, wk.vislist = w.vislist;
+		wk.numnodes = w.numnodes, wk.visframe = w.visframe, wk.frame = w.frame, wk.numvis = w.numvis;
+		walk(0, 15);
+		w.numvis = wk.numvis;
+	} else
+		w.numvis = 0;
 	w.numtreevis = w.numvis;
+	w.kept.valid = true, w.kept.visframe = w.visframe, w.kept.modelgen = w.modelgen;
+	w.kept.yaw = w.viewyaw, w.kept.pitch = w.viewpitch, w.kept.roll = w.viewroll;
+	memcpy(w.kept.eye, eye, sizeof(eye));
 	/* doors, lifts and other brush entities: all their faces, by box */
 	for (int m = 1; m < w.nummodels; m++) {
 		const submodel_t *sm = &w.models[m];
@@ -1523,13 +1830,9 @@ void World_Collect(void)
 		memcpy(saved, eye, sizeof(saved));
 		if (sm->moved)
 			to_model(sm, saved, eye);
-		for (int i = 0; i < sm->numfaces; i++)
-			if (sm->firstface + i < w.numfaces) {
-				int before = w.numvis;
-				add_face(sm->firstface + i);
-				if (w.numvis > before)
-					w.visdist[before] = d, w.vismodel[before] = (int16_t)m;
-			}
+		for (int i = sm->firstface, end = BW_NDS_MIN(sm->firstface + sm->numfaces, w.numfaces); i < end; i++)
+			if (add_face(i))
+				w.visdist[w.numvis - 1] = d, w.vismodel[w.numvis - 1] = (int16_t)m;
 		memcpy(eye, saved, sizeof(saved));
 	}
 }
@@ -1579,13 +1882,14 @@ int World_Cost(int from, int to, int32_t split2, bool nearside, int *verts)
 void World_DrawPass(int from, int to, int32_t split2, bool nearside, ndsstats_t *st, int maxverts, int maxpolys)
 {
 	int verts = 0, polys = 0;
+	PROF_T(pt);
 	if (!w.loaded)
 		return;
-	for (int k = from; k < to && k < w.numtreevis; k++)
-		chain_face(w.vislist[k], &verts, &polys, maxverts, maxpolys, st);
+	chain_range(from, BW_NDS_MIN(to, w.numtreevis), &verts, &polys, maxverts, maxpolys, st);
 	for (int k = w.numtreevis; k < w.numvis; k++)
 		if ((w.visdist[k] < split2) == nearside && !w.models[w.vismodel[k]].moved)
 			chain_face(w.vislist[k], &verts, &polys, maxverts, maxpolys, st);
+	PROF_LAP(PROF_CHAIN, pt);
 	draw_chains();
 	/* the moved ones, each in its own place: a model's faces are together in the list */
 	for (int k = w.numtreevis; k < w.numvis;) {
@@ -1609,6 +1913,7 @@ void World_DrawPass(int from, int to, int32_t split2, bool nearside, ndsstats_t 
 		}
 		k = end;
 	}
+	PROF_LAP(PROF_SUBMIT, pt);
 	st->verts += verts, st->polys += polys;
 }
 
