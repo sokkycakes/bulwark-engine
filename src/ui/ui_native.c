@@ -195,6 +195,17 @@ void uin_safe_rect(float *x, float *y, float *w, float *h)
 	*h = sh - 2 * *y;
 }
 
+void uin_title_safe_rect(float *x, float *y, float *w, float *h)
+{
+	int sw, sh;
+	float f = ui_native_safe ? BW_CLAMP(2 * ui_native_safe->value, 0.0f, 0.25f) : 0;
+	R_GetSize(&sw, &sh);
+	*x = sw * f;
+	*y = sh * f;
+	*w = sw - 2 * *x;
+	*h = sh - 2 * *y;
+}
+
 /* cubic-bezier(.2,.8,.2,1): x(u) solved by bisection, then y(u) */
 float uin_ease_focus(float t)
 {

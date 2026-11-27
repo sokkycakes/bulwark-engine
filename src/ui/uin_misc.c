@@ -39,12 +39,12 @@ float uin_prompt(float right, float base, const char *button, const char *label,
 void uin_footer(float w, float h, const char *spec)
 {
 	/* laid out right to left from the action-safe corner (design 6.0),
-	 * moved further in when ui_native_safe asks for more than that (a TV
-	 * that crops more); 2 px clear the disc's bottom below the baseline */
+	 * moved further in to keep the text title-safe when ui_native_safe
+	 * sets a TV's inset; 2 px clear the disc's bottom below the baseline */
 	float x = UIN_FOOTER_RIGHT * w / 640, base = UIN_FOOTER_BASELINE * h / 480;
 	float sx, sy, sw, sh;
 	const char *end = spec + strlen(spec);
-	uin_safe_rect(&sx, &sy, &sw, &sh);
+	uin_title_safe_rect(&sx, &sy, &sw, &sh);
 	x = BW_MIN(x, sx + sw);
 	base = BW_MIN(base, sy + sh - 2);
 	while (end > spec) {

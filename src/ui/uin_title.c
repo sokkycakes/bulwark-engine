@@ -33,6 +33,27 @@
 /* .item-0 .. .item-3 y: 68.8802%, 72.0052%, 75.1302%, 78.125% */
 static const float row_y[] = {529.0f, 553.0f, 577.0f, 600.0f};
 
+/* --- the NTSC layout (Figma "NTSC menu", 640 x 480), on a TV ---------------------------
+ * When ui_native_safe sets a TV's inset the rows, copyright and logo follow
+ * the 640 x 480 NTSC design instead: larger rows in the 16 px pixel face
+ * (the design's 12.5 px isn't on the face's 8 px grid), on whole pixels so
+ * interlaced lines don't split them, and moved into the title-safe area. */
+
+#define TV_ROW_X 36.0f
+#define TV_ROW_W 312.0f
+#define TV_ROW_H 19.0f
+#define TV_LABEL_X 55.0f
+#define TV_COPY_X 42.0f   /* the leftmost text: what title safe moves in */
+#define TV_COPY_Y 395.0f
+#define TV_LOGO_X 198.0f
+#define TV_LOGO_W 90.0f
+#define TV_LOGO_H 33.0f
+#define TV_BOTTOM (TV_COPY_Y + TV_LOGO_H)
+
+static const float tv_row_y[] = {306.0f, 325.0f, 344.0f, 363.0f};
+
+static bool tv_layout(void) { return ui_native_safe && ui_native_safe->value > 0; }
+
 enum { ITEM_CREATE, ITEM_JOIN, ITEM_SETTINGS, ITEM_QUIT, NUM_ITEMS };
 static const char *const item_label[NUM_ITEMS] = {"CREATE GAME", "JOIN SYSTEM LINK", "SETTINGS", "QUIT"};
 
@@ -161,8 +182,9 @@ static void draw_pattern(float vx, float vy, float vw, float vh, float fade)
 
 static float bar_y(const title_t *t)
 {
+	const float *rows = tv_layout() ? tv_row_y : row_y;
 	float k = uin_ease_focus((float)((uin_now() - t->bar_moved) / FOCUS_S));
-	return t->bar_from + (row_y[t->focus] - t->bar_from) * k;
+	return t->bar_from + (rows[t->focus] - t->bar_from) * k;
 }
 
 static void move_focus(title_t *t, int to)
@@ -196,6 +218,27 @@ static void draw_credits(const uin_xf_t *xf, float fade)
 	d_text(UIN_F_HOOGE8, x, y, copy, UIN_LEFT | UIN_TOP, uin_col_alpha(COL_COPY, fade));
 	d_xf(xf);
 	d_img(UIN_R_LOGO, 265, 643, 115, 42, uin_col_alpha(0xffffffffu, fade));
+}
+
+/* the NTSC layout's rows and credits, offset by dx dy into title safe */
+static void draw_tv_front(const title_t *t, const uin_xf_t *xf, float dx, float dy, float fade)
+{
+	static const char copy[] = "copyright 2025-2026 tomboy princess";
+	float x, y;
+	d_fill(TV_ROW_X + dx, bar_y(t) + dy, TV_ROW_W, TV_ROW_H, uin_col_alpha(COL_BAR, fade));
+	for (int i = 0; i < NUM_ITEMS; i++)
+		d_text(UIN_F_STD16, TV_LABEL_X + dx, tv_row_y[i] + dy + TV_ROW_H / 2, item_label[i], UIN_LEFT | UIN_MIDDLE,
+		       uin_col_alpha(i == t->focus && !t->dialog ? COL_ROW_FOCUS : COL_ROW_TEXT, fade));
+	x = floorf(xf->ox + (TV_COPY_X + dx) * xf->sx + 0.5f);
+	y = floorf(xf->oy + (TV_COPY_Y + dy) * xf->sy + 0.5f);
+	d_xf(NULL);
+	for (int oy = -1; oy <= 1; oy++)
+		for (int ox = -1; ox <= 1; ox++)
+			if (ox || oy)
+				d_text(UIN_F_HOOGE8, x + ox, y + oy, copy, UIN_LEFT | UIN_TOP, uin_col_alpha(COL_RING, fade));
+	d_text(UIN_F_HOOGE8, x, y, copy, UIN_LEFT | UIN_TOP, uin_col_alpha(COL_COPY, fade));
+	d_xf(xf);
+	d_img(UIN_R_LOGO, TV_LOGO_X + dx, TV_COPY_Y + dy, TV_LOGO_W, TV_LOGO_H, uin_col_alpha(0xffffffffu, fade));
 }
 
 /* --- dialogs ----------------------------------------------------------------------------- */
@@ -282,9 +325,9 @@ static void draw_choice(float x, float y, float w, const char *label, bool focus
 	       uin_col_alpha(focused ? COL_ROW_FOCUS : COL_ROW_TEXT, a));
 }
 
-static void draw_join(const title_t *t, float a)
+static void draw_join(const title_t *t, float right, float a)
 {
-	const float x = 296, y = 190, w = 300, h = 160;
+	const float w = 300, y = 190, h = 160, x = BW_MIN(296, right - w);
 	draw_panel(x, y, w, h, "JOIN SYSTEM LINK", a);
 	if (!t->numhosts) {
 		d_text(UIN_F_STD8, x + w / 2, y + 80, t->searched ? "NO GAMES FOUND" : "SEARCHING...", UIN_CENTER | UIN_MIDDLE,
@@ -312,7 +355,9 @@ static void draw_dialog(const title_t *t, float w, float h)
 {
 	uin_xf_t xf;
 	float a = BW_CLAMP((float)((uin_now() - t->dialog_opened) / UIN_FADE_S), 0.0f, 1.0f);
+	float sx, sy, sw, sh;
 	uin_xf_stretch(&xf, 640, 480, 0, 0, w, h);
+	uin_title_safe_rect(&sx, &sy, &sw, &sh);
 	d_xf(&xf);
 	/* .join-backdrop #0000008c */
 	d_fill(0, 0, 640, 480, UIN_HEXA(0x000000, 0.55f * a));
@@ -329,7 +374,7 @@ static void draw_dialog(const title_t *t, float w, float h)
 		draw_choice(304, 28 + 250, 212, "YES", t->dfocus == 0, a);
 		draw_choice(304, 45 + 250, 212, "NO", t->dfocus == 1, a);
 	} else if (t->dialog == DLG_JOIN) {
-		draw_join(t, a);
+		draw_join(t, (sx + sw - xf.ox) / xf.sx, a);
 	}
 	d_xf(NULL);
 }
@@ -399,7 +444,7 @@ static void title_open(uin_view_t *v)
 	title_t *t = UIN_STATE(v, title_t);
 	const char *r;
 	cvar_t *bots;
-	t->bar_from = row_y[0];
+	t->bar_from = (tv_layout() ? tv_row_y : row_y)[0];
 	t->bar_moved = -1;
 	/* the lobby's BOTS set bot_minClients for its game; the title's backdrop
 	 * map would fill up with them too. Only when nothing is connected: that
@@ -485,9 +530,20 @@ static void title_draw(uin_view_t *v, float x, float y, float w, float h)
 	draw_frame(fade);
 	d_xf(NULL);
 	draw_pattern(x, y, w, h, fade);
-	d_xf(&xf);
-	draw_rows(t, fade);
-	draw_credits(&xf, fade);
+	if (tv_layout()) {
+		float sx, sy, sw, sh, dx, dy;
+		uin_xf_stretch(&xf, 640, 480, x, y, w, h);
+		uin_title_safe_rect(&sx, &sy, &sw, &sh);
+		/* whole design pixels right and up until the text is title-safe */
+		dx = BW_MAX(0.0f, ceilf((sx - xf.ox) / xf.sx - TV_COPY_X));
+		dy = BW_MIN(0.0f, floorf((sy + sh - xf.oy) / xf.sy - TV_BOTTOM));
+		d_xf(&xf);
+		draw_tv_front(t, &xf, dx, dy, fade);
+	} else {
+		d_xf(&xf);
+		draw_rows(t, fade);
+		draw_credits(&xf, fade);
+	}
 	d_xf(NULL);
 	if (t->dialog)
 		draw_dialog(t, w, h);

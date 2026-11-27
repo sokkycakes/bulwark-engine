@@ -153,6 +153,9 @@ bool uin_search_get(const uin_view_t *v, const char *key, char *out, size_t outs
 
 /* the screen inset by ui_native_safe on each side, in virtual pixels */
 void uin_safe_rect(float *x, float *y, float *w, float *h);
+/* the title-safe area for text: twice that inset (80% of the screen when
+ * ui_native_safe is the 5% action-safe inset of an NTSC TV) */
+void uin_title_safe_rect(float *x, float *y, float *w, float *h);
 
 /* the menus' focus-bar easing, cubic-bezier(.2,.8,.2,1)
  * (title-menu-v2.css:83-85), t and the result 0 to 1 */
