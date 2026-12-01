@@ -302,9 +302,9 @@ var HubMenu = ( function ()
 	{
 		var online = !!( hub && hub.connected );
 		$( "#StatusDot" ).SetHasClass( "is-online", online );
-		var rname = ( hub && hub.room_name ) || "Online Hub";
-		var rtt = ( hub && hub.rtt > 0 ) ? ( " · " + hub.rtt + "ms" ) : "";
-		var pop = ( hub && hub.avatars && hub.avatars.length ) ? ( " · " + hub.avatars.length + " in shard" ) : "";
+		var rname = String( ( hub && hub.room_name ) || "Online Hub" ).toUpperCase();
+		var rtt = ( hub && hub.rtt > 0 ) ? ( "  |  " + hub.rtt + "MS" ) : "";
+		var pop = ( hub && hub.avatars && hub.avatars.length ) ? ( "  |  " + hub.avatars.length + " IN SHARD" ) : "";
 		$( "#RoomPill" ).text = rname + rtt + pop;
 		show( "#SparPill", !!( hub && hub.sparring ) );
 
@@ -313,13 +313,15 @@ var HubMenu = ( function ()
 		if ( isQ && !searchStart ) searchStart = Date.now();
 		if ( !isQ ) searchStart = 0;
 		$( "#BtnCasualDuel" ).SetHasClass( "is-searching", isQ );
-		$( "#CasualTitle" ).text = isQ ? "SEARCHING FOR DUEL... (CLICK TO CANCEL)" : "CASUAL DUEL (1v1)";
+		$( "#CasualTitle" ).text = isQ ? "CANCEL CASUAL DUEL SEARCH" : "SEARCH CASUAL DUEL (1V1)";
+		if ( $( "#CasualTag" ) )
+			$( "#CasualTag" ).text = isQ ? "SEARCHING" : "FT2";
 		$( "#AfterLabel" ).text = ( flowData && flowData.after === "search" )
-			? "After Set: Auto-Search in Hub" : "After Set: Return to Hub";
+			? "AFTER SET: AUTO-SEARCH IN HUB" : "AFTER SET: RETURN TO HUB";
 
 		show( "#SearchRibbon", isQ );
 		if ( isQ )
-			$( "#RibbonText" ).text = "SEARCHING CASUAL DUEL · " + fmtTime( ( Date.now() - searchStart ) / 1000 );
+			$( "#RibbonText" ).text = "SEARCHING CASUAL DUEL  |  " + fmtTime( ( Date.now() - searchStart ) / 1000 );
 
 		var found = !!( flowData && flowData.match_age < 10 && !flowData.setgame && live().match );
 		show( "#Found", found );
@@ -398,22 +400,22 @@ var HubMenu = ( function ()
 		box.RemoveAndDeleteChildren();
 		if ( state >= 2 )
 		{
-			var bq = $.CreatePanel( "Button", box, "", { class: "cta" } );
-			$.CreatePanel( "Label", bq, "", { class: "cta-title", text: "JOIN MATCH QUEUE", hittest: "false" } );
-			$.CreatePanel( "Label", bq, "", { class: "cta-desc", text: "Connect to this cabinet host and enter the winner-stays duel queue", hittest: "false" } );
+			var bq = $.CreatePanel( "Button", box, "", { class: "action-row" } );
+			$.CreatePanel( "Label", bq, "", { class: "action-main", text: "JOIN MATCH QUEUE", hittest: "false" } );
+			$.CreatePanel( "Label", bq, "", { class: "action-tag", text: "WINNER STAYS", hittest: "false" } );
 			bq.SetPanelEvent( "onactivate", function () { cabinetJoin( cid, "queue" ); } );
 
-			var bs = $.CreatePanel( "Button", box, "", { class: "cta" } );
-			$.CreatePanel( "Label", bs, "", { class: "cta-title", text: "SPECTATE MATCH", hittest: "false" } );
-			$.CreatePanel( "Label", bs, "", { class: "cta-desc", text: "Watch the live match without entering the queue", hittest: "false" } );
+			var bs = $.CreatePanel( "Button", box, "", { class: "action-row" } );
+			$.CreatePanel( "Label", bs, "", { class: "action-main", text: "SPECTATE MATCH", hittest: "false" } );
+			$.CreatePanel( "Label", bs, "", { class: "action-tag", text: "WATCH", hittest: "false" } );
 			bs.SetPanelEvent( "onactivate", function () { cabinetJoin( cid, "spectate" ); } );
 		}
 		else
 		{
 			var seat = ( state === 1 && s0 ) ? 1 : 0;
-			var b = $.CreatePanel( "Button", box, "", { class: "cta" } );
-			$.CreatePanel( "Label", b, "", { class: "cta-title", text: state === 1 ? "TAKE SEAT 2 & PLAY" : "SIT AT CABINET", hittest: "false" } );
-			$.CreatePanel( "Label", b, "", { class: "cta-desc", text: "Casual unrecorded FT2 duel with infinite rematch", hittest: "false" } );
+			var b = $.CreatePanel( "Button", box, "", { class: "action-row" } );
+			$.CreatePanel( "Label", b, "", { class: "action-main", text: state === 1 ? "TAKE SEAT 2 & PLAY" : "SIT AT CABINET", hittest: "false" } );
+			$.CreatePanel( "Label", b, "", { class: "action-tag", text: "FT2 CASUAL", hittest: "false" } );
 			b.SetPanelEvent( "onactivate", function () { sit( cid, seat ); } );
 		}
 	}
@@ -435,7 +437,9 @@ var HubMenu = ( function ()
 		rows = rows.filter( function ( s )
 		{
 			if ( !s || !s.addr ) return false;
-			if ( s.map === "hub_lounge" || s.gametype === "hub" ) return false;
+			var mp = String( s.map || "" ).toLowerCase();
+			var gt = String( s.gametype || s.mode || "" ).toLowerCase();
+			if ( mp === "hub_lounge" || gt === "hub" || mp.indexOf( "background" ) === 0 || gt === "singleplayer" ) return false;
 			if ( srvSource === "lan" && !s.lan ) return false;
 			if ( srvSource === "internet" && !s.internet && !s.lan ) return false;
 			if ( srvMaxPing > 0 && ( typeof s.ping !== "number" || s.ping < 0 || s.ping > srvMaxPing ) ) return false;

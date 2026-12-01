@@ -1,7 +1,8 @@
 <!--
-	Stiletto Online Hub — Translucent slide-out 2D Quick Menu drawer.
+	Stiletto Online Hub — Minimalist matte-charcoal editorial Quick Menu.
 	Opened via TAB / GP_VIEW or walking up to a Hub station / player ([F]).
-	Keeps the live 3D Hub diorama visible to the right of the drawer.
+	Left side frames the live 3D Hub diorama in a 1px wireframe window;
+	right editorial rail holds the borderless nav stack and active module.
 -->
 <root>
 	<styles>
@@ -12,251 +13,282 @@
 	</scripts>
 
 	<Panel id="Root" class="root">
-		<!-- Transparent right-side backdrop: click to close back into 3D Hub -->
-		<Panel class="backdrop" onactivate="HubMenu.Close()" />
-
-		<!-- Left slide-out drawer -->
-		<Panel id="Drawer" class="drawer">
-			<Panel class="header">
-				<Panel class="header-top">
-					<Label class="title" text="ONLINE HUB" hittest="false" />
-					<Button class="close-btn" onactivate="HubMenu.Close()">
-						<Label text="CLOSE [TAB]" hittest="false" />
-					</Button>
+		<Panel class="layout">
+			<!-- Left column: live 3D Hub diorama inside a 1px hairline wireframe aperture -->
+			<Panel class="stage-col">
+				<Panel class="stage-top">
+					<Panel class="stage-meta-left" hittest="false">
+						<Panel id="StatusDot" class="status-dot" hittest="false" />
+						<Label id="RoomPill" class="micro-text" text="CONNECTING..." hittest="false" />
+					</Panel>
+					<Panel class="stage-meta-right">
+						<Label id="SparPill" class="micro-pill hidden" text="SPARRING PIT" hittest="false" />
+						<Button class="micro-btn" onactivate="HubMenu.Close()">
+							<Label text="CLOSE [TAB]" hittest="false" />
+						</Button>
+					</Panel>
 				</Panel>
-				<Panel class="header-meta" hittest="false">
-					<Panel id="StatusDot" class="status-dot" hittest="false" />
-					<Label id="RoomPill" class="room-pill" text="Connecting..." hittest="false" />
-					<Label id="SparPill" class="spar-pill hidden" text="SPARRING PIT" hittest="false" />
+
+				<!-- Transparent 1px wireframe aperture framed by matte charcoal side bezels -->
+				<Panel class="stage-mid">
+					<Panel class="bezel-side" onactivate="HubMenu.Close()" />
+					<Panel class="wireframe-aperture" onactivate="HubMenu.Close()" />
+					<Panel class="bezel-side bezel-right" onactivate="HubMenu.Close()" />
+				</Panel>
+
+				<Panel class="stage-bottom" hittest="false">
+					<Label class="micro-muted" text="stiletto online hub  |  [q/e] orbit  |  [f] interact  |  [tab] close" hittest="false" />
+					<Panel class="wordmark" hittest="false">
+						<Label class="wordmark-base" text="stilet" hittest="false" />
+						<Label class="wordmark-spot" text="to" hittest="false" />
+					</Panel>
 				</Panel>
 			</Panel>
 
-			<!-- 6-tab bar -->
-			<Panel class="tabs">
-				<Button id="Tab0" class="tab is-active" onactivate="HubMenu.SetTab('quickplay')">
-					<Label text="QUICK PLAY" hittest="false" />
-				</Button>
-				<Button id="Tab1" class="tab" onactivate="HubMenu.SetTab('servers')">
-					<Label text="SERVERS" hittest="false" />
-				</Button>
-				<Button id="Tab2" class="tab" onactivate="HubMenu.SetTab('private')">
-					<Label text="PRIVATE" hittest="false" />
-				</Button>
-				<Button id="Tab3" class="tab" onactivate="HubMenu.SetTab('clubs')">
-					<Label text="CLUBS" hittest="false" />
-				</Button>
-				<Button id="Tab4" class="tab" onactivate="HubMenu.SetTab('hub')">
-					<Label text="HUB" hittest="false" />
-				</Button>
-				<Button id="Tab5" class="tab" onactivate="HubMenu.SetTab('card')">
-					<Label text="CARD" hittest="false" />
-				</Button>
-			</Panel>
-
-			<!-- Notice bar -->
-			<Label id="Notice" class="notice hidden" text="" hittest="false" />
-
-			<!-- Tab 0: Quick Play + Duel Cabinets -->
-			<Panel id="PaneQuickplay" class="pane">
-				<Label class="sec-head" text="MATCHMAKING" hittest="false" />
-				<Button id="BtnCasualDuel" class="cta" onactivate="HubMenu.ToggleQueue()">
-					<Label id="CasualTitle" class="cta-title" text="CASUAL DUEL (1v1)" hittest="false" />
-					<Label id="CasualDesc" class="cta-desc" text="First to 2 · Blind hero pick · Recorded on Fighter Card · Spar while searching" hittest="false" />
-				</Button>
-				<Panel class="row-actions">
-					<Button id="BtnAfterSet" class="btn btn-wide" onactivate="HubMenu.ToggleAfter()">
-						<Label id="AfterLabel" text="After Set: Auto-Search in Hub" hittest="false" />
+			<!-- Right editorial rail: borderless vertical nav stack + active module -->
+			<Panel id="Drawer" class="rail">
+				<!-- Vertical nav stack (flat gray selection bar + dark text, zero borders) -->
+				<Panel class="nav-stack">
+					<Button id="Tab0" class="nav-item is-active" onactivate="HubMenu.SetTab('quickplay')">
+						<Label text="QUICK PLAY" hittest="false" />
 					</Button>
-					<Button class="btn" onactivate="HubMenu.Warp('sparring')">
-						<Label text="SPARRING PIT" hittest="false" />
+					<Button id="Tab1" class="nav-item" onactivate="HubMenu.SetTab('servers')">
+						<Label text="NEARBY SERVERS" hittest="false" />
+					</Button>
+					<Button id="Tab2" class="nav-item" onactivate="HubMenu.SetTab('private')">
+						<Label text="PRIVATE ROOM" hittest="false" />
+					</Button>
+					<Button id="Tab3" class="nav-item" onactivate="HubMenu.SetTab('clubs')">
+						<Label text="PROXIMITY CLUBS" hittest="false" />
+					</Button>
+					<Button id="Tab4" class="nav-item" onactivate="HubMenu.SetTab('hub')">
+						<Label text="HUB &amp; FAST TRAVEL" hittest="false" />
+					</Button>
+					<Button id="Tab5" class="nav-item" onactivate="HubMenu.SetTab('card')">
+						<Label text="FIGHTER CARD" hittest="false" />
 					</Button>
 				</Panel>
 
-				<Panel class="sec-row">
-					<Label class="sec-head" text="DUEL CABINETS (UNRECORDED CASUAL SETS)" hittest="false" />
-					<Button id="BtnStand" class="btn btn-sm hidden" onactivate="HubMenu.Stand()">
-						<Label text="STAND UP" hittest="false" />
-					</Button>
-				</Panel>
-				<Panel id="CabinetList" class="list-scroll" />
-			</Panel>
+				<!-- Inline notice line -->
+				<Label id="Notice" class="notice hidden" text="" hittest="false" />
 
-			<!-- Tab 1: Nearby Dedicated Servers -->
-			<Panel id="PaneServers" class="pane hidden">
-				<Panel class="row-actions">
-					<Button id="SrvSrcNet" class="btn btn-sm is-on" onactivate="HubMenu.SetServerSource('internet')">
-						<Label text="INTERNET" hittest="false" />
-					</Button>
-					<Button id="SrvSrcLan" class="btn btn-sm" onactivate="HubMenu.SetServerSource('lan')">
-						<Label text="LAN" hittest="false" />
-					</Button>
-					<Button id="SrvPingFilter" class="btn btn-sm" onactivate="HubMenu.CyclePingFilter()">
-						<Label id="SrvPingLabel" text="ALL PINGS" hittest="false" />
-					</Button>
-					<Button class="btn btn-sm" onactivate="HubMenu.RefreshServers()">
-						<Label text="REFRESH" hittest="false" />
-					</Button>
-					<Label id="SrvSummary" class="meta-right" text="" hittest="false" />
-				</Panel>
-				<Label class="sec-head" text="NEARBY DEDICATED SERVERS (SORTED BY PING)" hittest="false" />
-				<Panel id="ServerList" class="list-scroll list-tall" />
-			</Panel>
+				<!-- Tab 0: Quick Play + Duel Cabinets -->
+				<Panel id="PaneQuickplay" class="pane">
+					<Label class="module-head" text="QUICK PLAY" hittest="false" />
+					<Label id="CasualDesc" class="body-copy" text="First to 2 casual 1v1 with blind hero pick. Recorded on your Fighter Card; spar in the pit while searching." hittest="false" />
 
-			<!-- Tab 2: Private Room -->
-			<Panel id="PanePrivate" class="pane hidden">
-				<Label class="sec-head" text="HOST A PRIVATE ROOM" hittest="false" />
-				<Button class="cta" onactivate="HubMenu.CreatePrivate(true)">
-					<Label class="cta-title" text="CREATE ONLINE ROOM" hittest="false" />
-					<Label class="cta-desc" text="Opens pre-game lobby with a 6-character shareable room code" hittest="false" />
-				</Button>
-				<Button class="btn btn-wide" onactivate="HubMenu.CreatePrivate(false)">
-					<Label text="CREATE LAN LOBBY (LOCAL NETWORK)" hittest="false" />
-				</Button>
+					<Panel class="action-stack">
+						<Button id="BtnCasualDuel" class="action-row" onactivate="HubMenu.ToggleQueue()">
+							<Label id="CasualTitle" class="action-main" text="SEARCH CASUAL DUEL (1V1)" hittest="false" />
+							<Label id="CasualTag" class="action-tag" text="FT2" hittest="false" />
+						</Button>
+						<Button id="BtnAfterSet" class="action-row" onactivate="HubMenu.ToggleAfter()">
+							<Label id="AfterLabel" class="action-main" text="AFTER SET: AUTO-SEARCH IN HUB" hittest="false" />
+							<Label class="action-tag" text="TOGGLE" hittest="false" />
+						</Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('sparring')">
+							<Label class="action-main" text="WARP TO SPARRING PIT" hittest="false" />
+							<Label class="action-tag" text="FPS" hittest="false" />
+						</Button>
+					</Panel>
 
-				<Label class="sec-head" text="JOIN BY ROOM CODE OR IP ADDRESS" hittest="false" />
-				<Panel class="input-row">
-					<TextEntry id="PrivateTarget" class="text-in" placeholder="ABCD12 or 127.0.0.1:27501" maxchars="64" oninputsubmit="HubMenu.JoinPrivate()" />
-					<Button class="btn btn-accent" onactivate="HubMenu.JoinPrivate()">
-						<Label text="JOIN" hittest="false" />
-					</Button>
-				</Panel>
-				<Label class="hint-body" text="Closing a Private Room returns you directly to your Hub shard." hittest="false" />
-			</Panel>
-
-			<!-- Tab 3: Proximity Clubs -->
-			<Panel id="PaneClubs" class="pane hidden">
-				<Panel id="MyClubBox" class="card-box hidden">
 					<Panel class="sec-row">
-						<Label id="MyClubTitle" class="box-title" text="" hittest="false" />
-						<Button class="btn btn-sm btn-danger" onactivate="HubMenu.LeaveClub()">
-							<Label text="LEAVE" hittest="false" />
+						<Label class="sec-head" text="DUEL CABINETS  |  UNRECORDED SETS" hittest="false" />
+						<Button id="BtnStand" class="wire-btn hidden" onactivate="HubMenu.Stand()">
+							<Label text="STAND UP" hittest="false" />
 						</Button>
 					</Panel>
-					<Label id="MyClubMeta" class="box-sub" text="" hittest="false" />
-					<Panel id="ClubRoster" class="mini-list" />
+					<Panel id="CabinetList" class="list-scroll" />
 				</Panel>
 
-				<Panel id="CreateClubBox" class="card-box">
-					<Label class="sec-head" text="CREATE A PROXIMITY CLUB" hittest="false" />
-					<Panel class="input-row">
-						<TextEntry id="ClubTag" class="text-in in-tag" placeholder="TAG" maxchars="5" />
-						<TextEntry id="ClubName" class="text-in in-grow" placeholder="Club Name" maxchars="32" />
+				<!-- Tab 1: Nearby Dedicated Servers -->
+				<Panel id="PaneServers" class="pane hidden">
+					<Label class="module-head" text="NEARBY SERVERS" hittest="false" />
+					<Panel class="pipe-toolbar">
+						<Button id="SrvSrcNet" class="pipe-item is-on" onactivate="HubMenu.SetServerSource('internet')">
+							<Label text="INTERNET" hittest="false" />
+						</Button>
+						<Label class="pipe-sep" text="|" hittest="false" />
+						<Button id="SrvSrcLan" class="pipe-item" onactivate="HubMenu.SetServerSource('lan')">
+							<Label text="LAN" hittest="false" />
+						</Button>
+						<Label class="pipe-sep" text="|" hittest="false" />
+						<Button id="SrvPingFilter" class="pipe-item" onactivate="HubMenu.CyclePingFilter()">
+							<Label id="SrvPingLabel" text="ALL PINGS" hittest="false" />
+						</Button>
+						<Label class="pipe-sep" text="|" hittest="false" />
+						<Button class="pipe-item" onactivate="HubMenu.RefreshServers()">
+							<Label text="REFRESH" hittest="false" />
+						</Button>
+						<Label id="SrvSummary" class="meta-right" text="" hittest="false" />
 					</Panel>
+					<Label class="body-copy" text="Dedicated servers discovered from master and mirrored onto the 4 North Wing kiosks sorted by latency." hittest="false" />
+					<Panel id="ServerList" class="list-scroll list-tall" />
+				</Panel>
+
+				<!-- Tab 2: Private Room -->
+				<Panel id="PanePrivate" class="pane hidden">
+					<Label class="module-head" text="PRIVATE ROOM" hittest="false" />
+					<Label class="body-copy" text="Host an unlisted room with a 6-character code or join by address. Closing a private room returns you directly to this Hub shard." hittest="false" />
+
+					<Panel class="action-stack">
+						<Button class="action-row" onactivate="HubMenu.CreatePrivate(true)">
+							<Label class="action-main" text="CREATE ONLINE ROOM" hittest="false" />
+							<Label class="action-tag" text="CODE" hittest="false" />
+						</Button>
+						<Button class="action-row" onactivate="HubMenu.CreatePrivate(false)">
+							<Label class="action-main" text="CREATE LAN LOBBY" hittest="false" />
+							<Label class="action-tag" text="LOCAL" hittest="false" />
+						</Button>
+					</Panel>
+
+					<Label class="sec-head" text="JOIN BY ROOM CODE OR IP ADDRESS" hittest="false" />
 					<Panel class="input-row">
-						<TextEntry id="ClubLocale" class="text-in in-grow" placeholder="Local Scene (e.g. SoCal, PNW, London)" maxchars="32" />
-						<Button class="btn btn-accent" onactivate="HubMenu.CreateClub()">
-							<Label text="CREATE" hittest="false" />
+						<TextEntry id="PrivateTarget" class="text-in in-grow" placeholder="ABCD12 or 127.0.0.1:27501" maxchars="64" oninputsubmit="HubMenu.JoinPrivate()" />
+						<Button class="wire-btn" onactivate="HubMenu.JoinPrivate()">
+							<Label text="JOIN" hittest="false" />
 						</Button>
 					</Panel>
 				</Panel>
 
-				<Label class="sec-head" text="NEARBY CLUBS" hittest="false" />
-				<Panel id="ClubList" class="list-scroll" />
-			</Panel>
+				<!-- Tab 3: Proximity Clubs -->
+				<Panel id="PaneClubs" class="pane hidden">
+					<Label class="module-head" text="PROXIMITY CLUBS" hittest="false" />
 
-			<!-- Tab 4: Hub / Fast-Travel / Regions / Chat -->
-			<Panel id="PaneHub" class="pane hidden">
-				<Label class="sec-head" text="FAST TRAVEL" hittest="false" />
-				<Panel class="warp-grid">
-					<Button class="warp-btn" onactivate="HubMenu.Warp('plaza')"><Label text="CENTRAL PLAZA" hittest="false" /></Button>
-					<Button class="warp-btn" onactivate="HubMenu.Warp('cabinets')"><Label text="DUEL CABINETS" hittest="false" /></Button>
-					<Button class="warp-btn" onactivate="HubMenu.Warp('servers')"><Label text="SERVER WING" hittest="false" /></Button>
-					<Button class="warp-btn warp-spar" onactivate="HubMenu.Warp('sparring')"><Label text="SPARRING PIT" hittest="false" /></Button>
-					<Button class="warp-btn" onactivate="HubMenu.Warp('clubs')"><Label text="CLUBS BOARD" hittest="false" /></Button>
-					<Button class="warp-btn" onactivate="HubMenu.Warp('private')"><Label text="PRIVATE GATE" hittest="false" /></Button>
+					<Panel id="MyClubBox" class="section-block hidden">
+						<Panel class="sec-row">
+							<Label id="MyClubTitle" class="box-title" text="" hittest="false" />
+							<Button class="wire-btn" onactivate="HubMenu.LeaveClub()">
+								<Label text="LEAVE" hittest="false" />
+							</Button>
+						</Panel>
+						<Label id="MyClubMeta" class="body-copy" text="" hittest="false" />
+						<Panel id="ClubRoster" class="mini-list" />
+					</Panel>
+
+					<Panel id="CreateClubBox" class="section-block">
+						<Label class="body-copy" text="Local scenes and clans ranked by region proximity and latency. Create a new club or join one nearby." hittest="false" />
+						<Panel class="input-row">
+							<TextEntry id="ClubTag" class="text-in in-tag" placeholder="TAG" maxchars="5" />
+							<TextEntry id="ClubName" class="text-in in-grow" placeholder="Club Name" maxchars="32" />
+						</Panel>
+						<Panel class="input-row">
+							<TextEntry id="ClubLocale" class="text-in in-grow" placeholder="Local Scene (e.g. SoCal, PNW, London)" maxchars="32" />
+							<Button class="wire-btn" onactivate="HubMenu.CreateClub()">
+								<Label text="CREATE" hittest="false" />
+							</Button>
+						</Panel>
+					</Panel>
+
+					<Label class="sec-head" text="NEARBY CLUBS" hittest="false" />
+					<Panel id="ClubList" class="list-scroll" />
 				</Panel>
 
-				<Label class="sec-head" text="REGIONS &amp; SHARDS" hittest="false" />
-				<Panel id="RegionRow" class="chip-row" />
-				<Panel id="ShardList" class="mini-list" />
+				<!-- Tab 4: Hub / Fast-Travel / Regions / Chat -->
+				<Panel id="PaneHub" class="pane hidden">
+					<Label class="module-head" text="HUB &amp; FAST TRAVEL" hittest="false" />
+					<Panel class="action-stack">
+						<Button class="action-row" onactivate="HubMenu.Warp('plaza')"><Label class="action-main" text="CENTRAL PLAZA" hittest="false" /><Label class="action-tag" text="SPAWN" hittest="false" /></Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('cabinets')"><Label class="action-main" text="WEST ARCADE  ·  DUEL CABINETS" hittest="false" /><Label class="action-tag" text="WEST" hittest="false" /></Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('servers')"><Label class="action-main" text="NORTH WING  ·  SERVER KIOSKS" hittest="false" /><Label class="action-tag" text="NORTH" hittest="false" /></Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('sparring')"><Label class="action-main" text="EAST WING  ·  SPARRING PIT" hittest="false" /><Label class="action-tag" text="FPS" hittest="false" /></Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('clubs')"><Label class="action-main" text="SOUTH WING  ·  CLUBS BOARD" hittest="false" /><Label class="action-tag" text="SOUTH" hittest="false" /></Button>
+						<Button class="action-row" onactivate="HubMenu.Warp('private')"><Label class="action-main" text="SOUTH WING  ·  PRIVATE GATE" hittest="false" /><Label class="action-tag" text="SOUTH" hittest="false" /></Button>
+					</Panel>
 
-				<Label class="sec-head" text="QUICK CHAT &amp; STAMPS" hittest="false" />
-				<Panel class="chip-row">
-					<Button class="chip" onactivate="HubMenu.Emote(1, 'GGs!')"><Label text="GGs!" hittest="false" /></Button>
-					<Button class="chip" onactivate="HubMenu.Emote(2, 'Want to duel?')"><Label text="Want to duel?" hittest="false" /></Button>
-					<Button class="chip" onactivate="HubMenu.Emote(3, 'Meet in Sparring Pit!')"><Label text="Sparring Pit!" hittest="false" /></Button>
-					<Button class="chip" onactivate="HubMenu.Emote(4, 'Nice set!')"><Label text="Nice set!" hittest="false" /></Button>
-				</Panel>
+					<Label class="sec-head" text="REGIONS &amp; SHARDS" hittest="false" />
+					<Panel id="RegionRow" class="chip-row" />
+					<Panel id="ShardList" class="mini-list" />
 
-				<Panel class="sec-row">
-					<Label class="sec-head" text="LOUNGE CHAT" hittest="false" />
+					<Label class="sec-head" text="QUICK STAMPS" hittest="false" />
 					<Panel class="chip-row">
-						<Button id="ChatChRoom" class="btn btn-sm is-on" onactivate="HubMenu.SetChatChan('room')"><Label text="ROOM" hittest="false" /></Button>
-						<Button id="ChatChClub" class="btn btn-sm" onactivate="HubMenu.SetChatChan('club')"><Label text="CLUB" hittest="false" /></Button>
+						<Button class="chip" onactivate="HubMenu.Emote(1, 'GGs!')"><Label text="GGs!" hittest="false" /></Button>
+						<Button class="chip" onactivate="HubMenu.Emote(2, 'Want to duel?')"><Label text="Want to duel?" hittest="false" /></Button>
+						<Button class="chip" onactivate="HubMenu.Emote(3, 'Meet in Sparring Pit!')"><Label text="Sparring Pit!" hittest="false" /></Button>
+						<Button class="chip" onactivate="HubMenu.Emote(4, 'Nice set!')"><Label text="Nice set!" hittest="false" /></Button>
+					</Panel>
+
+					<Panel class="sec-row">
+						<Label class="sec-head" text="LOUNGE CHAT" hittest="false" />
+						<Panel class="pipe-toolbar-inline">
+							<Button id="ChatChRoom" class="pipe-item is-on" onactivate="HubMenu.SetChatChan('room')"><Label text="ROOM" hittest="false" /></Button>
+							<Label class="pipe-sep" text="|" hittest="false" />
+							<Button id="ChatChClub" class="pipe-item" onactivate="HubMenu.SetChatChan('club')"><Label text="CLUB" hittest="false" /></Button>
+						</Panel>
+					</Panel>
+					<Panel id="ChatLog" class="chat-log" />
+					<Panel class="input-row">
+						<TextEntry id="ChatInput" class="text-in in-grow" placeholder="Say something in the lounge..." maxchars="140" oninputsubmit="HubMenu.SendChat()" />
+						<Button class="wire-btn" onactivate="HubMenu.SendChat()"><Label text="SEND" hittest="false" /></Button>
+					</Panel>
+
+					<Button class="action-row action-leave" onactivate="HubMenu.LeaveHub()">
+						<Label class="action-main" text="LEAVE ONLINE HUB" hittest="false" />
+						<Label class="action-tag" text="TITLE MENU" hittest="false" />
+					</Button>
+				</Panel>
+
+				<!-- Tab 5: Fighter Card -->
+				<Panel id="PaneCard" class="pane hidden">
+					<Label class="module-head" text="FIGHTER CARD" hittest="false" />
+					<Panel class="section-block">
+						<Label id="CardName" class="card-name" text="-" hittest="false" />
+						<Panel class="stat-grid">
+							<Panel class="stat"><Label id="CardDays" class="stat-num" text="0" hittest="false" /><Label class="stat-lbl" text="ACTIVE DAYS" hittest="false" /></Panel>
+							<Panel class="stat"><Label id="CardSets" class="stat-num" text="0" hittest="false" /><Label class="stat-lbl" text="SETS PLAYED" hittest="false" /></Panel>
+							<Panel class="stat"><Label id="CardWL" class="stat-num" text="0 - 0" hittest="false" /><Label class="stat-lbl" text="WON - LOST" hittest="false" /></Panel>
+							<Panel class="stat"><Label id="CardDone" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="COMPLETION" hittest="false" /></Panel>
+						</Panel>
+						<Label class="sec-head" text="RECENT FORM" hittest="false" />
+						<Panel id="CardForm" class="form-row" />
+						<Label class="sec-head" text="MOST PLAYED HEROES" hittest="false" />
+						<Label id="CardHeroes" class="body-copy" text="No sets yet" hittest="false" />
+						<Label id="CardMeta" class="body-copy" text="" hittest="false" />
 					</Panel>
 				</Panel>
-				<Panel id="ChatLog" class="chat-log" />
-				<Panel class="input-row">
-					<TextEntry id="ChatInput" class="text-in in-grow" placeholder="Say something in the lounge..." maxchars="140" oninputsubmit="HubMenu.SendChat()" />
-					<Button class="btn btn-accent" onactivate="HubMenu.SendChat()"><Label text="SEND" hittest="false" /></Button>
+
+				<!-- Context Pane: Occupied Duel Cabinet Prompt -->
+				<Panel id="PaneCabinet" class="pane hidden">
+					<Label id="CabTitle" class="module-head" text="DUEL CABINET" hittest="false" />
+					<Label id="CabStatus" class="body-copy" text="" hittest="false" />
+					<Panel id="CabActions" class="action-stack" />
+					<Button class="action-row" onactivate="HubMenu.SetTab('quickplay')">
+						<Label class="action-main" text="BACK TO QUICK PLAY" hittest="false" />
+						<Label class="action-tag" text="ESC" hittest="false" />
+					</Button>
 				</Panel>
 
-				<Button class="btn btn-danger btn-wide" onactivate="HubMenu.LeaveHub()">
-					<Label text="LEAVE ONLINE HUB (TITLE MENU)" hittest="false" />
-				</Button>
-			</Panel>
-
-			<!-- Tab 5: Fighter Card -->
-			<Panel id="PaneCard" class="pane hidden">
-				<Panel class="card-box card-accent">
-					<Label class="card-kicker" text="FIGHTER CARD" hittest="false" />
-					<Label id="CardName" class="card-name" text="-" hittest="false" />
-					<Panel class="stat-grid">
-						<Panel class="stat"><Label id="CardDays" class="stat-num" text="0" hittest="false" /><Label class="stat-lbl" text="ACTIVE DAYS" hittest="false" /></Panel>
-						<Panel class="stat"><Label id="CardSets" class="stat-num" text="0" hittest="false" /><Label class="stat-lbl" text="SETS PLAYED" hittest="false" /></Panel>
-						<Panel class="stat"><Label id="CardWL" class="stat-num" text="0 - 0" hittest="false" /><Label class="stat-lbl" text="WON - LOST" hittest="false" /></Panel>
-						<Panel class="stat"><Label id="CardDone" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="COMPLETION" hittest="false" /></Panel>
-					</Panel>
-					<Label class="sec-head" text="RECENT FORM" hittest="false" />
-					<Panel id="CardForm" class="form-row" />
-					<Label class="sec-head" text="MOST PLAYED HEROES" hittest="false" />
-					<Label id="CardHeroes" class="box-sub" text="No sets yet" hittest="false" />
-					<Label id="CardMeta" class="box-sub" text="" hittest="false" />
-				</Panel>
-			</Panel>
-
-			<!-- Context Pane: Occupied Duel Cabinet Prompt -->
-			<Panel id="PaneCabinet" class="pane hidden">
-				<Panel class="card-box card-accent">
-					<Label id="CabTitle" class="card-name" text="DUEL CABINET" hittest="false" />
-					<Label id="CabStatus" class="box-sub" text="" hittest="false" />
-					<Panel id="CabActions" class="col-actions" />
-				</Panel>
-				<Button class="btn btn-wide" onactivate="HubMenu.SetTab('quickplay')">
-					<Label text="BACK TO QUICK PLAY" hittest="false" />
-				</Button>
-			</Panel>
-
-			<!-- Context Pane: Walk-up Player Inspect -->
-			<Panel id="PaneInspect" class="pane hidden">
-				<Panel class="card-box card-accent">
-					<Label class="card-kicker" text="PLAYER INSPECT" hittest="false" />
-					<Label id="InspName" class="card-name" text="Fighter" hittest="false" />
-					<Label id="InspMeta" class="box-sub" text="" hittest="false" />
-					<Panel class="stat-grid">
-						<Panel class="stat"><Label id="InspSets" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="SETS" hittest="false" /></Panel>
-						<Panel class="stat"><Label id="InspWL" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="WON - LOST" hittest="false" /></Panel>
-					</Panel>
-					<Label id="InspHeroes" class="box-sub" text="" hittest="false" />
-					<Panel class="row-actions">
-						<Button class="btn btn-accent btn-wide" onactivate="HubMenu.CreatePrivate(true)">
-							<Label text="HOST PRIVATE ROOM" hittest="false" />
-						</Button>
-						<Button class="btn" onactivate="HubMenu.SetTab('quickplay')">
-							<Label text="BACK" hittest="false" />
-						</Button>
+				<!-- Context Pane: Walk-up Player Inspect -->
+				<Panel id="PaneInspect" class="pane hidden">
+					<Label class="module-head" text="PLAYER INSPECT" hittest="false" />
+					<Panel class="section-block">
+						<Label id="InspName" class="card-name" text="Fighter" hittest="false" />
+						<Label id="InspMeta" class="body-copy" text="" hittest="false" />
+						<Panel class="stat-grid">
+							<Panel class="stat"><Label id="InspSets" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="SETS" hittest="false" /></Panel>
+							<Panel class="stat"><Label id="InspWL" class="stat-num" text="-" hittest="false" /><Label class="stat-lbl" text="WON - LOST" hittest="false" /></Panel>
+						</Panel>
+						<Label id="InspHeroes" class="body-copy" text="" hittest="false" />
+						<Panel class="action-stack">
+							<Button class="action-row" onactivate="HubMenu.CreatePrivate(true)">
+								<Label class="action-main" text="HOST PRIVATE ROOM" hittest="false" />
+								<Label class="action-tag" text="INVITE" hittest="false" />
+							</Button>
+							<Button class="action-row" onactivate="HubMenu.SetTab('quickplay')">
+								<Label class="action-main" text="BACK" hittest="false" />
+								<Label class="action-tag" text="MENU" hittest="false" />
+							</Button>
+						</Panel>
 					</Panel>
 				</Panel>
 			</Panel>
-
-			<Label class="footer-hint" text="[TAB / ESC] Close Drawer  ·  [Q / E] Orbit Camera in Hub  ·  [F] Interact" hittest="false" />
 		</Panel>
 
-		<!-- Floating Search Ribbon (bottom-right while searching) -->
+		<!-- Floating Search Ribbon (bottom-left inside wireframe while searching) -->
 		<Panel id="SearchRibbon" class="search-ribbon hidden">
 			<Panel class="ribbon-dot" hittest="false" />
 			<Label id="RibbonText" class="ribbon-text" text="SEARCHING..." hittest="false" />
-			<Button class="btn btn-sm" onactivate="HubMenu.CancelQueue()">
+			<Button class="wire-btn" onactivate="HubMenu.CancelQueue()">
 				<Label text="CANCEL" hittest="false" />
 			</Button>
 		</Panel>
