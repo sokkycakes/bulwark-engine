@@ -192,6 +192,103 @@ class StdbState:
             self.spar_events[ev["id"]] = ev
             self.broadcast_tx([("hub_avatar", [vic], []), ("hub_spar_event", [ev], [])])
             return
+        if name == "hub_spar_attack":
+            wep, dx, dy, dz = args
+            att = self.avatars.get(ident)
+            if not att or not (att["flags"] & 4):
+                return self.send_error(client, "must be sparring")
+            ev = {"id": self.alloc(), "room_id": att["room_id"], "from_relay_id": att["relay_id"],
+                  "to_relay_id": 0, "kind": 0, "weapon": wep,
+                  "damage": 0, "dir_x": dx, "dir_y": dy, "dir_z": dz}
+            self.spar_events[ev["id"]] = ev
+            self.broadcast_tx([("hub_spar_event", [ev], [])])
+            return
+        if name == "hub_chat":
+            channel, kind, text = args[0], int(args[1]), str(args[2])[:160]
+            p = self.players.get(ident)
+            if not p or not text.strip():
+                return
+            cm = self.club_members.get(ident)
+            ctag = self.clubs[cm["club_id"]]["tag"] if cm and cm["club_id"] in self.clubs else ""
+            msg = {"id": self.alloc(), "channel": channel, "sender_relay_id": p["relay_id"],
+                   "sender_name": p["name"], "club_tag": ctag, "kind": kind, "text": text}
+            self.messages[msg["id"]] = msg
+            updates = [("hub_message", [msg], [])]
+            if ident in self.avatars and channel.startswith("room:"):
+                self.avatars[ident]["bubble_text"] = text
+                updates.append(("hub_avatar", [self.avatars[ident]], []))
+            self.broadcast_tx(updates)
+            return
+        if name == "hub_emote":
+            eid, stamp = int(args[0]), str(args[1])[:40]
+            av = self.avatars.get(ident)
+            if not av:
+                return
+            av["emote"] = eid
+            av["bubble_text"] = stamp
+            self.broadcast_tx([("hub_avatar", [av], [])])
+            return
+        if name == "hub_leave":
+            av = self.avatars.pop(ident, None)
+            if av:
+                rm = self.rooms.get(av["room_id"])
+                updates = [("hub_avatar", [], [av])]
+                if rm and rm["player_count"] > 0:
+                    rm["player_count"] -= 1
+                    updates.append(("hub_room", [rm], []))
+                self.broadcast_tx(updates)
+            return
+        if name == "hub_join_room":
+            room_id, hero_id, ctop, cbot = int(args[0]), args[1], int(args[2]), int(args[3])
+            p = self.players.get(ident)
+            rm = self.rooms.get(room_id)
+            if not p or not rm:
+                return self.send_error(client, "no such hub room")
+            old = self.avatars.pop(ident, None)
+            updates = []
+            if old:
+                old_rm = self.rooms.get(old["room_id"])
+                if old_rm and old_rm["player_count"] > 0:
+                    old_rm["player_count"] -= 1
+                    updates.append(("hub_room", [old_rm], []))
+            rm["player_count"] += 1
+            cm = self.club_members.get(ident)
+            cid = cm["club_id"] if cm else 0
+            ctag = self.clubs[cid]["tag"] if cid and cid in self.clubs else ""
+            av = {
+                "identity": ident, "relay_id": p["relay_id"], "room_id": rm["id"], "name": p["name"],
+                "club_id": cid, "club_tag": ctag, "hero_id": hero_id, "color_top": ctop, "color_bottom": cbot,
+                "pos_x": 0.0, "pos_y": 0.0, "pos_z": 32.0, "yaw": 0.0, "pitch": 0.0,
+                "vel_x": 0.0, "vel_y": 0.0, "vel_z": 0.0, "speed": 0.0, "flags": 0, "spar_hp": 100,
+                "spar_weapon": "", "station_id": "", "seat_idx": 0, "emote": 0, "bubble_text": "",
+            }
+            self.avatars[ident] = av
+            updates.extend([("hub_room", [rm], []), ("hub_avatar", [av], [])])
+            self.broadcast_tx(updates)
+            return
+        if name == "hub_station_leave":
+            av = self.avatars.get(ident)
+            if not av or not av["station_id"]:
+                return
+            key = f"{av['room_id']}:{av['station_id']}"
+            st = self.stations.get(key)
+            av["station_id"] = ""
+            av["flags"] &= ~16
+            updates = [("hub_avatar", [av], [])]
+            if st:
+                if st.get("_id0") == ident:
+                    st["_id0"] = None
+                    st["seat0_relay"] = 0
+                    st["seat0_name"] = ""
+                if st.get("_id1") == ident:
+                    st["_id1"] = None
+                    st["seat1_relay"] = 0
+                    st["seat1_name"] = ""
+                st["state"] = 1 if (st.get("_id0") or st.get("_id1")) else 0
+                pub_st = {k: v for k, v in st.items() if not k.startswith("_")}
+                updates.append(("hub_station", [pub_st], []))
+            self.broadcast_tx(updates)
+            return
         if name == "club_create":
             cname, tag, reg_id, locale, policy, motd = args
             p = self.players.get(ident)
@@ -225,6 +322,20 @@ class StdbState:
                 self.avatars[ident]["club_tag"] = c["tag"]
                 updates.append(("hub_avatar", [self.avatars[ident]], []))
             self.broadcast_tx(updates)
+            return
+        if name == "club_leave":
+            cm = self.club_members.pop(ident, None)
+            if cm:
+                c = self.clubs.get(cm["club_id"])
+                updates = [("club_member", [], [cm])]
+                if c and c["member_count"] > 0:
+                    c["member_count"] -= 1
+                    updates.append(("club", [c], []))
+                if ident in self.avatars:
+                    self.avatars[ident]["club_id"] = 0
+                    self.avatars[ident]["club_tag"] = ""
+                    updates.append(("hub_avatar", [self.avatars[ident]], []))
+                self.broadcast_tx(updates)
             return
         if name == "hub_station_sit":
             station_id, seat_idx = args[0], int(args[1])

@@ -11,6 +11,7 @@
  * ISC licence, see LICENSE. */
 #include "client.h"
 #include "console.h"
+#include "hub.h"
 #include "keys.h"
 #include "lobby.h"
 #include "vid.h"
@@ -621,7 +622,8 @@ const qc_builtin_t cl_webcore_builtins[] = {
 static const char *const cbuf_allowed[] = {
 	"menu_options", "quit", "lobby_create_lan", "lobby_create_online", "menu_webcore_lobby", "menu_lobby_create",
 	"menu_webcore_title", "menu_webcore", "webcore_closemenu", "menu_hostmenu", "menu_changeteam", "menu_callvote",
-	"lobby_close", "disconnect", "menu_webcore online", "menu_webcore servers", "ready", "map_restart", "togglemenu", "menu_maps", "menu_newmulti", NULL};
+	"lobby_close", "disconnect", "menu_webcore online", "menu_webcore servers", "hub_enter", "hub_leave",
+	"ready", "map_restart", "togglemenu", "menu_maps", "menu_newmulti", NULL};
 
 static void reply_ok(strbuf_t *out, bool ok, const char *error)
 {
@@ -861,7 +863,11 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_lobby_join(req + 11, out);
 	else if (!strncmp(req, "sb_", 3) && CL_ServerBrowserQuery(req, out))
 		;
-	else if (!SF_Query(req, out))
+	else if (!strcmp(req, "gethub") || !strncmp(req, "hub:", 4)) {
+		char reply[16384];
+		if (Hub_Query(req, reply, sizeof(reply)))
+			SB_AppendStr(out, reply);
+	} else if (!SF_Query(req, out))
 		Lobby_Query(req, out); /* the lobby's requests; anything else replies "" */
 }
 

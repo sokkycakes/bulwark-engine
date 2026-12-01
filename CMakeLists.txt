@@ -296,6 +296,7 @@ add_library(bwclient STATIC
 	src/client/cl_dedlaunch.c
 	src/client/cl_webcore.c
 	src/client/cl_setflow.c
+	src/client/cl_hub.c
 	src/client/cl_chat.c
 	src/client/cl_tp.c
 	src/client/cl_seat.c
