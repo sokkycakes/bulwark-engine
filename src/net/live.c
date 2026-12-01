@@ -808,9 +808,14 @@ static void on_match(void)
 
 static void start_match(void)
 {
-	char buf[96];
+	char buf[128];
 	match_start_at = 0;
 	if (L.match_host == L.id) {
+		/* Ensure enough player slots even if coming from a 1-slot local Hub lounge
+		 * (cabinet_duel opens 8 slots so Hub bystanders can join queue or spectate).
+		 * Disconnect first so SV_SetupClientSlots can resize an active listen server. */
+		int slots = !strcmp(L.match_playlist, "cabinet_duel") ? 8 : (L.nseats > 2 ? L.nseats : 2);
+		Cbuf_AddText(va("disconnect\nmaxplayers %d\n", slots));
 		/* the mode's settings go in before the map loads, so the game's
 		 * rules see them from the first frame */
 		apply_settings();
@@ -822,9 +827,9 @@ static void start_match(void)
 			Cbuf_AddText(buf);
 		}
 	} else if (live_autoconnect->ivalue) {
-		/* the client resends its challenge every second until the host's
-		 * server is up */
-		snprintf(buf, sizeof(buf), "connect live:%u\n", L.match_host);
+		/* Stop any local listen server (e.g. hub_lounge) before connecting to the host;
+		 * the client resends its challenge every second until the host's server is up. */
+		snprintf(buf, sizeof(buf), "disconnect\nconnect live:%u\n", L.match_host);
 		Cbuf_AddText(buf);
 	}
 }

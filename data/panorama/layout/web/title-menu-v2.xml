@@ -26,7 +26,7 @@
 			<Panel id="FocusBar" class="focus-bar" hittest="false" />
 
 			<Button id="Item0" class="menu-item item-0 is-selected" onactivate="TitleMenu.Click(0)" onmouseover="TitleMenu.Hover(0)">
-				<Label text="Find Match" hittest="false" />
+				<Label text="Online Hub" hittest="false" />
 			</Button>
 			<Button id="Item1" class="menu-item item-1" onactivate="TitleMenu.Click(1)" onmouseover="TitleMenu.Hover(1)">
 				<Label text="Create Lobby" hittest="false" />

@@ -7,6 +7,7 @@
  * ISC licence, see LICENSE. */
 #include "client.h"
 #include "console.h"
+#include "hub.h"
 #include "../common/cmd.h"
 #include "../common/cvar.h"
 #include "../net/live.h"
@@ -226,6 +227,13 @@ static void after_set(bool may_search)
 	/* local games after this one aren't sets */
 	if (Cvar_Find("arena_setFirstTo"))
 		Cvar_Set("arena_setFirstTo", "0");
+	if (Hub_WantReturn()) {
+		if (may_search && !Str_ICmp(set_after->string, "search") && sf.playlist[0] &&
+		    strcmp(sf.playlist, "cabinet_duel") != 0)
+			sf.searching_after = true;
+		Hub_ReturnFromMatch();
+		return;
+	}
 	if (may_search && !Str_ICmp(set_after->string, "search") && sf.playlist[0]) {
 		sf.searching_after = true;
 		WC_OpenPage(ONLINE_URL "?search=1");
@@ -298,12 +306,15 @@ static void state_frame(void)
 	if (sf.prevstate_training && cl.state == ca_disconnected && !sf.was_set_game) {
 		sf.training = false;
 		Cvar_Set("g_nomotd", "0");
-		WC_OpenPage(ONLINE_URL);
+		if (Hub_WantReturn())
+			Hub_ReturnFromMatch();
+		else
+			WC_OpenPage(ONLINE_URL);
 	}
 	sf.prevstate_training = sf.training && cl.state != ca_disconnected;
 
-	/* searching again once the set's server is gone */
-	if (sf.searching_after && cl.state == ca_disconnected && !sv.active) {
+	/* searching again once the set's server is gone or back in the Hub */
+	if (sf.searching_after && ((cl.state == ca_disconnected && !sv.active) || (Hub_Active() && !sf.set_game))) {
 		sf.searching_after = false;
 		if (Live_Connected() && !live_queued())
 			Cbuf_AddText(va("live_queue %s\n", sf.playlist));
@@ -478,7 +489,10 @@ static void q_flow(const char *a, strbuf_t *out)
 		else
 			ok = false;
 	} else if (!strcmp(verb, "hub")) {
-		WC_OpenPage(ONLINE_URL);
+		if (Hub_WantReturn())
+			Hub_ReturnFromMatch();
+		else
+			WC_OpenPage(ONLINE_URL);
 	} else if (!strcmp(verb, "quitset")) {
 		/* leave a running set from the pause menu: a forfeit */
 		Cbuf_AddText("disconnect\n");

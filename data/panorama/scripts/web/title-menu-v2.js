@@ -281,7 +281,7 @@ var TitleMenu = (function ()
 			return;
 		if ( selected === 0 )
 		{
-			leaveTitle( "menu_webcore online" );
+			leaveTitle( "hub_enter" );
 			return;
 		}
 		if ( selected === 1 )

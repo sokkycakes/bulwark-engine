@@ -8,6 +8,7 @@
 #include "hub.h"
 #include "client.h"
 #include "console.h"
+#include "lobby.h"
 #include "../common/cmd.h"
 #include "../common/common.h"
 #include "../common/cvar.h"
@@ -55,6 +56,9 @@ static struct {
 	int state;
 	bool return_to_hub;
 	bool joined_stdb;
+	bool was_in_remote;
+	bool intent_sent;
+	double remote_since;
 	char want_region[32];
 	uint64_t room_id;
 	uint64_t last_spar_event_id;
@@ -246,6 +250,9 @@ void Hub_SetSuspendForServer(void)
 	if (H.state == HUB_ACTIVE || H.state == HUB_CONNECTING) {
 		H.state = HUB_SUSPENDED;
 		H.return_to_hub = true;
+		H.was_in_remote = false;
+		H.intent_sent = false;
+		H.remote_since = 0;
 	}
 }
 
@@ -255,6 +262,9 @@ void Hub_ReturnFromMatch(void)
 		return;
 	H.state = HUB_CONNECTING;
 	H.joined_stdb = false;
+	H.was_in_remote = false;
+	H.intent_sent = false;
+	H.remote_since = 0;
 	start_local_hub_map();
 }
 
@@ -451,12 +461,37 @@ void Hub_Frame(double dt)
 	double t = now_s();
 
 	bool in_hub = on_hub_map();
-	if (H.state == HUB_CONNECTING && in_hub)
+	if (H.state == HUB_CONNECTING && in_hub) {
 		H.state = HUB_ACTIVE;
-	else if (H.state == HUB_ACTIVE && !in_hub && cl.state == ca_active)
+		H.was_in_remote = false;
+		H.intent_sent = false;
+	} else if (H.state == HUB_ACTIVE && ((!in_hub && cl.state == ca_active) || (Live_MatchId() && !in_hub))) {
 		H.state = HUB_SUSPENDED; /* transitioned to a match or dedicated server */
-	else if (H.state == HUB_SUSPENDED && cl.state == ca_disconnected && !sv.active && H.return_to_hub)
-		Hub_ReturnFromMatch();
+		H.was_in_remote = (!in_hub && cl.state == ca_active);
+		H.remote_since = t;
+		H.intent_sent = false;
+	} else if (H.state == HUB_SUSPENDED) {
+		if (!in_hub && cl.state == ca_active) {
+			if (!H.was_in_remote) {
+				H.was_in_remote = true;
+				H.remote_since = t;
+			}
+			if (!H.intent_sent && t - H.remote_since >= 0.35) {
+				cvar_t *ji = Cvar_Find("hub_join_intent");
+				if (ji && ji->string[0]) {
+					if (!Str_ICmp(ji->string, "queue"))
+						Cbuf_AddText("cmd play\n");
+					else if (!Str_ICmp(ji->string, "spectate"))
+						Cbuf_AddText("cmd spectate\n");
+					Cvar_Set("hub_join_intent", "");
+				}
+				H.intent_sent = true;
+			}
+		} else if (H.was_in_remote && cl.state == ca_disconnected && !sv.active && !Lobby_Active() &&
+		           !Lobby_GameStarting() && H.return_to_hub) {
+			Hub_ReturnFromMatch();
+		}
+	}
 
 	bool active = Hub_Active();
 	Cvar_SetDirect(H.cv_active, active ? "1" : "0");
@@ -850,6 +885,38 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 		}
 		JSON_Set(root, "clubs", jclubs);
 
+		json_t *javs = JSON_New(JSON_ARRAY);
+		const stdb_avatar_t *avs = NULL;
+		int nav = STDB_Avatars(&avs);
+		for (int i = 0; i < nav; i++) {
+			json_t *o = JSON_New(JSON_OBJECT);
+			JSON_SetNumber(o, "relay_id", (double)avs[i].relay_id);
+			JSON_SetNumber(o, "room_id", (double)avs[i].room_id);
+			JSON_SetString(o, "name", avs[i].name);
+			JSON_SetString(o, "tag", avs[i].club_tag);
+			JSON_SetString(o, "hero", avs[i].hero_id);
+			JSON_SetNumber(o, "flags", (double)avs[i].flags);
+			JSON_SetNumber(o, "hp", (double)avs[i].spar_hp);
+			JSON_SetString(o, "station", avs[i].station_id);
+			JSON_Append(javs, o);
+		}
+		JSON_Set(root, "avatars", javs);
+
+		json_t *jcm = JSON_New(JSON_ARRAY);
+		const stdb_club_member_t *cms = NULL;
+		int ncm = STDB_ClubMembers(&cms);
+		for (int i = 0; i < ncm; i++) {
+			const stdb_avatar_t *online_av = STDB_FindAvatarByRelay(cms[i].relay_id);
+			json_t *o = JSON_New(JSON_OBJECT);
+			JSON_SetNumber(o, "relay_id", (double)cms[i].relay_id);
+			JSON_SetNumber(o, "club_id", (double)cms[i].club_id);
+			JSON_SetString(o, "name", cms[i].name);
+			JSON_SetNumber(o, "role", (double)cms[i].role);
+			JSON_SetNumber(o, "room_id", online_av ? (double)online_av->room_id : 0.0);
+			JSON_Append(jcm, o);
+		}
+		JSON_Set(root, "club_members", jcm);
+
 		strbuf_t sb = {0};
 		JSON_Write(&sb, root, -1);
 		Str_Copy(out, sb.data ? sb.data : "{}", outsize);
@@ -859,20 +926,24 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 	}
 	if (!strncmp(req, "hub:", 4)) {
 		const char *v = req + 4;
-		if (!strcmp(v, "enter"))
+		if (!strcmp(v, "close"))
+			WC_CloseHubMenu();
+		else if (!strcmp(v, "enter"))
 			Hub_Enter("");
 		else if (!strcmp(v, "leave")) {
+			WC_CloseHubMenu();
 			Hub_Leave();
 			Cbuf_AddText("disconnect\n");
-		} else if (!strncmp(v, "warp:", 5))
+		} else if (!strncmp(v, "warp:", 5)) {
+			WC_CloseHubMenu();
 			Cbuf_AddText(va("cmd hub_warp %s\n", v + 5));
-		else if (!strncmp(v, "region:", 7)) {
+		} else if (!strncmp(v, "region:", 7)) {
 			Str_Copy(H.want_region, v + 7, sizeof(H.want_region));
 			H.room_id = 0;
 			send_join_region(v + 7);
-		} else if (!strncmp(v, "room:", 5))
+		} else if (!strncmp(v, "room:", 5)) {
 			send_join_room(strtoull(v + 5, NULL, 10));
-		else if (!strncmp(v, "sit:", 4)) {
+		} else if (!strncmp(v, "sit:", 4)) {
 			char tmp[48];
 			Str_Copy(tmp, v + 4, sizeof(tmp));
 			char *c = strchr(tmp, ':');
@@ -881,23 +952,167 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 				*c++ = 0;
 				seat = atoi(c);
 			}
+			WC_CloseHubMenu();
 			Cbuf_AddText(va("hub_sit %s %d\n", tmp, seat));
-		} else if (!strcmp(v, "stand"))
+		} else if (!strcmp(v, "stand")) {
 			STDB_CallReducer("hub_station_leave", "[]");
-		else if (!strncmp(v, "join_queue:", 11)) {
+		} else if (!strncmp(v, "join_queue:", 11)) {
+			WC_CloseHubMenu();
 			Str_Copy(H.cab_intent, "queue", sizeof(H.cab_intent));
 			STDB_StationConnect(v + 11, on_station_connect, NULL);
 		} else if (!strncmp(v, "spectate:", 9)) {
+			WC_CloseHubMenu();
 			Str_Copy(H.cab_intent, "spectate", sizeof(H.cab_intent));
 			STDB_StationConnect(v + 9, on_station_connect, NULL);
-		} else if (!strncmp(v, "club_join:", 10))
+		} else if (!strncmp(v, "chat:", 5)) {
+			const char *sep = strchr(v + 5, ':');
+			if (sep && sep[1] && STDB_Registered()) {
+				char ch_arg[32];
+				size_t clen = (size_t)(sep - (v + 5));
+				if (clen >= sizeof(ch_arg))
+					clen = sizeof(ch_arg) - 1;
+				memcpy(ch_arg, v + 5, clen);
+				ch_arg[clen] = 0;
+				char chan[48];
+				if (!strcmp(ch_arg, "room"))
+					snprintf(chan, sizeof(chan), "room:%llu", (unsigned long long)H.room_id);
+				else if (!strcmp(ch_arg, "club"))
+					snprintf(chan, sizeof(chan), "club:%llu", (unsigned long long)STDB_MyClubId());
+				else
+					Str_Copy(chan, ch_arg, sizeof(chan));
+				json_t *args = JSON_New(JSON_ARRAY);
+				JSON_Append(args, JSON_NewString(chan));
+				JSON_Append(args, JSON_NewNumber(0));
+				JSON_Append(args, JSON_NewString(sep + 1));
+				strbuf_t sb = {0};
+				JSON_Write(&sb, args, -1);
+				STDB_CallReducer("hub_chat", sb.data);
+				SB_Free(&sb);
+				JSON_Free(args);
+			}
+		} else if (!strncmp(v, "emote:", 6)) {
+			const char *sep = strchr(v + 6, ':');
+			int eid = atoi(v + 6);
+			const char *stamp = sep ? sep + 1 : "";
+			if (STDB_Registered()) {
+				json_t *args = JSON_New(JSON_ARRAY);
+				JSON_Append(args, JSON_NewNumber((double)eid));
+				JSON_Append(args, JSON_NewString(stamp));
+				strbuf_t sb = {0};
+				JSON_Write(&sb, args, -1);
+				STDB_CallReducer("hub_emote", sb.data);
+				SB_Free(&sb);
+				JSON_Free(args);
+			}
+		} else if (!strncmp(v, "club_create:", 12)) {
+			/* format: hub:club_create:<tag>|<region>|<locale>|<name> */
+			char tmp[192];
+			Str_Copy(tmp, v + 12, sizeof(tmp));
+			char *p1 = strchr(tmp, '|');
+			char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+			char *p3 = p2 ? strchr(p2 + 1, '|') : NULL;
+			if (p1 && p2 && p3 && STDB_Registered()) {
+				*p1++ = 0;
+				*p2++ = 0;
+				*p3++ = 0;
+				json_t *args = JSON_New(JSON_ARRAY);
+				JSON_Append(args, JSON_NewString(p3));
+				JSON_Append(args, JSON_NewString(tmp));
+				JSON_Append(args, JSON_NewString(p1[0] ? p1 : (H.cv_region ? H.cv_region->string : "na-west")));
+				JSON_Append(args, JSON_NewString(p2));
+				JSON_Append(args, JSON_NewNumber(0));
+				JSON_Append(args, JSON_NewString(""));
+				strbuf_t sb = {0};
+				JSON_Write(&sb, args, -1);
+				STDB_CallReducer("club_create", sb.data);
+				SB_Free(&sb);
+				JSON_Free(args);
+			}
+		} else if (!strncmp(v, "club_join:", 10)) {
 			Cbuf_AddText(va("hub_club_join %s\n", v + 10));
-		else if (!strcmp(v, "club_leave"))
+		} else if (!strcmp(v, "club_leave")) {
 			STDB_CallReducer("club_leave", "[]");
+		} else if (!strcmp(v, "private_create")) {
+			WC_CloseHubMenu();
+			Hub_SetSuspendForServer();
+			Cbuf_AddText("disconnect\nlobby_create_online\nmenu_webcore_lobby\n");
+		} else if (!strcmp(v, "private_lan")) {
+			WC_CloseHubMenu();
+			Hub_SetSuspendForServer();
+			Cbuf_AddText("disconnect\nlobby_create_lan\nmenu_webcore_lobby\n");
+		} else if (!strncmp(v, "private_join:", 13)) {
+			const char *target = v + 13;
+			if (target[0]) {
+				WC_CloseHubMenu();
+				Hub_SetSuspendForServer();
+				Cbuf_AddText(va("disconnect\nlobby_join %s\nmenu_webcore_lobby\n", target));
+			}
+		} else if (!strncmp(v, "server_join:", 12)) {
+			const char *addr = v + 12;
+			if (addr[0]) {
+				WC_CloseHubMenu();
+				Hub_SetSuspendForServer();
+				Cbuf_AddText(va("connect %s\n", addr));
+			}
+		}
 		Str_Copy(out, "ok", outsize);
 		return true;
 	}
 	return false;
+}
+
+static void Hub_MenuToggle_f(int argc, const char **argv)
+{
+	(void)argc, (void)argv;
+	WC_ToggleHubMenu();
+}
+
+static void Hub_MenuOpen_f(int argc, const char **argv)
+{
+	WC_OpenHubMenu(argc > 1 ? argv[1] : "quickplay", argc > 2 ? argv[2] : "");
+}
+
+static void Hub_MenuClose_f(int argc, const char **argv)
+{
+	(void)argc, (void)argv;
+	WC_CloseHubMenu();
+}
+
+static void Hub_KioskJoin_f(int argc, const char **argv)
+{
+	if (argc < 2)
+		return;
+	int idx = -1;
+	if (!strncmp(argv[1], "srv_", 4))
+		idx = atoi(argv[1] + 4);
+	else
+		idx = atoi(argv[1]);
+	if (idx < 0 || idx > 3) {
+		WC_OpenHubMenu("servers", "");
+		return;
+	}
+	char cname[24];
+	snprintf(cname, sizeof(cname), "hub_kiosk_%d", idx);
+	cvar_t *kv = Cvar_Find(cname);
+	if (!kv || !kv->string[0]) {
+		WC_OpenHubMenu("servers", "");
+		return;
+	}
+	/* hub_kiosk_<i> format: addr|name|map|mode|players|max|ping */
+	char addr[96];
+	const char *bar = strchr(kv->string, '|');
+	size_t n = bar ? (size_t)(bar - kv->string) : strlen(kv->string);
+	if (n >= sizeof(addr))
+		n = sizeof(addr) - 1;
+	memcpy(addr, kv->string, n);
+	addr[n] = 0;
+	if (!addr[0]) {
+		WC_OpenHubMenu("servers", "");
+		return;
+	}
+	WC_CloseHubMenu();
+	Hub_SetSuspendForServer();
+	Cbuf_AddText(va("connect %s\n", addr));
 }
 
 void Hub_Init(void)
@@ -915,6 +1130,10 @@ void Hub_Init(void)
 
 	Cmd_AddD("hub_enter", Hub_Enter_f, "Enter the Stiletto Online Hub: hub_enter [region_id]");
 	Cmd_AddD("hub_leave", Hub_Leave_f, "Leave the Online Hub and return to title");
+	Cmd_AddD("hub_menu_toggle", Hub_MenuToggle_f, "Toggle the translucent 2D Hub Quick Menu drawer");
+	Cmd_AddD("hub_menu_open", Hub_MenuOpen_f, "Open the Hub Quick Menu to a tab: hub_menu_open <tab> [arg]");
+	Cmd_AddD("hub_menu_close", Hub_MenuClose_f, "Close the Hub Quick Menu drawer");
+	Cmd_AddD("hub_kiosk_join", Hub_KioskJoin_f, "Join a live Nearby Server Kiosk (srv_0..srv_3) or open Nearby Servers");
 	Cmd_AddD("hub_pub_local", Hub_PubLocal_f, "Internal: publish local Hub avatar transform to SpacetimeDB");
 	Cmd_AddD("hub_warp", Hub_Warp_f, "Fast-travel to a Hub zone: plaza, cabinets, servers, sparring, clubs, private");
 	Cmd_AddD("hub_region", Hub_Region_f, "Switch Online Hub region: hub_region <region_id>");

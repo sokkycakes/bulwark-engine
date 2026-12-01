@@ -1,0 +1,542 @@
+/* Stiletto Online Hub — Translucent slide-out 2D Quick Menu drawer.
+   Uses shipped TTFs standard_07_57 (headings/body) and hooge_05_57 (chips/meta);
+   no @font-face declarations. Keeps right side transparent so 3D Hub stays live. */
+
+.root
+{
+	width: 100%;
+	height: 100%;
+	font-family: "standard_07_57";
+	color: #f4f4f6;
+	overflow: noclip;
+}
+.hidden { visibility: collapse; }
+
+.backdrop
+{
+	width: 100%;
+	height: 100%;
+	background-color: #00000028;
+}
+
+.drawer
+{
+	x: 0px;
+	y: 0px;
+	width: 680px;
+	height: 100%;
+	background-color: #1e1e23e6;
+	border-right: 4px solid #e0262b;
+	flow-children: down;
+	padding: 22px 24px 16px 24px;
+}
+
+.header
+{
+	width: 100%;
+	flow-children: down;
+	margin-bottom: 12px;
+}
+.header-top
+{
+	width: 100%;
+	height: 54px;
+	flow-children: right;
+}
+.title
+{
+	font-size: 46px;
+	letter-spacing: -2px;
+	color: #ffffff;
+	width: fill-parent-flow( 1.0 );
+}
+.close-btn
+{
+	height: 36px;
+	padding: 0px 14px;
+	margin-top: 8px;
+	background-color: #35353d;
+	border-left: 3px solid #e0262b;
+}
+.close-btn:hover { background-color: #4d4d58; }
+.close-btn Label
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #ffffff;
+	vertical-align: center;
+}
+
+.header-meta
+{
+	width: 100%;
+	height: 24px;
+	flow-children: right;
+	margin-top: 2px;
+}
+.status-dot
+{
+	width: 10px;
+	height: 10px;
+	border-radius: 5px;
+	background-color: #888894;
+	vertical-align: center;
+	margin-right: 8px;
+}
+.status-dot.is-online { background-color: #3fe06c; }
+.room-pill
+{
+	font-family: "hooge_05_57";
+	font-size: 16px;
+	color: #c8c8d2;
+	vertical-align: center;
+	width: fill-parent-flow( 1.0 );
+}
+.spar-pill
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #1c1406;
+	background-color: #f4b23c;
+	padding: 2px 8px;
+	vertical-align: center;
+}
+
+.tabs
+{
+	width: 100%;
+	height: 38px;
+	flow-children: right;
+	margin-bottom: 12px;
+}
+.tab
+{
+	width: fill-parent-flow( 1.0 );
+	height: 36px;
+	margin-right: 4px;
+	background-color: #2c2c34d8;
+	border-bottom: 3px solid #42424d;
+}
+.tab:hover { background-color: #3d3d48; }
+.tab.is-active
+{
+	background-color: #e0262b;
+	border-bottom: 3px solid #ffffff;
+}
+.tab Label
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #d0d0d8;
+	horizontal-align: center;
+	vertical-align: center;
+}
+.tab.is-active Label { color: #ffffff; }
+
+.notice
+{
+	width: 100%;
+	padding: 8px 12px;
+	margin-bottom: 10px;
+	background-color: #690002d0;
+	border-left: 4px solid #ff4a4f;
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #ffffff;
+}
+
+.pane
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	flow-children: down;
+	overflow: squish scroll;
+}
+
+.sec-head
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #a6a6b4;
+	margin-top: 10px;
+	margin-bottom: 6px;
+}
+.sec-row
+{
+	width: 100%;
+	flow-children: right;
+	margin-top: 8px;
+	margin-bottom: 4px;
+}
+.sec-row .sec-head { width: fill-parent-flow( 1.0 ); margin-top: 4px; margin-bottom: 0px; }
+
+.cta
+{
+	width: 100%;
+	padding: 14px 16px;
+	margin-bottom: 8px;
+	background-color: #33333ce8;
+	border-left: 6px solid #e0262b;
+	flow-children: down;
+}
+.cta:hover { background-color: #464652f0; }
+.cta.is-searching { background-color: #5e181ce8; border-left: 6px solid #ffba3b; }
+.cta-title
+{
+	font-size: 28px;
+	letter-spacing: -1px;
+	color: #ffffff;
+}
+.cta-desc
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #b8b8c4;
+	margin-top: 2px;
+}
+
+.row-actions
+{
+	width: 100%;
+	flow-children: right;
+	margin-bottom: 8px;
+}
+.col-actions
+{
+	width: 100%;
+	flow-children: down;
+	margin-top: 12px;
+}
+
+.btn
+{
+	height: 38px;
+	padding: 0px 14px;
+	margin-right: 6px;
+	margin-bottom: 6px;
+	background-color: #34343ed8;
+	border-left: 3px solid #6a6a78;
+}
+.btn:hover { background-color: #4a4a58; border-left: 3px solid #ffffff; }
+.btn.is-on { background-color: #e0262b; border-left: 3px solid #ffffff; }
+.btn-accent { background-color: #b81e22; border-left: 3px solid #ff6a6e; }
+.btn-accent:hover { background-color: #e0262b; }
+.btn-danger { background-color: #541c20; border-left: 3px solid #e0262b; }
+.btn-danger:hover { background-color: #7a242a; }
+.btn-sm { height: 30px; padding: 0px 10px; }
+.btn-wide { width: fill-parent-flow( 1.0 ); }
+.btn Label
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #ffffff;
+	vertical-align: center;
+	horizontal-align: center;
+}
+
+.meta-right
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #9c9ca8;
+	vertical-align: center;
+	width: fill-parent-flow( 1.0 );
+	text-align: right;
+}
+
+.list-scroll
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	flow-children: down;
+	overflow: squish scroll;
+}
+.list-tall { min-height: 420px; }
+
+.list-row
+{
+	width: 100%;
+	padding: 9px 12px;
+	margin-bottom: 6px;
+	background-color: #2b2b33d8;
+	border-left: 4px solid #525260;
+	flow-children: right;
+}
+.list-row:hover { background-color: #383844e8; }
+.list-row.st-open { border-left: 4px solid #3fe06c; }
+.list-row.st-wait { border-left: 4px solid #f5b93a; }
+.list-row.st-busy { border-left: 4px solid #e0262b; }
+.list-row.srv-row { border-left: 4px solid #3cc8f0; }
+.list-row.club-row { border-left: 4px solid #a864f5; }
+
+.row-info
+{
+	width: fill-parent-flow( 1.0 );
+	flow-children: down;
+}
+.row-title
+{
+	font-size: 20px;
+	color: #ffffff;
+}
+.row-sub
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #a6a6b4;
+}
+.row-btns
+{
+	flow-children: right;
+	vertical-align: center;
+}
+
+.ping-pill
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	padding: 4px 8px;
+	margin-right: 8px;
+	vertical-align: center;
+	background-color: #1c2d22;
+	color: #4ce87a;
+}
+.ping-pill.ping-mid { background-color: #332a14; color: #f5c342; }
+.ping-pill.ping-bad { background-color: #3a181a; color: #ff5c62; }
+
+.empty-note
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #8c8c9a;
+	padding: 12px 6px;
+}
+
+.input-row
+{
+	width: 100%;
+	height: 40px;
+	flow-children: right;
+	margin-bottom: 8px;
+}
+.text-in
+{
+	height: 38px;
+	padding: 6px 10px;
+	margin-right: 6px;
+	background-color: #141418;
+	border: 1px solid #555564;
+	font-family: "hooge_05_57";
+	font-size: 15px;
+	color: #ffffff;
+}
+.in-tag { width: 110px; }
+.in-grow { width: fill-parent-flow( 1.0 ); }
+
+.hint-body
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #9a9aa8;
+	margin-top: 6px;
+}
+
+.card-box
+{
+	width: 100%;
+	padding: 14px 16px;
+	margin-bottom: 10px;
+	background-color: #292932e0;
+	border-left: 4px solid #666678;
+	flow-children: down;
+}
+.card-accent { border-left: 4px solid #e0262b; }
+.card-kicker
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #e0262b;
+}
+.card-name
+{
+	font-size: 34px;
+	letter-spacing: -1px;
+	color: #ffffff;
+	margin-top: 2px;
+	margin-bottom: 6px;
+}
+.box-title { font-size: 24px; color: #ffffff; width: fill-parent-flow( 1.0 ); }
+.box-sub { font-family: "hooge_05_57"; font-size: 14px; color: #b6b6c4; margin-bottom: 6px; }
+
+.stat-grid
+{
+	width: 100%;
+	flow-children: right-wrap;
+	margin-top: 8px;
+	margin-bottom: 6px;
+}
+.stat
+{
+	width: 280px;
+	height: 68px;
+	flow-children: down;
+}
+.stat-num { font-size: 34px; color: #ffffff; }
+.stat-lbl { font-family: "hooge_05_57"; font-size: 13px; color: #9c9caa; }
+
+.form-row { width: 100%; height: 32px; flow-children: right; margin-bottom: 8px; }
+.form-cell
+{
+	width: 28px;
+	height: 28px;
+	margin-right: 5px;
+	background-color: #444450;
+}
+.form-cell.W { background-color: #2aa854; }
+.form-cell.L { background-color: #b8252a; }
+.form-cell Label
+{
+	font-family: "hooge_05_57";
+	font-size: 14px;
+	color: #ffffff;
+	horizontal-align: center;
+	vertical-align: center;
+}
+
+.warp-grid
+{
+	width: 100%;
+	flow-children: right-wrap;
+	margin-bottom: 6px;
+}
+.warp-btn
+{
+	width: 204px;
+	height: 40px;
+	margin-right: 6px;
+	margin-bottom: 6px;
+	background-color: #30303ad8;
+	border-left: 3px solid #686878;
+}
+.warp-btn:hover { background-color: #464654; border-left: 3px solid #ffffff; }
+.warp-spar { border-left: 3px solid #f4b23c; }
+.warp-btn Label
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #ffffff;
+	horizontal-align: center;
+	vertical-align: center;
+}
+
+.chip-row
+{
+	width: 100%;
+	flow-children: right-wrap;
+	margin-bottom: 6px;
+}
+.chip
+{
+	height: 30px;
+	padding: 0px 10px;
+	margin-right: 6px;
+	margin-bottom: 4px;
+	background-color: #32323cd8;
+	border-bottom: 2px solid #5a5a68;
+}
+.chip:hover { background-color: #4a4a58; }
+.chip.is-on { background-color: #e0262b; border-bottom: 2px solid #ffffff; }
+.chip Label
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #ffffff;
+	vertical-align: center;
+}
+
+.mini-list
+{
+	width: 100%;
+	max-height: 120px;
+	flow-children: down;
+	overflow: squish scroll;
+	margin-bottom: 6px;
+}
+
+.chat-log
+{
+	width: 100%;
+	height: 150px;
+	padding: 8px 10px;
+	margin-bottom: 6px;
+	background-color: #141418d8;
+	border: 1px solid #3c3c48;
+	flow-children: down;
+	overflow: squish scroll;
+}
+.chat-line
+{
+	font-family: "hooge_05_57";
+	font-size: 13px;
+	color: #e2e2ea;
+	margin-bottom: 3px;
+}
+
+.footer-hint
+{
+	font-family: "hooge_05_57";
+	font-size: 12px;
+	color: #888896;
+	margin-top: 8px;
+}
+
+.search-ribbon
+{
+	align: right bottom;
+	margin-right: 28px;
+	margin-bottom: 28px;
+	padding: 10px 16px;
+	background-color: #222228e8;
+	border-left: 4px solid #e0262b;
+	flow-children: right;
+}
+.ribbon-dot
+{
+	width: 10px;
+	height: 10px;
+	border-radius: 5px;
+	background-color: #e0262b;
+	vertical-align: center;
+	margin-right: 10px;
+}
+.ribbon-text
+{
+	font-family: "hooge_05_57";
+	font-size: 15px;
+	color: #ffffff;
+	vertical-align: center;
+	margin-right: 12px;
+}
+
+.found
+{
+	align: right center;
+	margin-right: 80px;
+	padding: 24px 36px;
+	background-color: #1c1c22f0;
+	border-top: 5px solid #e0262b;
+	flow-children: down;
+}
+.found-title
+{
+	font-size: 46px;
+	letter-spacing: -2px;
+	color: #ffffff;
+}
+.found-sub
+{
+	font-family: "hooge_05_57";
+	font-size: 16px;
+	color: #f4b23c;
+	margin-top: 6px;
+}

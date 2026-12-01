@@ -325,6 +325,9 @@ bool WC_KeyEvent(int key, bool down, int unicode);
 void WC_SetStartsGame(bool starts);
 void WC_ClientGameShutdown(void);
 void WC_OpenPage(const char *url);
+void WC_OpenHubMenu(const char *tab, const char *arg);
+void WC_ToggleHubMenu(void);
+void WC_CloseHubMenu(void);
 
 /* cl_setflow.c: the match flow around Bulwark Live sets */
 void SF_Init(void);

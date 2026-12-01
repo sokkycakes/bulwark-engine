@@ -27,7 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef enum { ROUTE_NONE, ROUTE_TITLE, ROUTE_LOBBY, ROUTE_PAUSE, ROUTE_ARENA, ROUTE_ONLINE, ROUTE_SERVERS, ROUTE_CUSTOM } route_t;
+typedef enum { ROUTE_NONE, ROUTE_TITLE, ROUTE_LOBBY, ROUTE_PAUSE, ROUTE_ARENA, ROUTE_ONLINE, ROUTE_SERVERS, ROUTE_HUB, ROUTE_CUSTOM } route_t;
 
 static cvar_t *webcore_menu_url, *webcore_menumap, *webcore_menu_enabled, *webcore_pause_url, *webcore_menu_music;
 static cvar_t *forceqmenu;
@@ -328,6 +328,8 @@ static void MenuWebcore_f(int argc, const char **argv)
 		open_menu(argc > 2 ? va("fte://data/web/server-browser/index.html?%s", argv[2])
 		                   : "fte://data/web/server-browser/index.html",
 		          ROUTE_SERVERS);
+	} else if (!Str_ICmp(a, "hub")) {
+		WC_OpenHubMenu(argc > 2 ? argv[2] : "quickplay", argc > 3 ? argv[3] : "");
 	} else if (!Str_ICmp(a, "pause")) {
 		open_menu(webcore_pause_url->string, ROUTE_PAUSE);
 	} else if (!Str_ICmp(a, "arena")) {
@@ -335,6 +337,36 @@ static void MenuWebcore_f(int argc, const char **argv)
 	} else if (!open_menu(a, ROUTE_CUSTOM)) {
 		Con_Printf("menu_webcore: can't open %s\n", a);
 	}
+}
+
+void WC_OpenHubMenu(const char *tab, const char *arg)
+{
+	char url[256];
+	if (!Hub_Active())
+		return;
+	if (arg && arg[0])
+		snprintf(url, sizeof(url), "fte://data/web/hub-menu/index.html?tab=%s&arg=%s",
+		         tab && tab[0] ? tab : "quickplay", arg);
+	else
+		snprintf(url, sizeof(url), "fte://data/web/hub-menu/index.html?tab=%s",
+		         tab && tab[0] ? tab : "quickplay");
+	if (wc.menu && wc.route == ROUTE_HUB && Str_ICmp(wc.url, url))
+		close_menu();
+	open_menu(url, ROUTE_HUB);
+}
+
+void WC_CloseHubMenu(void)
+{
+	if (wc.menu && wc.route == ROUTE_HUB)
+		close_menu();
+}
+
+void WC_ToggleHubMenu(void)
+{
+	if (wc.menu && wc.route == ROUTE_HUB)
+		close_menu();
+	else
+		WC_OpenHubMenu("quickplay", "");
 }
 
 /* a page shown out of a game instead of the title (the online hub after a
@@ -421,6 +453,8 @@ void WC_Frame(void)
 	 * new level opens it again. */
 	if (wc.route == ROUTE_ARENA && (cl.spawncount != wc.prevspawn || cl.state != ca_active))
 		close_menu();
+	if (wc.route == ROUTE_HUB && (cl.spawncount != wc.prevspawn || !Hub_Active()))
+		close_menu();
 	wc.prevspawn = cl.spawncount;
 	wc.prevstate = cl.state;
 	/* a real game took over: title and lobby pages give way */
@@ -443,10 +477,16 @@ void WC_Frame(void)
 	/* the lobby ended without a game: back to the title. A session that
 	 * handed its game out is over too, while this client still runs the
 	 * backdrop and the game loads: the lobby page stays until it is up. */
-	if (wc.route == ROUTE_LOBBY && !Lobby_Active() && !Lobby_AskingPassword() && !Lobby_GameStarting() && idle())
-		open_title();
-	if (wc.title_pending && !wc.menu && idle() && !Lobby_Active() && !Lobby_GameStarting() && menus_enabled() &&
-	    wc.startup_done) {
+	if (wc.route == ROUTE_LOBBY && !Lobby_Active() && !Lobby_AskingPassword() && !Lobby_GameStarting() && idle()) {
+		if (Hub_WantReturn()) {
+			close_menu();
+			Hub_ReturnFromMatch();
+		} else {
+			open_title();
+		}
+	}
+	if (wc.title_pending && !wc.menu && idle() && !Lobby_Active() && !Lobby_GameStarting() && !Hub_WantReturn() &&
+	    menus_enabled() && wc.startup_done) {
 		wc.title_pending = false;
 		/* the console the engine shows when nothing else is up gives way */
 		if (open_title())
@@ -623,6 +663,7 @@ static const char *const cbuf_allowed[] = {
 	"menu_options", "quit", "lobby_create_lan", "lobby_create_online", "menu_webcore_lobby", "menu_lobby_create",
 	"menu_webcore_title", "menu_webcore", "webcore_closemenu", "menu_hostmenu", "menu_changeteam", "menu_callvote",
 	"lobby_close", "disconnect", "menu_webcore online", "menu_webcore servers", "hub_enter", "hub_leave",
+	"hub_menu_toggle", "hub_menu_close", "hub_stand",
 	"ready", "map_restart", "togglemenu", "menu_maps", "menu_newmulti", NULL};
 
 static void reply_ok(strbuf_t *out, bool ok, const char *error)
