@@ -1324,10 +1324,11 @@ void CL_MasterSyncHubKiosks(void)
 			continue;
 		if (h->game[0] && game[0] && Str_ICmp(h->game, game))
 			continue;
-		/* Exclude local Hub lounges from the dedicated server kiosks */
+		/* Exclude local Hub lounges and title backdrop maps from dedicated server kiosks */
 		char gt[32];
 		ikey(h->info, "g_gametype", gt, sizeof(gt));
-		if (!Str_ICmp(h->map, "hub_lounge") || !Str_ICmp(gt, "hub"))
+		if (!Str_ICmp(h->map, "hub_lounge") || !Str_ICmp(gt, "hub") ||
+		    !Str_NICmp(h->map, "background", 10) || !Str_ICmp(gt, "singleplayer"))
 			continue;
 
 		/* Insertion sort into top 4 by lowest ping (tie-break: more human players first) */

@@ -201,7 +201,7 @@ static void send_join_room(uint64_t room_id)
 static void start_local_hub_map(void)
 {
 	const char *map = H.cv_map && H.cv_map->string[0] ? H.cv_map->string : "hub_lounge";
-	Cbuf_InsertText(va("coop 0; deathmatch 1; maxplayers 1; set sv_playerslots 1; set bot_minClients 0; set g_gametype hub; map %s\n", map));
+	Cbuf_InsertText(va("disconnect; set background 0; coop 0; deathmatch 1; maxplayers 1; set sv_playerslots 1; set bot_minClients 0; set g_gametype hub; map %s\n", map));
 }
 
 void Hub_Enter(const char *region_id)
