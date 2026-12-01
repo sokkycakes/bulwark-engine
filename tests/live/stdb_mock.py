@@ -151,7 +151,15 @@ class StdbState:
                 rm = {"id": rid, "game": p["game"], "region_id": reg["id"], "shard_index": 1,
                       "name": f"{reg['name']} #1", "map_name": "hub_lounge", "capacity": 48, "player_count": 0}
                 self.rooms[rid] = rm
-            if ident not in self.avatars or self.avatars[ident]["room_id"] != rm["id"]:
+            old_av = self.avatars.get(ident)
+            updates = []
+            if old_av and old_av["room_id"] != rm["id"]:
+                old_rm = self.rooms.get(old_av["room_id"])
+                if old_rm and old_rm["player_count"] > 0:
+                    old_rm["player_count"] -= 1
+                    updates.append(("hub_room", [old_rm], []))
+                rm["player_count"] += 1
+            elif not old_av:
                 rm["player_count"] += 1
             cm = self.club_members.get(ident)
             cid = cm["club_id"] if cm else 0
@@ -165,7 +173,11 @@ class StdbState:
             }
             self.avatars[ident] = av
             p["region_id"] = reg["id"]
-            self.broadcast_tx([("hub_room", [rm], []), ("hub_avatar", [av], [])])
+            updates.extend([("hub_room", [rm], []), ("hub_avatar", [av], [])])
+            if cm:
+                cm["room_id"] = rm["id"]
+                updates.append(("club_member", [cm], []))
+            self.broadcast_tx(updates)
             return
         if name == "hub_move":
             av = self.avatars.get(ident)
@@ -236,6 +248,10 @@ class StdbState:
                 if rm and rm["player_count"] > 0:
                     rm["player_count"] -= 1
                     updates.append(("hub_room", [rm], []))
+                cm = self.club_members.get(ident)
+                if cm:
+                    cm["room_id"] = 0
+                    updates.append(("club_member", [cm], []))
                 self.broadcast_tx(updates)
             return
         if name == "hub_join_room":
@@ -264,6 +280,9 @@ class StdbState:
             }
             self.avatars[ident] = av
             updates.extend([("hub_room", [rm], []), ("hub_avatar", [av], [])])
+            if cm:
+                cm["room_id"] = rm["id"]
+                updates.append(("club_member", [cm], []))
             self.broadcast_tx(updates)
             return
         if name == "hub_station_leave":
@@ -295,9 +314,10 @@ class StdbState:
             if not p:
                 return self.send_error(client, "say hello first")
             cid = self.alloc()
+            cur_room = self.avatars[ident]["room_id"] if ident in self.avatars else 0
             c = {"id": cid, "game": p["game"], "tag": tag.upper(), "name": cname, "region_id": reg_id,
                  "locale": locale, "join_policy": int(policy), "motd": motd, "member_count": 1}
-            cm = {"identity": ident, "relay_id": p["relay_id"], "club_id": cid, "name": p["name"], "role": 2}
+            cm = {"identity": ident, "relay_id": p["relay_id"], "club_id": cid, "name": p["name"], "role": 2, "room_id": cur_room}
             self.clubs[cid] = c
             self.club_members[ident] = cm
             updates = [("club", [c], []), ("club_member", [cm], [])]
@@ -314,7 +334,8 @@ class StdbState:
             if not p or not c:
                 return self.send_error(client, "no such club")
             c["member_count"] += 1
-            cm = {"identity": ident, "relay_id": p["relay_id"], "club_id": cid, "name": p["name"], "role": 0}
+            cur_room = self.avatars[ident]["room_id"] if ident in self.avatars else 0
+            cm = {"identity": ident, "relay_id": p["relay_id"], "club_id": cid, "name": p["name"], "role": 0, "room_id": cur_room}
             self.club_members[ident] = cm
             updates = [("club", [c], []), ("club_member", [cm], [])]
             if ident in self.avatars:
@@ -322,6 +343,15 @@ class StdbState:
                 self.avatars[ident]["club_tag"] = c["tag"]
                 updates.append(("hub_avatar", [self.avatars[ident]], []))
             self.broadcast_tx(updates)
+            return
+        if name == "club_set_motd":
+            cm = self.club_members.get(ident)
+            if not cm or cm["role"] < 1:
+                return self.send_error(client, "officers or owner only")
+            c = self.clubs.get(cm["club_id"])
+            if c:
+                c["motd"] = str(args[0])[:128]
+                self.broadcast_tx([("club", [c], [])])
             return
         if name == "club_leave":
             cm = self.club_members.pop(ident, None)

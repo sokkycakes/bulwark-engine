@@ -765,6 +765,7 @@ static void apply_club_member_row(const json_t *r, bool del)
 	m->club_id = json_u64(r, "club_id");
 	Str_Copy(m->name, JSON_GetString(r, "name", ""), sizeof(m->name));
 	m->role = (int)JSON_GetNumber(r, "role", 0);
+	m->room_id = json_u64(r, "room_id");
 	S.state_seq++;
 }
 

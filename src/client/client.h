@@ -339,6 +339,8 @@ extern const qc_builtin_t cl_webcore_builtins[];
 void CL_HostcacheRefresh(bool purge);
 int CL_HostcacheCount(void);
 const char *CL_HostcacheField(int n, const char *key, char *out, size_t size);
+void CL_MasterRefreshHub(void);
+void CL_MasterSyncHubKiosks(void);
 void CL_HostcacheSort(const char *key, bool descending);
 
 /* cl_voip.c */

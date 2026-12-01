@@ -418,16 +418,41 @@ var HubMenu = ( function ()
 		}
 	}
 
+	var srvMaxPing = 0; // 0 = all, 60 = nearby (<60ms), 120 = regional (<120ms)
+
+	function cyclePingFilter()
+	{
+		srvMaxPing = srvMaxPing === 0 ? 60 : ( srvMaxPing === 60 ? 120 : 0 );
+		$( "#SrvPingLabel" ).text = srvMaxPing === 0 ? "ALL PINGS" : ( "< " + srvMaxPing + "MS" );
+		sound( SND_NAV );
+		lastSrvKey = "";
+		renderServers();
+	}
+
 	function renderServers()
 	{
 		var rows = ( srvData && Array.isArray( srvData.servers ) ) ? srvData.servers.slice() : [];
+		rows = rows.filter( function ( s )
+		{
+			if ( !s || !s.addr ) return false;
+			if ( s.map === "hub_lounge" || s.gametype === "hub" ) return false;
+			if ( srvSource === "lan" && !s.lan ) return false;
+			if ( srvSource === "internet" && !s.internet && !s.lan ) return false;
+			if ( srvMaxPing > 0 && ( typeof s.ping !== "number" || s.ping < 0 || s.ping > srvMaxPing ) ) return false;
+			return true;
+		} );
 		rows.sort( function ( a, b )
 		{
 			var pa = ( a.ping >= 0 ) ? a.ping : 9999;
 			var pb = ( b.ping >= 0 ) ? b.ping : 9999;
 			return pa - pb;
 		} );
-		var key = srvSource + "|" + JSON.stringify( rows.slice( 0, 24 ) );
+		var kioskMap = {};
+		var kiosks = ( hub && hub.kiosks ) || [];
+		for ( var k = 0; k < kiosks.length; k++ )
+			kioskMap[ kiosks[ k ].addr ] = kiosks[ k ].slot + 1;
+
+		var key = srvSource + "|" + srvMaxPing + "|" + JSON.stringify( rows.slice( 0, 24 ) ) + "|" + JSON.stringify( kiosks );
 		if ( key === lastSrvKey ) return;
 		lastSrvKey = key;
 
@@ -436,7 +461,7 @@ var HubMenu = ( function ()
 		list.RemoveAndDeleteChildren();
 		if ( !rows.length )
 		{
-			$.CreatePanel( "Label", list, "", { class: "empty-note", text: "No servers found yet — press Refresh or check LAN." } );
+			$.CreatePanel( "Label", list, "", { class: "empty-note", text: "No matching nearby servers — press Refresh or relax ping filter." } );
 			return;
 		}
 		for ( var i = 0; i < Math.min( rows.length, 24 ); i++ )
@@ -444,11 +469,13 @@ var HubMenu = ( function ()
 			var s = rows[ i ];
 			var ping = ( typeof s.ping === "number" && s.ping >= 0 ) ? s.ping : -1;
 			var pcls = "ping-pill" + ( ping < 0 || ping >= 110 ? " ping-bad" : ( ping >= 55 ? " ping-mid" : "" ) );
+			var kslot = kioskMap[ s.addr ];
 			var row = $.CreatePanel( "Panel", list, "", { class: "list-row srv-row" } );
 			var info = $.CreatePanel( "Panel", row, "", { class: "row-info" } );
-			$.CreatePanel( "Label", info, "", { class: "row-title", text: String( s.name || s.addr ) } );
+			$.CreatePanel( "Label", info, "", { class: "row-title",
+				text: ( kslot ? "[KIOSK #" + kslot + "] " : "" ) + String( s.name || s.addr ) } );
 			$.CreatePanel( "Label", info, "", { class: "row-sub",
-				text: String( s.map || "?" ) + " · " + String( s.mode || "duel" ) + " · " + ( s.players || 0 ) + "/" + ( s.max || 0 ) } );
+				text: String( s.map || "?" ) + " · " + String( s.gametype || s.mode || "duel" ) + " · " + ( s.players || 0 ) + "/" + ( s.max || 0 ) } );
 			var btns = $.CreatePanel( "Panel", row, "", { class: "row-btns" } );
 			$.CreatePanel( "Label", btns, "", { class: pcls, text: ping >= 0 ? ( ping + "ms" ) : "--" } );
 			( function ( addr )
@@ -478,7 +505,9 @@ var HubMenu = ( function ()
 		if ( myClub )
 		{
 			$( "#MyClubTitle" ).text = "[" + myClub.tag + "] " + myClub.name;
-			$( "#MyClubMeta" ).text = ( myClub.region_id || "" ) + ( myClub.locale ? " · " + myClub.locale : "" ) + " · " + ( myClub.members || 1 ) + " members";
+			var motdPart = myClub.motd ? ( " — " + myClub.motd ) : "";
+			$( "#MyClubMeta" ).text = ( myClub.region_id || "" ) + ( myClub.locale ? " · " + myClub.locale : "" ) +
+				" · " + ( myClub.members || 1 ) + " members" + motdPart;
 			var rbox = $( "#ClubRoster" );
 			rbox.RemoveAndDeleteChildren();
 			for ( var m = 0; m < members.length; m++ )
@@ -488,7 +517,8 @@ var HubMenu = ( function ()
 				var row = $.CreatePanel( "Panel", rbox, "", { class: "list-row" } );
 				var info = $.CreatePanel( "Panel", row, "", { class: "row-info" } );
 				$.CreatePanel( "Label", info, "", { class: "row-title", text: cm.name || "Member" } );
-				$.CreatePanel( "Label", info, "", { class: "row-sub", text: cm.room_id ? ( "Online in Shard #" + cm.room_id ) : "Offline" } );
+				var where = cm.room_id ? ( "Online in " + ( cm.room_name || ( "Shard #" + cm.room_id ) ) ) : "Offline";
+				$.CreatePanel( "Label", info, "", { class: "row-sub", text: where } );
 				if ( cm.room_id && hub && cm.room_id !== hub.room_id )
 				{
 					( function ( rid )
@@ -513,9 +543,12 @@ var HubMenu = ( function ()
 			var cl = clubs[ c ];
 			var crow = $.CreatePanel( "Panel", list, "", { class: "list-row club-row" } );
 			var cinfo = $.CreatePanel( "Panel", crow, "", { class: "row-info" } );
+			var proxTag = cl.same_region ? " · NEARBY" : "";
+			var rttTxt = ( typeof cl.rtt === "number" && cl.rtt >= 0 ) ? ( " · " + cl.rtt + "ms" ) : "";
+			var onlTxt = cl.online_members ? ( " · " + cl.online_members + " online" ) : "";
 			$.CreatePanel( "Label", cinfo, "", { class: "row-title", text: "[" + cl.tag + "] " + cl.name } );
 			$.CreatePanel( "Label", cinfo, "", { class: "row-sub",
-				text: ( cl.region_id || "" ) + ( cl.locale ? " · " + cl.locale : "" ) + " · " + ( cl.members || 0 ) + " members" } );
+				text: ( cl.region_id || "" ) + ( cl.locale ? " · " + cl.locale : "" ) + proxTag + rttTxt + onlTxt + " · " + ( cl.members || 0 ) + " members" } );
 			if ( !myCid )
 			{
 				( function ( cid )
@@ -707,6 +740,7 @@ var HubMenu = ( function ()
 		Stand: stand,
 		CabinetJoin: cabinetJoin,
 		SetServerSource: setServerSource,
+		CyclePingFilter: cyclePingFilter,
 		RefreshServers: refreshServers,
 		JoinServer: joinServer,
 		CreatePrivate: createPrivate,

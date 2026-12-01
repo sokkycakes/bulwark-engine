@@ -133,6 +133,7 @@ typedef struct {
 	uint64_t club_id;
 	char name[64];
 	int role;
+	uint64_t room_id;
 } stdb_club_member_t;
 
 /* Callback invoked when a station_connect procedure succeeds. */

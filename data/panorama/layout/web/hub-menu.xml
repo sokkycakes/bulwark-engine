@@ -90,6 +90,9 @@
 					<Button id="SrvSrcLan" class="btn btn-sm" onactivate="HubMenu.SetServerSource('lan')">
 						<Label text="LAN" hittest="false" />
 					</Button>
+					<Button id="SrvPingFilter" class="btn btn-sm" onactivate="HubMenu.CyclePingFilter()">
+						<Label id="SrvPingLabel" text="ALL PINGS" hittest="false" />
+					</Button>
 					<Button class="btn btn-sm" onactivate="HubMenu.RefreshServers()">
 						<Label text="REFRESH" hittest="false" />
 					</Button>

@@ -334,6 +334,7 @@ pub struct ClubMember {
     pub club_id: u64,
     pub name: String,
     pub role: u8,
+    pub room_id: u64,
     pub joined_at: Timestamp,
 }
 
@@ -507,6 +508,12 @@ fn hub_leave_internal(ctx: &ReducerContext, who: Identity) {
         if let Some(mut rm) = ctx.db.hub_room().id().find(rid) {
             rm.player_count = rm.player_count.saturating_sub(1);
             ctx.db.hub_room().id().update(rm);
+        }
+    }
+    if let Some(mut cm) = ctx.db.club_member().identity().find(who) {
+        if cm.room_id != 0 {
+            cm.room_id = 0;
+            ctx.db.club_member().identity().update(cm);
         }
     }
 }
@@ -1188,6 +1195,13 @@ fn hub_enter_room(ctx: &ReducerContext, p: &Player, room_id: u64, hero_id: &str,
     pl.color_top = color_top;
     pl.color_bottom = color_bottom;
     ctx.db.player().identity().update(pl);
+
+    if let Some(mut cm) = ctx.db.club_member().identity().find(p.identity) {
+        if cm.room_id != room_id {
+            cm.room_id = room_id;
+            ctx.db.club_member().identity().update(cm);
+        }
+    }
     Ok(())
 }
 
@@ -1650,12 +1664,14 @@ pub fn club_create(
         member_count: 1,
         created_at: ctx.timestamp,
     });
+    let cur_room = ctx.db.hub_avatar().identity().find(p.identity).map(|a| a.room_id).unwrap_or(0);
     ctx.db.club_member().insert(ClubMember {
         identity: p.identity,
         relay_id: p.relay_id,
         club_id: c.id,
         name: p.name,
         role: club_role::OWNER,
+        room_id: cur_room,
         joined_at: ctx.timestamp,
     });
     sync_avatar_club(ctx, p.identity, c.id, tag);
@@ -1678,12 +1694,14 @@ pub fn club_join(ctx: &ReducerContext, club_id: u64) -> R {
     c.member_count = c.member_count.saturating_add(1);
     let tag = c.tag.clone();
     ctx.db.club().id().update(c);
+    let cur_room = ctx.db.hub_avatar().identity().find(p.identity).map(|a| a.room_id).unwrap_or(0);
     ctx.db.club_member().insert(ClubMember {
         identity: p.identity,
         relay_id: p.relay_id,
         club_id,
         name: p.name,
         role: club_role::MEMBER,
+        room_id: cur_room,
         joined_at: ctx.timestamp,
     });
     sync_avatar_club(ctx, p.identity, club_id, tag);

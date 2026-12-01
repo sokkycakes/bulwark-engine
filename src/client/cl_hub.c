@@ -547,6 +547,14 @@ void Hub_Frame(double dt)
 	publish_local_avatar(t);
 	sync_remote_avatars(t);
 	sync_stations_and_spar();
+
+	/* Keep the 4 live Nearby Dedicated Server kiosks fresh while in the Hub */
+	static double next_kiosk_refresh;
+	if (t >= next_kiosk_refresh) {
+		next_kiosk_refresh = t + 20.0;
+		CL_MasterRefreshHub();
+	}
+	CL_MasterSyncHubKiosks();
 }
 
 /* --- occupied cabinet 3rd-player shortcut callback -------------------------- */
@@ -578,7 +586,7 @@ static void on_station_connect(const char *json, const char *err, void *ctx)
 		Live_IntroducePeer(host_id, hname, pub, lans, nlan);
 		Cvar_Set("hub_join_intent", H.cab_intent);
 		Hub_SetSuspendForServer();
-		Cbuf_AddText(va("connect live:%u\n", host_id));
+		Cbuf_AddText(va("disconnect\nconnect live:%u\n", host_id));
 	}
 	JSON_Free(j);
 }
@@ -869,10 +877,74 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 		}
 		JSON_Set(root, "messages", jmsgs);
 
-		json_t *jclubs = JSON_New(JSON_ARRAY);
+		const stdb_avatar_t *avs = NULL;
+		int nav = STDB_Avatars(&avs);
+		const stdb_club_member_t *cms = NULL;
+		int ncm = STDB_ClubMembers(&cms);
+		const char *cur_reg = (H.cv_region && H.cv_region->string[0]) ? H.cv_region->string : "";
+
+		/* Rank Clubs by proximity: same region -> lowest relay RTT -> active online members -> total members */
 		const stdb_club_t *clubs = NULL;
 		int nc = STDB_Clubs(&clubs);
-		for (int i = 0; i < nc; i++) {
+		int order[STDB_MAX_CLUBS];
+		int c_rtt[STDB_MAX_CLUBS];
+		int c_online[STDB_MAX_CLUBS];
+		bool c_same[STDB_MAX_CLUBS];
+		int ncl = nc < STDB_MAX_CLUBS ? nc : STDB_MAX_CLUBS;
+		for (int i = 0; i < ncl; i++) {
+			order[i] = i;
+			c_same[i] = cur_reg[0] && !strcmp(clubs[i].region_id, cur_reg);
+			int rtt = -1;
+			for (int r = 0; r < nr; r++) {
+				if (!strcmp(regs[r].id, clubs[i].region_id)) {
+					rtt = regs[r].rtt_ms;
+					break;
+				}
+			}
+			if (rtt < 0 && c_same[i] && Live_RttMs() > 0)
+				rtt = Live_RttMs();
+			c_rtt[i] = rtt;
+			int onl = 0;
+			for (int m = 0; m < ncm; m++) {
+				if (cms[m].club_id == clubs[i].id && cms[m].room_id != 0)
+					onl++;
+			}
+			if (onl == 0) {
+				for (int a = 0; a < nav; a++)
+					if (avs[a].club_id == clubs[i].id)
+						onl++;
+			}
+			c_online[i] = onl;
+		}
+		for (int i = 1; i < ncl; i++) {
+			int cur = order[i];
+			int j = i - 1;
+			while (j >= 0) {
+				int prev = order[j];
+				bool better = false;
+				if (c_same[cur] != c_same[prev]) {
+					better = c_same[cur];
+				} else {
+					int ra = c_rtt[cur] >= 0 ? c_rtt[cur] : 99999;
+					int rb = c_rtt[prev] >= 0 ? c_rtt[prev] : 99999;
+					if (ra != rb)
+						better = ra < rb;
+					else if (c_online[cur] != c_online[prev])
+						better = c_online[cur] > c_online[prev];
+					else
+						better = clubs[cur].member_count > clubs[prev].member_count;
+				}
+				if (!better)
+					break;
+				order[j + 1] = order[j];
+				j--;
+			}
+			order[j + 1] = cur;
+		}
+
+		json_t *jclubs = JSON_New(JSON_ARRAY);
+		for (int k = 0; k < ncl; k++) {
+			int i = order[k];
 			json_t *o = JSON_New(JSON_OBJECT);
 			JSON_SetNumber(o, "id", (double)clubs[i].id);
 			JSON_SetString(o, "tag", clubs[i].tag);
@@ -881,13 +953,14 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 			JSON_SetString(o, "locale", clubs[i].locale);
 			JSON_SetString(o, "motd", clubs[i].motd);
 			JSON_SetNumber(o, "members", (double)clubs[i].member_count);
+			JSON_SetNumber(o, "online_members", (double)c_online[i]);
+			JSON_SetNumber(o, "rtt", (double)c_rtt[i]);
+			JSON_SetBool(o, "same_region", c_same[i]);
 			JSON_Append(jclubs, o);
 		}
 		JSON_Set(root, "clubs", jclubs);
 
 		json_t *javs = JSON_New(JSON_ARRAY);
-		const stdb_avatar_t *avs = NULL;
-		int nav = STDB_Avatars(&avs);
 		for (int i = 0; i < nav; i++) {
 			json_t *o = JSON_New(JSON_OBJECT);
 			JSON_SetNumber(o, "relay_id", (double)avs[i].relay_id);
@@ -903,19 +976,61 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 		JSON_Set(root, "avatars", javs);
 
 		json_t *jcm = JSON_New(JSON_ARRAY);
-		const stdb_club_member_t *cms = NULL;
-		int ncm = STDB_ClubMembers(&cms);
 		for (int i = 0; i < ncm; i++) {
 			const stdb_avatar_t *online_av = STDB_FindAvatarByRelay(cms[i].relay_id);
+			uint64_t mroom = cms[i].room_id ? cms[i].room_id : (online_av ? online_av->room_id : 0);
+			const char *mroom_name = "";
+			for (int r = 0; mroom && r < nrm; r++) {
+				if (rms[r].id == mroom) {
+					mroom_name = rms[r].name;
+					break;
+				}
+			}
 			json_t *o = JSON_New(JSON_OBJECT);
 			JSON_SetNumber(o, "relay_id", (double)cms[i].relay_id);
 			JSON_SetNumber(o, "club_id", (double)cms[i].club_id);
 			JSON_SetString(o, "name", cms[i].name);
 			JSON_SetNumber(o, "role", (double)cms[i].role);
-			JSON_SetNumber(o, "room_id", online_av ? (double)online_av->room_id : 0.0);
+			JSON_SetNumber(o, "room_id", (double)mroom);
+			JSON_SetString(o, "room_name", mroom_name);
 			JSON_Append(jcm, o);
 		}
 		JSON_Set(root, "club_members", jcm);
+
+		json_t *jkiosks = JSON_New(JSON_ARRAY);
+		for (int k = 0; k < 4; k++) {
+			char cname[24];
+			snprintf(cname, sizeof(cname), "hub_kiosk_%d", k);
+			cvar_t *kv = Cvar_Find(cname);
+			if (!kv || !kv->string[0])
+				continue;
+			char buf[256];
+			Str_Copy(buf, kv->string, sizeof(buf));
+			char *f[7] = {0};
+			int nf = 0;
+			char *p = buf;
+			while (nf < 7) {
+				f[nf++] = p;
+				char *bar = strchr(p, '|');
+				if (!bar)
+					break;
+				*bar = 0;
+				p = bar + 1;
+			}
+			if (nf >= 7) {
+				json_t *o = JSON_New(JSON_OBJECT);
+				JSON_SetNumber(o, "slot", (double)k);
+				JSON_SetString(o, "addr", f[0]);
+				JSON_SetString(o, "name", f[1]);
+				JSON_SetString(o, "map", f[2]);
+				JSON_SetString(o, "gametype", f[3]);
+				JSON_SetNumber(o, "players", (double)atoi(f[4]));
+				JSON_SetNumber(o, "max", (double)atoi(f[5]));
+				JSON_SetNumber(o, "ping", (double)atoi(f[6]));
+				JSON_Append(jkiosks, o);
+			}
+		}
+		JSON_Set(root, "kiosks", jkiosks);
 
 		strbuf_t sb = {0};
 		JSON_Write(&sb, root, -1);
@@ -1030,6 +1145,16 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 			}
 		} else if (!strncmp(v, "club_join:", 10)) {
 			Cbuf_AddText(va("hub_club_join %s\n", v + 10));
+		} else if (!strncmp(v, "club_motd:", 10)) {
+			if (STDB_Registered()) {
+				json_t *args = JSON_New(JSON_ARRAY);
+				JSON_Append(args, JSON_NewString(v + 10));
+				strbuf_t sb = {0};
+				JSON_Write(&sb, args, -1);
+				STDB_CallReducer("club_set_motd", sb.data);
+				SB_Free(&sb);
+				JSON_Free(args);
+			}
 		} else if (!strcmp(v, "club_leave")) {
 			STDB_CallReducer("club_leave", "[]");
 		} else if (!strcmp(v, "private_create")) {
@@ -1052,13 +1177,33 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 			if (addr[0]) {
 				WC_CloseHubMenu();
 				Hub_SetSuspendForServer();
-				Cbuf_AddText(va("connect %s\n", addr));
+				Cbuf_AddText(va("disconnect\nconnect %s\n", addr));
 			}
 		}
 		Str_Copy(out, "ok", outsize);
 		return true;
 	}
 	return false;
+}
+
+static void Hub_ClubMotd_f(int argc, const char **argv)
+{
+	if (argc < 2 || !STDB_Registered())
+		return;
+	strbuf_t msg = {0};
+	for (int i = 1; i < argc; i++) {
+		if (i > 1)
+			SB_AppendStr(&msg, " ");
+		SB_AppendStr(&msg, argv[i]);
+	}
+	json_t *args = JSON_New(JSON_ARRAY);
+	JSON_Append(args, JSON_NewString(msg.data ? msg.data : ""));
+	strbuf_t sb = {0};
+	JSON_Write(&sb, args, -1);
+	STDB_CallReducer("club_set_motd", sb.data);
+	SB_Free(&sb);
+	SB_Free(&msg);
+	JSON_Free(args);
 }
 
 static void Hub_MenuToggle_f(int argc, const char **argv)
@@ -1112,7 +1257,7 @@ static void Hub_KioskJoin_f(int argc, const char **argv)
 	}
 	WC_CloseHubMenu();
 	Hub_SetSuspendForServer();
-	Cbuf_AddText(va("connect %s\n", addr));
+	Cbuf_AddText(va("disconnect\nconnect %s\n", addr));
 }
 
 void Hub_Init(void)
@@ -1148,6 +1293,7 @@ void Hub_Init(void)
 	Cmd_AddD("hub_club_create", Hub_ClubCreate_f, "Create a proximity Club: hub_club_create <tag> <region> <locale> <name>");
 	Cmd_AddD("hub_club_join", Hub_ClubJoin_f, "Join an open Club: hub_club_join <club_id>");
 	Cmd_AddD("hub_club_leave", Hub_ClubLeave_f, "Leave your current Club");
+	Cmd_AddD("hub_club_motd", Hub_ClubMotd_f, "Update your Club's message of the day (owner/officers)");
 }
 
 void Hub_Shutdown(void)
