@@ -2,6 +2,7 @@
  * the bone maths the skeleton builtins and the renderer share. ISC licence,
  * see LICENSE. */
 #include "skel.h"
+#include "animgraph.h"
 #include "studio.h"
 #include "fs.h"
 #include "cmd.h"
@@ -618,6 +619,7 @@ loaded:
 
 void Skel_FreeModels(void)
 {
+	AnimGraph_FreeAll();
 	while (skelmodels) {
 		skelmodel_t *n = skelmodels->next;
 #ifdef BW_LOWMEM
@@ -637,7 +639,54 @@ int Skel_FindJoint(const skelmodel_t *m, const char *name)
 	return -1;
 }
 
+int Skel_FindAnim(const skelmodel_t *m, const char *name)
+{
+	if (m && name)
+		for (int i = 0; i < m->numanims; i++)
+			if (!Str_ICmp(m->anims[i].name, name))
+				return i;
+	return -1;
+}
+
+float Skel_AnimDuration(const skelmodel_t *m, int group)
+{
+	if (!m || group < 0 || group >= m->numanims)
+		return 0;
+	return m->anims[group].fps > 0 ? m->anims[group].count / m->anims[group].fps : 0;
+}
+
 /* --- poses ------------------------------------------------------------------- */
+
+static inline void quat_norm(float *q)
+{
+	float l = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+	if (l > 1e-12f) {
+		l = 1.0f / sqrtf(l);
+		q[0] *= l, q[1] *= l, q[2] *= l, q[3] *= l;
+	} else {
+		q[0] = q[1] = q[2] = 0, q[3] = 1;
+	}
+}
+
+static inline void quat_mul(const float *a, const float *b, float *out)
+{
+	float x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+	float y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+	float z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+	float w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+	out[0] = x, out[1] = y, out[2] = z, out[3] = w;
+}
+
+static void lerp_trs_norm(const float *a, const float *b, float t, float *out)
+{
+	float dot = a[3] * b[3] + a[4] * b[4] + a[5] * b[5] + a[6] * b[6];
+	float s = dot < 0 ? -1.0f : 1.0f; /* the shorter way round */
+	for (int k = 0; k < 10; k++) {
+		float bk = k >= 3 && k < 7 ? b[k] * s : b[k];
+		out[k] = a[k] + (bk - a[k]) * t;
+	}
+	quat_norm(out + 3);
+}
 
 #ifndef SKEL_SSE
 static void lerp_trs(const float *a, const float *b, float t, float *out)
@@ -670,11 +719,189 @@ static void lerp_bone(const float *a, const float *b, float t, bonemat_t m)
 }
 #endif
 
+static void group_frames(const skelmodel_t *m, int group, float time, int loop_mode, int *out_f0, int *out_f1,
+                         float *out_t)
+{
+	const framegroup_t *g = &m->anims[group];
+	bool loop = loop_mode < 0 ? g->loop : (loop_mode != 0);
+	float t = time * g->fps;
+	int f0, f1;
+	if (!(t >= 0)) /* also catches NaN */
+		t = 0;
+	/* for t >= 0 truncating is the floor, without the libm call */
+	f0 = t < 2147483520.0f ? (int)t : (int)floorf(t);
+	t -= (float)f0;
+	if (loop) {
+		f0 %= g->count;
+		f1 = (f0 + 1) % g->count;
+	} else {
+		if (f0 >= g->count - 1)
+			f0 = g->count - 1, t = 0;
+		f1 = BW_MIN(f0 + 1, g->count - 1);
+	}
+	*out_f0 = BW_MAX(0, BW_MIN(g->first + f0, m->numframes - 1));
+	*out_f1 = BW_MAX(0, BW_MIN(g->first + f1, m->numframes - 1));
+	*out_t = t;
+}
+
+void Skel_SampleTRSRange(const skelmodel_t *m, int group, float time, int loop_mode, int first, int last, trs_t *out)
+{
+	int f0, f1;
+	float t;
+	if (!m || !m->numjoints)
+		return;
+	first = BW_MAX(first, 0);
+	last = BW_MIN(last, m->numjoints - 1);
+	if (last < first)
+		return;
+	if (!m->numframes || group < 0 || group >= m->numanims) {
+		for (int j = first; j <= last; j++) {
+			memcpy(out[j], m->base + j * 10, sizeof(trs_t));
+			quat_norm(out[j] + 3);
+		}
+		return;
+	}
+	group_frames(m, group, time, loop_mode, &f0, &f1, &t);
+	const float *a = frame_trs(m, f0), *b = frame_trs(m, f1);
+	for (int j = first; j <= last; j++)
+		lerp_trs_norm(a + j * 10, b + j * 10, t, out[j]);
+}
+
+void Skel_SampleTRS(const skelmodel_t *m, int group, float time, int loop_mode, trs_t *out)
+{
+	if (m && m->numjoints)
+		Skel_SampleTRSRange(m, group, time, loop_mode, 0, m->numjoints - 1, out);
+}
+
+void Skel_BlendTRSMask(int n, trs_t *dst, const trs_t *src, float weight, const uint8_t *mask)
+{
+	if (weight <= 0.0f)
+		return;
+	if (weight >= 1.0f) {
+		for (int j = 0; j < n; j++)
+			if (!mask || mask[j])
+				memcpy(dst[j], src[j], sizeof(trs_t));
+		return;
+	}
+	for (int j = 0; j < n; j++)
+		if (!mask || mask[j])
+			lerp_trs_norm(dst[j], src[j], weight, dst[j]);
+}
+
+void Skel_BlendTRS(int n, trs_t *dst, const trs_t *src, float weight)
+{
+	Skel_BlendTRSMask(n, dst, src, weight, NULL);
+}
+
+void Skel_AddDeltaTRS(int n, trs_t *dst, const trs_t *add, const trs_t *ref, float weight, const uint8_t *mask)
+{
+	if (weight <= 0.0f)
+		return;
+	for (int j = 0; j < n; j++) {
+		if (mask && !mask[j])
+			continue;
+		float *d = dst[j];
+		const float *a = add[j], *r = ref[j];
+		/* translation delta */
+		d[0] += (a[0] - r[0]) * weight;
+		d[1] += (a[1] - r[1]) * weight;
+		d[2] += (a[2] - r[2]) * weight;
+		/* rotation delta: q_delta = conj(ref.q) * add.q, scaled by weight from identity */
+		float invr[4] = {-r[3], -r[4], -r[5], r[6]};
+		float qd[4], qw[4], qout[4];
+		quat_mul(invr, a + 3, qd);
+		quat_norm(qd);
+		if (qd[3] < 0)
+			qd[0] = -qd[0], qd[1] = -qd[1], qd[2] = -qd[2], qd[3] = -qd[3];
+		qw[0] = qd[0] * weight;
+		qw[1] = qd[1] * weight;
+		qw[2] = qd[2] * weight;
+		qw[3] = 1.0f + (qd[3] - 1.0f) * weight;
+		quat_norm(qw);
+		quat_mul(d + 3, qw, qout);
+		quat_norm(qout);
+		d[3] = qout[0], d[4] = qout[1], d[5] = qout[2], d[6] = qout[3];
+		/* scale delta */
+		for (int k = 7; k < 10; k++) {
+			float rs = fabsf(r[k]) > 1e-6f ? r[k] : 1.0f;
+			d[k] *= 1.0f + (a[k] / rs - 1.0f) * weight;
+		}
+	}
+}
+
+void Skel_RotateBoneTRS(trs_t bone, const float axis[3], float radians)
+{
+	float l = axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2];
+	float half, s, c, q[4], qout[4];
+	if (l < 1e-12f || fabsf(radians) < 1e-7f)
+		return;
+	l = 1.0f / sqrtf(l);
+	half = radians * 0.5f;
+	s = sinf(half) * l;
+	c = cosf(half);
+	q[0] = axis[0] * s;
+	q[1] = axis[1] * s;
+	q[2] = axis[2] * s;
+	q[3] = c;
+	quat_mul(bone + 3, q, qout);
+	quat_norm(qout);
+	bone[3] = qout[0], bone[4] = qout[1], bone[5] = qout[2], bone[6] = qout[3];
+}
+
+void Skel_ApplyModelSpaceRotationsTRS(const skelmodel_t *m, trs_t *pose, const float model_axis[3],
+                                      const int *joints, const float *radians, int count)
+{
+	static float (*absq)[4];
+	static int cap;
+	float l = model_axis[0] * model_axis[0] + model_axis[1] * model_axis[1] + model_axis[2] * model_axis[2];
+	float ax[3];
+	if (!m || !pose || !joints || !radians || count <= 0 || l < 1e-12f)
+		return;
+	l = 1.0f / sqrtf(l);
+	ax[0] = model_axis[0] * l, ax[1] = model_axis[1] * l, ax[2] = model_axis[2] * l;
+	if (m->numjoints > cap) {
+		cap = m->numjoints;
+		absq = Mem_Realloc(absq, sizeof(*absq) * (size_t)cap);
+	}
+	for (int j = 0; j < m->numjoints; j++) {
+		int p = m->joints[j].parent;
+		float qp[4] = {0, 0, 0, 1};
+		if (p >= 0 && p < j)
+			memcpy(qp, absq[p], sizeof(qp));
+		float q[4] = {pose[j][3], pose[j][4], pose[j][5], pose[j][6]};
+		quat_norm(q);
+		float rad = 0.0f;
+		for (int i = 0; i < count; i++)
+			if (joints[i] == j)
+				rad += radians[i];
+		if (fabsf(rad) > 1e-7f) {
+			float half = rad * 0.5f, s = sinf(half), c = cosf(half);
+			float qm[4] = {ax[0] * s, ax[1] * s, ax[2] * s, c};
+			float invp[4] = {-qp[0], -qp[1], -qp[2], qp[3]};
+			float t1[4], t2[4], qnew[4];
+			/* q_new = conj(qp) * qm * (qp * q) so abs(j) = qm * old_abs(j) */
+			quat_mul(qp, q, t1);
+			quat_mul(qm, t1, t2);
+			quat_mul(invp, t2, qnew);
+			quat_norm(qnew);
+			pose[j][3] = qnew[0], pose[j][4] = qnew[1], pose[j][5] = qnew[2], pose[j][6] = qnew[3];
+			memcpy(q, qnew, sizeof(q));
+		}
+		quat_mul(qp, q, absq[j]);
+		quat_norm(absq[j]);
+	}
+}
+
+void Skel_TRSToRel(int n, const trs_t *trs, bonemat_t *out)
+{
+	for (int j = 0; j < n; j++)
+		Bone_FromTRS(out[j], trs[j]);
+}
+
 /* bones first..last of Skel_SampleRelative's pose; each bone is worked
  * out on its own, so part of the skeleton comes out as in the whole */
 static void sample_range(const skelmodel_t *m, int group, float time, int first, int last, bonemat_t *out)
 {
-	const framegroup_t *g;
 	int f0, f1;
 	float t;
 	if (last < first)
@@ -684,23 +911,7 @@ static void sample_range(const skelmodel_t *m, int group, float time, int first,
 			memcpy(out + first, m->baserel + first, sizeof(bonemat_t) * (size_t)(last - first + 1));
 		return;
 	}
-	g = &m->anims[group];
-	t = time * g->fps;
-	if (!(t >= 0)) /* also catches NaN */
-		t = 0;
-	/* for t >= 0 truncating is the floor, without the libm call */
-	f0 = t < 2147483520.0f ? (int)t : (int)floorf(t);
-	t -= (float)f0;
-	if (g->loop) {
-		f0 %= g->count;
-		f1 = (f0 + 1) % g->count;
-	} else {
-		if (f0 >= g->count - 1)
-			f0 = g->count - 1, t = 0;
-		f1 = BW_MIN(f0 + 1, g->count - 1);
-	}
-	f0 = BW_MAX(0, BW_MIN(g->first + f0, m->numframes - 1));
-	f1 = BW_MAX(0, BW_MIN(g->first + f1, m->numframes - 1));
+	group_frames(m, group, time, -1, &f0, &f1, &t);
 	/* a is the most recently used cache entry, so decoding b keeps it */
 	const float *a = frame_trs(m, f0), *b = frame_trs(m, f1);
 	for (int j = first; j <= last; j++) {
@@ -722,30 +933,28 @@ void Skel_SampleRelative(const skelmodel_t *m, int group, float time, bonemat_t 
 void Skel_EntityPoseRange(const skelmodel_t *m, int frame, float frame1time, int frame2, float frame2time,
                           float lerpfrac, int first, int last, bonemat_t *out)
 {
-	static bonemat_t *b;
-	static int maxb;
+	static trs_t *ta, *tb;
+	static int maxt;
 	first = BW_MAX(first, 0);
 	last = BW_MIN(last, m->numjoints - 1);
-	sample_range(m, frame, frame1time, first, last, out);
+	if (last < first)
+		return;
 	if (lerpfrac > 0 && frame2 != frame) {
-		float l = BW_MIN(lerpfrac, 1);
-		if (m->numjoints > maxb) {
-			maxb = m->numjoints;
-			b = Mem_Realloc(b, sizeof(bonemat_t) * maxb);
+		float l = BW_MIN(lerpfrac, 1.0f);
+		if (m->numjoints > maxt) {
+			maxt = m->numjoints;
+			ta = Mem_Realloc(ta, sizeof(trs_t) * maxt);
+			tb = Mem_Realloc(tb, sizeof(trs_t) * maxt);
 		}
-		sample_range(m, frame2, frame2time, first, last, b);
+		Skel_SampleTRSRange(m, frame, frame1time, -1, first, last, ta);
+		Skel_SampleTRSRange(m, frame2, frame2time, -1, first, last, tb);
 		for (int j = first; j <= last; j++) {
-#ifdef SKEL_SSE
-			const __m128 lv = _mm_set1_ps(l);
-			for (int k = 0; k < 12; k += 4) {
-				__m128 o = _mm_loadu_ps(out[j] + k);
-				_mm_storeu_ps(out[j] + k, _mm_add_ps(o, _mm_mul_ps(_mm_sub_ps(_mm_loadu_ps(b[j] + k), o), lv)));
-			}
-#else
-			for (int k = 0; k < 12; k++)
-				out[j][k] += (b[j][k] - out[j][k]) * l;
-#endif
+			trs_t blended;
+			lerp_trs_norm(ta[j], tb[j], l, blended);
+			Bone_FromTRS(out[j], blended);
 		}
+	} else {
+		sample_range(m, frame, frame1time, first, last, out);
 	}
 }
 

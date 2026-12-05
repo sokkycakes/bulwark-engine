@@ -1737,7 +1737,13 @@ static void pose_iqm(iqm_t *q, rentity_t *e)
 		bones = Mem_Realloc(bones, sizeof(bonemat_t) * n);
 		skin = Mem_Realloc(skin, sizeof(bonemat_t) * n);
 	}
-	if (e->skeletonindex && e->vm && QC_SkelBones(e->vm, e->skeletonindex, &sm, &sb, &absolute)) {
+	if (e->override_bones && e->override_numbones > 0) {
+		int k = BW_MIN(n, e->override_numbones);
+		if (k < n)
+			Skel_SampleRelative(m, -1, 0, bones);
+		memcpy(bones, e->override_bones, sizeof(bonemat_t) * k);
+		Skel_ToAbsolute(m, bones, bones);
+	} else if (e->skeletonindex && e->vm && QC_SkelBones(e->vm, e->skeletonindex, &sm, &sb, &absolute)) {
 		int k = BW_MIN(n, sm->numjoints);
 		if (k < n)
 			Skel_SampleRelative(m, -1, 0, bones); /* any bones the object lacks */

@@ -4,6 +4,7 @@
  * LICENSE. */
 #include "qc_internal.h"
 #include "../common/skel.h"
+#include "../common/animgraph.h"
 #include "../common/cmd.h"
 #include "../common/fs.h"
 #include "../common/studio.h"
@@ -38,6 +39,8 @@ typedef struct {
 	double deletetime;
 	skelbuild_t *pending; /* SKEL_PENDING of them, made on the first build */
 	int npending;
+	animgraph_inst_t *ag; /* optional <model>.animgraph instance */
+	bool ag_dirty;        /* true when ag needs evaluation into bones[] */
 } skelobj_t;
 
 #define MAX_SKELOBJS 4096
@@ -107,6 +110,7 @@ bool QC_SkelBones(qcvm_t *vm, int id, skelmodel_t **model, const float (**bones)
 
 static void free_skel(skelobj_t *s)
 {
+	AnimGraph_FreeInst(s->ag);
 	Mem_Free(s->bones);
 	Mem_Free(s->pending);
 	memset(s, 0, sizeof(*s));
@@ -210,6 +214,8 @@ static void bi_skel_create(qcvm_t *vm)
 	s->model = m;
 	s->absolute = vm->argc > 1 && QC_PFLOAT(vm, 1) != 0;
 	s->bones = Mem_Alloc(sizeof(bonemat_t) * m->numjoints);
+	s->ag = AnimGraph_CreateInst(AnimGraph_Load(m));
+	s->ag_dirty = s->ag != NULL;
 	Skel_SampleRelative(m, -1, 0, s->bones);
 	if (s->absolute)
 		Skel_ToAbsolute(m, s->bones, s->bones);
@@ -291,6 +297,12 @@ static void apply_build(skelobj_t *s, const skelbuild_t *b)
 /* the builds still waiting, in order */
 static void settle(skelobj_t *s)
 {
+	if (s->ag && s->ag_dirty) {
+		AnimGraph_Eval(s->ag, s->bones);
+		if (s->absolute)
+			Skel_ToAbsolute(s->model, s->bones, s->bones);
+		s->ag_dirty = false;
+	}
 	for (int i = 0; i < s->npending; i++)
 		apply_build(s, &s->pending[i]);
 	s->npending = 0;
@@ -317,8 +329,10 @@ static void bi_skel_build(qcvm_t *vm)
 		s->pending = Mem_Alloc(sizeof(*s->pending) * SKEL_PENDING);
 	/* keeping nothing of the bones, it replaces every one: what waits
 	   before it would be lost anyway */
-	if (QC_PFLOAT(vm, 3) == 0 && first == 0 && last == s->model->numjoints - 1)
+	if (QC_PFLOAT(vm, 3) == 0 && first == 0 && last == s->model->numjoints - 1) {
 		s->npending = 0;
+		s->ag_dirty = false;
+	}
 	if (s->npending == SKEL_PENDING) {
 		apply_build(s, &s->pending[0]);
 		memmove(s->pending, s->pending + 1, sizeof(*s->pending) * (SKEL_PENDING - 1));
@@ -568,6 +582,39 @@ static void bi_gettaginfo(qcvm_t *vm)
 	return_bone(vm, world);
 }
 
+static void bi_animgraph_active(qcvm_t *vm)
+{
+	skelobj_t *s = get_skel(vm, (int)QC_PFLOAT(vm, 0));
+	QC_ReturnFloat(vm, s && s->ag ? 1.0f : 0.0f);
+}
+
+static void bi_animgraph_setparam(qcvm_t *vm)
+{
+	skelobj_t *s = get_skel(vm, (int)QC_PFLOAT(vm, 0));
+	if (s && s->ag)
+		AnimGraph_SetParam(s->ag, QC_PSTR(vm, 1), QC_PFLOAT(vm, 2));
+}
+
+static void bi_animgraph_trigger(qcvm_t *vm)
+{
+	skelobj_t *s = get_skel(vm, (int)QC_PFLOAT(vm, 0));
+	if (s && s->ag)
+		AnimGraph_Trigger(s->ag, QC_PSTR(vm, 1));
+}
+
+static void bi_animgraph_update(qcvm_t *vm)
+{
+	skelobj_t *s = get_skel(vm, (int)QC_PFLOAT(vm, 0));
+	if (!s || !s->ag) {
+		QC_ReturnFloat(vm, 0.0f);
+		return;
+	}
+	AnimGraph_Update(s->ag, QC_PFLOAT(vm, 1));
+	s->npending = 0;
+	s->ag_dirty = true;
+	QC_ReturnFloat(vm, 1.0f);
+}
+
 static void bi_zero(qcvm_t *vm) { QC_ReturnFloat(vm, 0); }
 static void bi_nop(qcvm_t *vm) { (void)vm; }
 
@@ -579,6 +626,8 @@ const qc_builtin_t qc_builtins_skel[] = {
 	{"skel_set_bone", bi_skel_set_bone}, {"skel_premul_bone", bi_skel_premul_bone},
 	{"skel_premul_bones", bi_skel_premul_bones}, {"skel_postmul_bone", bi_skel_postmul_bone},
 	{"skel_copybones", bi_skel_copybones}, {"gettagindex", bi_gettagindex}, {"gettaginfo", bi_gettaginfo},
+	{"animgraph_active", bi_animgraph_active}, {"animgraph_setparam", bi_animgraph_setparam},
+	{"animgraph_trigger", bi_animgraph_trigger}, {"animgraph_update", bi_animgraph_update},
 	/* not done yet: ragdolls and world-space bone setting */
 	{"skel_ragupdate", bi_zero}, {"skel_mmap", bi_zero}, {"skel_set_bone_world", bi_nop},
 	{NULL, NULL}};
@@ -593,8 +642,18 @@ static void SkelInfo_f(int argc, const char **argv)
 		const skelobj_t *s = &skelobjs[i];
 		if (!s->owner || s->deleted)
 			continue;
-		Con_Printf("%4d %-8s %-40s %3d bones%s\n", i + 1, s->owner->name, s->model ? s->model->name : "?",
-		           s->model ? s->model->numjoints : 0, s->absolute ? " (absolute)" : "");
+		char agbuf[128] = "";
+		if (s->ag) {
+			char st[96];
+			AnimGraph_Status(s->ag, st, sizeof(st));
+			snprintf(agbuf, sizeof(agbuf), " [%s spd=%.0f mx=%.2f my=%.2f p=%.2f y=%.2f w=%.0f ws=%.2f]",
+			         st, AnimGraph_GetParam(s->ag, "speed"), AnimGraph_GetParam(s->ag, "move_x"),
+			         AnimGraph_GetParam(s->ag, "move_y"), AnimGraph_GetParam(s->ag, "aim_pitch"),
+			         AnimGraph_GetParam(s->ag, "aim_yaw"), AnimGraph_GetParam(s->ag, "wall"),
+			         AnimGraph_GetParam(s->ag, "wall_side"));
+		}
+		Con_Printf("%4d %-8s %-40s %3d bones%s%s\n", i + 1, s->owner->name, s->model ? s->model->name : "?",
+		           s->model ? s->model->numjoints : 0, s->absolute ? " (absolute)" : "", agbuf);
 		n++;
 	}
 	Con_Printf("%d skeletal objects\n", n);

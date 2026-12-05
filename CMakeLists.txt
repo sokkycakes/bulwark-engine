@@ -94,6 +94,7 @@ add_library(bwcommon STATIC
 	src/common/manifest.c
 	src/common/pmove.c
 	src/common/skel.c
+	src/common/animgraph.c
 	src/common/studio.c
 	src/common/keyvalues.c
 	src/common/vgui_res.c

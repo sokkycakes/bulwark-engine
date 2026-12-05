@@ -294,6 +294,8 @@ typedef struct {
 	struct qcvm_s *vm;
 	int qcent;        /* entity in that vm */
 	int skeletonindex; /* a skeleton object of that vm posing the model, 0 for none */
+	const float (*override_bones)[12]; /* optional relative bone pose (e.g. modelviewer animgraph) */
+	int override_numbones;
 	const struct rskin_s *customskin; /* setcustomskin: geomsets and surface replacements */
 	float outline[3];  /* RF_OUTLINE: the outline's colour, 0 to 1 */
 	float mins[3], maxs[3]; /* the entity's box, for the outline's fade */

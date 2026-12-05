@@ -11,6 +11,7 @@
  * and the one in front of the camera has its keys listed. Escape leaves.
  * ISC licence, see LICENSE. */
 #include "r_local.h"
+#include "../common/animgraph.h"
 #include "../common/cmd.h"
 #include "../client/keys.h"
 #include "../client/console.h"
@@ -47,6 +48,8 @@ static vent_t *vents;
 static int numvents;
 static char (*kvs)[2][128];
 static int numkvs;
+
+static void animgraph_clear(void);
 
 bool V_Active(void) { return mode != VIEW_NONE; }
 
@@ -104,6 +107,52 @@ void V_Close(void)
 	}
 	mode = VIEW_NONE;
 	memset(held, 0, sizeof(held));
+	animgraph_clear();
+}
+
+/* Shared runtime animgraph (<model>.animgraph), evaluated directly into
+ * viewer_bones and passed through rentity_t::override_bones. */
+static animgraph_inst_t *viewer_ag;
+static bonemat_t *viewer_bones;
+static int viewer_numbones;
+static bool viewer_ag_static;
+
+static void animgraph_clear(void)
+{
+	AnimGraph_FreeInst(viewer_ag);
+	viewer_ag = NULL;
+	Mem_Free(viewer_bones);
+	viewer_bones = NULL;
+	viewer_numbones = 0;
+	viewer_ag_static = false;
+}
+
+static void animgraph_load(rmodel_t *m, const char *model)
+{
+	skelmodel_t *sm;
+	animgraph_t *g;
+	animgraph_clear();
+	if (!m || !model || !model[0])
+		return;
+	sm = Skel_LoadModel(model);
+	if (!sm)
+		return;
+	g = AnimGraph_Load(sm);
+	if (!g)
+		return;
+	viewer_ag = AnimGraph_CreateInst(g);
+	if (!viewer_ag)
+		return;
+	viewer_numbones = sm->numjoints;
+	viewer_bones = Mem_Alloc(sizeof(bonemat_t) * (size_t)BW_MAX(1, viewer_numbones));
+	viewer_ag_static = AnimGraph_IsStatic(g);
+	AnimGraph_Update(viewer_ag, 0.0f);
+	AnimGraph_Eval(viewer_ag, viewer_bones);
+	{
+		char status[128];
+		AnimGraph_Status(viewer_ag, status, sizeof(status));
+		Con_Printf("animgraph: %s: %s\n", model, status);
+	}
 }
 
 static void ModelViewer_f(int argc, const char **argv)
@@ -138,6 +187,12 @@ static void ModelViewer_f(int argc, const char **argv)
 	yaw = 30;
 	pitch = 10;
 	dist = BW_MAX(16.0f, m->radius * 2.2f);
+	animgraph_load(m, modelname);
+	/* static-time graphs hold their pose without spinning; dynamic graphs play live */
+	if (viewer_ag && viewer_ag_static) {
+		spin = 0;
+		paused = true;
+	}
 	Con_SetActive(false);
 }
 
@@ -212,8 +267,8 @@ bool V_KeyEvent(int key, bool down)
 	case K_DOWNARROW: pitch = BW_MAX(pitch - 10, -89.0f); break;
 	case K_MWHEELUP: case '=': case '+': dist = BW_MAX(4.0f, dist * 0.85f); break;
 	case K_MWHEELDOWN: case '-': dist *= 1.18f; break;
-	case K_PGUP: frame++; seqtime = 0; paused = !R_FrameToName(R_LoadModel(modelname), 0); break;
-	case K_PGDN: frame--; seqtime = 0; paused = !R_FrameToName(R_LoadModel(modelname), 0); break;
+	case K_PGUP: animgraph_clear(); frame++; seqtime = 0; paused = !R_FrameToName(R_LoadModel(modelname), 0); break;
+	case K_PGDN: animgraph_clear(); frame--; seqtime = 0; paused = !R_FrameToName(R_LoadModel(modelname), 0); break;
 	case ']': skin++; break;
 	case '[': skin = BW_MAX(0, skin - 1); break;
 	case K_SPACE: paused = !paused; animtime = cl.realtime; break;
@@ -259,7 +314,13 @@ static void draw_model(int w, int h)
 		return;
 	}
 	n = BW_MAX(1, R_ModelNumFrames(m));
-	if (R_FrameToName(m, 0)) {
+	/* advance either the loaded animgraph or the single-clip viewer */
+	if (viewer_ag) {
+		if (!paused && !viewer_ag_static) {
+			AnimGraph_Update(viewer_ag, (float)cl.frametime);
+			AnimGraph_Eval(viewer_ag, viewer_bones);
+		}
+	} else if (R_FrameToName(m, 0)) {
 		/* named animations (sequences): play the one picked */
 		if (!paused)
 			seqtime += (float)cl.frametime;
@@ -281,13 +342,30 @@ static void draw_model(int w, int h)
 		r_scene.origin[k] = center[k] - f[k] * dist;
 	VectorCopy(ang, r_scene.angles);
 	e = R_AllocEntity();
-	if (e) {
-		float a[3] = {0, 0, 0};
-		e->model = m;
-		e->frame = e->frame2 = frame;
-		e->frame1time = e->frame2time = seqtime;
-		e->skin = skin;
-		AnglesToAxis(a, e->axis);
+	{
+		if (e) {
+			float a[3] = {0, 0, 0};
+			e->model = m;
+			e->frame = frame;
+			e->frame2 = frame;
+			e->frame1time = seqtime;
+			e->frame2time = seqtime;
+			e->lerpfrac = 0;
+			e->skin = skin;
+			if (viewer_ag && viewer_bones) {
+				e->override_bones = (const float(*)[12])viewer_bones;
+				e->override_numbones = viewer_numbones;
+			}
+			AnglesToAxis(a, e->axis);
+		}
+		if (viewer_ag) {
+			char status[128];
+			AnimGraph_Status(viewer_ag, status, sizeof(status));
+			snprintf(line, sizeof(line), "%s  %s  skin %d", m->name, status, skin);
+		} else {
+			snprintf(line, sizeof(line), "%s  frame %d/%d %s  skin %d", m->name, frame, n,
+			         R_FrameToName(m, frame) ? R_FrameToName(m, frame) : "", skin);
+		}
 	}
 	{
 		/* a light over the viewer's shoulder */
@@ -297,11 +375,13 @@ static void draw_model(int w, int h)
 		R_AddDynamicLight(lo, dist * 3, lc);
 	}
 	R_RenderScene();
-	snprintf(line, sizeof(line), "%s  frame %d/%d %s  skin %d", m->name, frame, n, R_FrameToName(m, frame) ? R_FrameToName(m, frame) : "",
-	         skin);
 	R_Text(8, 8, line, ts, white, 1);
-	snprintf(line, sizeof(line), "size %.0f x %.0f x %.0f, radius %.0f", m->maxs[0] - m->mins[0], m->maxs[1] - m->mins[1],
-	         m->maxs[2] - m->mins[2], m->radius);
+	if (viewer_ag)
+		snprintf(line, sizeof(line), "%s   size %.0f x %.0f x %.0f, radius %.0f", m->name, m->maxs[0] - m->mins[0],
+		         m->maxs[1] - m->mins[1], m->maxs[2] - m->mins[2], m->radius);
+	else
+		snprintf(line, sizeof(line), "size %.0f x %.0f x %.0f, radius %.0f", m->maxs[0] - m->mins[0], m->maxs[1] - m->mins[1],
+		         m->maxs[2] - m->mins[2], m->radius);
 	R_Text(8, 8 + ts * 1.4f, line, ts, grey, 1);
 	R_Text(8, (float)h - ts * 1.6f,
 	       "arrows/mouse turn  wheel or +/- zoom  PgUp/PgDn frame  [ ] skin  space pause  enter spin  esc close", ts, grey,
@@ -411,6 +491,7 @@ static void ViewerFrame_f(int argc, const char **argv)
 		Con_Printf("viewerframe <number|name> [seconds]: in the model viewer, shows that animation\n");
 		return;
 	}
+	animgraph_clear();
 	n = BW_MAX(1, R_ModelNumFrames(m));
 	frame = -1;
 	for (int i = 0; i < n; i++)

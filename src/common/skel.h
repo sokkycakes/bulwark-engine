@@ -13,6 +13,7 @@
 #include "common.h"
 
 typedef float bonemat_t[12];
+typedef float trs_t[10]; /* translate[3], rotate xyzw[4], scale[3] */
 
 typedef struct {
 	int first, count; /* range of raw frames */
@@ -56,6 +57,23 @@ skelmodel_t *Skel_LoadModel(const char *name);
 void Skel_FreeModels(void);
 
 int Skel_FindJoint(const skelmodel_t *m, const char *name); /* 0-based, -1 if none */
+int Skel_FindAnim(const skelmodel_t *m, const char *name);  /* 0-based, -1 if none */
+float Skel_AnimDuration(const skelmodel_t *m, int group);
+
+/* TRS pose operations (translate[3], unit quat xyzw[4], scale[3]):
+ * loop_mode: -1 uses the clip's own loop flag, 0 clamps, 1 always loops. */
+void Skel_SampleTRSRange(const skelmodel_t *m, int group, float time, int loop_mode, int first, int last, trs_t *out);
+void Skel_SampleTRS(const skelmodel_t *m, int group, float time, int loop_mode, trs_t *out);
+void Skel_BlendTRS(int n, trs_t *dst, const trs_t *src, float weight);
+void Skel_BlendTRSMask(int n, trs_t *dst, const trs_t *src, float weight, const uint8_t *mask);
+/* additive delta: dst = dst * (inv(ref) * add)^weight on unmasked (or all) bones */
+void Skel_AddDeltaTRS(int n, trs_t *dst, const trs_t *add, const trs_t *ref, float weight, const uint8_t *mask);
+/* post-multiplies bone's local rotation by an axis-angle delta */
+void Skel_RotateBoneTRS(trs_t bone, const float axis[3], float radians);
+/* rotates listed joints around a model-space axis (preserving child hierarchy cleanly) */
+void Skel_ApplyModelSpaceRotationsTRS(const skelmodel_t *m, trs_t *pose, const float model_axis[3],
+                                      const int *joints, const float *radians, int count);
+void Skel_TRSToRel(int n, const trs_t *trs, bonemat_t *out);
 
 /* relative bone matrices of animation `group` at `time` seconds into it;
  * group < 0 or a model without frames gives the bind pose */
