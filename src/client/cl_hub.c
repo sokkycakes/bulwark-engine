@@ -81,6 +81,11 @@ static struct {
 	/* Pending 3rd-player cabinet join intent ("queue" or "spectate") */
 	char cab_intent[16];
 
+	/* Local seated duel cabinet state */
+	char seated_station[32];
+	int seated_seat;
+	double seated_changed_at;
+
 	/* Remote avatar interpolation pool */
 	interp_av_t av[STDB_MAX_AVATARS];
 
@@ -94,6 +99,7 @@ static struct {
 	cvar_t *cv_spar_last;
 	cvar_t *cv_room_name;
 	cvar_t *cv_region;
+	cvar_t *cv_seated;
 	cvar_t *cv_av[STDB_MAX_AVATARS];
 	cvar_t *cv_st[STDB_MAX_STATIONS];
 } H;
@@ -198,6 +204,18 @@ static void send_join_room(uint64_t room_id)
 	JSON_Free(args);
 }
 
+static void hub_clear_local_seat(bool send_unseat)
+{
+	bool was_seated = H.seated_station[0] != 0;
+	H.seated_station[0] = 0;
+	H.seated_seat = 0;
+	H.seated_changed_at = now_s();
+	if (H.cv_seated)
+		Cvar_SetDirect(H.cv_seated, "");
+	if (send_unseat && was_seated && on_hub_map())
+		Cbuf_InsertText("cmd hub_unseat\n");
+}
+
 static void start_local_hub_map(void)
 {
 	const char *map = H.cv_map && H.cv_map->string[0] ? H.cv_map->string : "hub_lounge";
@@ -208,6 +226,7 @@ void Hub_Enter(const char *region_id)
 {
 	if (region_id && region_id[0])
 		Str_Copy(H.want_region, region_id, sizeof(H.want_region));
+	hub_clear_local_seat(false);
 	H.return_to_hub = true;
 	H.joined_stdb = false;
 	H.enter_at = now_s();
@@ -232,6 +251,7 @@ void Hub_Leave(void)
 	if (STDB_Registered() && H.joined_stdb)
 		STDB_CallReducer("hub_leave", "[]");
 	STDB_SetRoomSub(0);
+	hub_clear_local_seat(false);
 	H.state = HUB_OFF;
 	H.return_to_hub = false;
 	H.joined_stdb = false;
@@ -248,6 +268,7 @@ void Hub_Leave(void)
 void Hub_SetSuspendForServer(void)
 {
 	if (H.state == HUB_ACTIVE || H.state == HUB_CONNECTING) {
+		hub_clear_local_seat(false);
 		H.state = HUB_SUSPENDED;
 		H.return_to_hub = true;
 		H.was_in_remote = false;
@@ -260,6 +281,7 @@ void Hub_ReturnFromMatch(void)
 {
 	if (!H.return_to_hub)
 		return;
+	hub_clear_local_seat(false);
 	H.state = HUB_CONNECTING;
 	H.joined_stdb = false;
 	H.was_in_remote = false;
@@ -517,7 +539,18 @@ void Hub_Frame(double dt)
 		if (me && me->room_id && me->room_id != H.room_id) {
 			H.room_id = me->room_id;
 			STDB_SetRoomSub(H.room_id);
-		} else if (!H.room_id) {
+		}
+		if (me && t - H.seated_changed_at > 1.5) {
+			if (me->station_id[0] && (strcmp(me->station_id, H.seated_station) || me->seat_idx != H.seated_seat)) {
+				Str_Copy(H.seated_station, me->station_id, sizeof(H.seated_station));
+				H.seated_seat = me->seat_idx;
+				Cvar_SetDirect(H.cv_seated, va("%s:%d", H.seated_station, H.seated_seat));
+				Cbuf_AddText(va("cmd hub_seat %s %d\n", H.seated_station, H.seated_seat));
+			} else if (!me->station_id[0] && H.seated_station[0]) {
+				hub_clear_local_seat(true);
+			}
+		}
+		if (!H.room_id) {
 			const stdb_room_t *rms = NULL;
 			int nr = STDB_Rooms(&rms);
 			char reg[32];
@@ -625,6 +658,11 @@ static void Hub_Warp_f(int argc, const char **argv)
 		Con_Printf("usage: hub_warp <plaza|cabinets|servers|sparring|clubs|private>\n");
 		return;
 	}
+	if (H.seated_station[0]) {
+		hub_clear_local_seat(false);
+		if (STDB_Registered())
+			STDB_CallReducer("hub_station_leave", "[]");
+	}
 	Cbuf_InsertText(va("cmd hub_warp %s\n", argv[1]));
 }
 
@@ -632,6 +670,7 @@ static void Hub_Region_f(int argc, const char **argv)
 {
 	if (argc < 2)
 		return;
+	hub_clear_local_seat(true);
 	Str_Copy(H.want_region, argv[1], sizeof(H.want_region));
 	H.room_id = 0;
 	send_join_region(argv[1]);
@@ -641,14 +680,24 @@ static void Hub_Room_f(int argc, const char **argv)
 {
 	if (argc < 2)
 		return;
+	hub_clear_local_seat(true);
 	send_join_room(strtoull(argv[1], NULL, 10));
 }
 
 static void Hub_Sit_f(int argc, const char **argv)
 {
-	if (argc < 2 || !STDB_Registered())
+	if (argc < 2)
 		return;
-	int seat = argc > 2 ? atoi(argv[2]) : 0;
+	int seat = (argc > 2 && atoi(argv[2]) != 0) ? 1 : 0;
+	Str_Copy(H.seated_station, argv[1], sizeof(H.seated_station));
+	H.seated_seat = seat;
+	H.seated_changed_at = now_s();
+	if (H.cv_seated)
+		Cvar_SetDirect(H.cv_seated, va("%s:%d", H.seated_station, H.seated_seat));
+	if (on_hub_map())
+		Cbuf_InsertText(va("cmd hub_seat %s %d\n", H.seated_station, H.seated_seat));
+	if (!STDB_Registered())
+		return;
 	json_t *args = JSON_New(JSON_ARRAY);
 	JSON_Append(args, JSON_NewString(argv[1]));
 	JSON_Append(args, JSON_NewNumber((double)seat));
@@ -663,8 +712,11 @@ static void Hub_Sit_f(int argc, const char **argv)
 static void Hub_Stand_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
-	if (STDB_Registered())
+	hub_clear_local_seat(true);
+	if (STDB_Registered()) {
 		STDB_CallReducer("hub_station_leave", "[]");
+		STDB_PollStateNow();
+	}
 }
 
 static void Hub_StationJoin_f(int argc, const char **argv)
@@ -819,6 +871,8 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 		JSON_SetNumber(root, "my_id", (double)Live_MyId());
 		JSON_SetNumber(root, "my_club_id", (double)STDB_MyClubId());
 		JSON_SetBool(root, "sparring", (H.loc_flags & HUB_FLAG_SPARRING) != 0);
+		JSON_SetString(root, "seated_station", H.seated_station);
+		JSON_SetNumber(root, "seated_seat", (double)H.seated_seat);
 		JSON_SetString(root, "error", STDB_LastError());
 
 		json_t *jregs = JSON_New(JSON_ARRAY);
@@ -1051,12 +1105,19 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 			Cbuf_AddText("disconnect\n");
 		} else if (!strncmp(v, "warp:", 5)) {
 			WC_CloseHubMenu();
+			if (H.seated_station[0]) {
+				hub_clear_local_seat(false);
+				if (STDB_Registered())
+					STDB_CallReducer("hub_station_leave", "[]");
+			}
 			Cbuf_AddText(va("cmd hub_warp %s\n", v + 5));
 		} else if (!strncmp(v, "region:", 7)) {
+			hub_clear_local_seat(true);
 			Str_Copy(H.want_region, v + 7, sizeof(H.want_region));
 			H.room_id = 0;
 			send_join_region(v + 7);
 		} else if (!strncmp(v, "room:", 5)) {
+			hub_clear_local_seat(true);
 			send_join_room(strtoull(v + 5, NULL, 10));
 		} else if (!strncmp(v, "sit:", 4)) {
 			char tmp[48];
@@ -1070,7 +1131,11 @@ bool Hub_Query(const char *req, char *out, size_t outsize)
 			WC_CloseHubMenu();
 			Cbuf_AddText(va("hub_sit %s %d\n", tmp, seat));
 		} else if (!strcmp(v, "stand")) {
-			STDB_CallReducer("hub_station_leave", "[]");
+			hub_clear_local_seat(true);
+			if (STDB_Registered()) {
+				STDB_CallReducer("hub_station_leave", "[]");
+				STDB_PollStateNow();
+			}
 		} else if (!strncmp(v, "join_queue:", 11)) {
 			WC_CloseHubMenu();
 			Str_Copy(H.cab_intent, "queue", sizeof(H.cab_intent));
@@ -1271,6 +1336,7 @@ void Hub_Init(void)
 	H.cv_spar_last = Cvar_Get("hub_spar_last", "", CVAR_READONLY | CVAR_NOSAVE, "Latest Hub sparring event");
 	H.cv_room_name = Cvar_Get("hub_room_name", "", CVAR_READONLY | CVAR_NOSAVE, "Current Hub shard display name");
 	H.cv_region = Cvar_Get("hub_region", "", CVAR_READONLY | CVAR_NOSAVE, "Current Hub latency region id");
+	H.cv_seated = Cvar_Get("hub_seated", "", CVAR_READONLY | CVAR_NOSAVE, "Seated Hub Duel Cabinet (cab_0X:seat)");
 	Cvar_Get("hub_join_intent", "", CVAR_NOSAVE, "Post-connect intent from an occupied Duel Cabinet (queue|spectate)");
 
 	Cmd_AddD("hub_enter", Hub_Enter_f, "Enter the Stiletto Online Hub: hub_enter [region_id]");

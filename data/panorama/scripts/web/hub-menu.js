@@ -8,7 +8,8 @@ var HubMenu = ( function ()
 	var HERO_NAMES = {
 		hero_vagrant: "Vagrant", hero_juliet: "Juliet", hero_motionblue: "Motionblue",
 		hero_skipstream: "Skipstream", hero_archstiletto: "Archstiletto",
-		hero_angel: "Angel", hero_beaumont: "Beaumont", hero_collier: "Collier"
+		hero_angel: "Angel", hero_beaumont: "Beaumont", hero_collier: "Collier",
+		hero_clazy: "Clazy"
 	};
 
 	var params = parseQuery();
@@ -335,8 +336,9 @@ var HubMenu = ( function ()
 	{
 		var sts = ( hub && hub.stations ) || [];
 		var myName = q( "cvar:name" ) || "";
-		var seated = false;
-		var key = JSON.stringify( sts ) + "|" + myName;
+		var myCab = ( hub && hub.seated_station ) || "";
+		var seated = !!myCab;
+		var key = JSON.stringify( sts ) + "|" + myName + "|" + myCab;
 		if ( key === lastCabKey ) return;
 		lastCabKey = key;
 
@@ -349,11 +351,13 @@ var HubMenu = ( function ()
 			var state = st ? ( st.state || 0 ) : 0;
 			var s0 = st ? ( st.seat0 || "" ) : "";
 			var s1 = st ? ( st.seat1 || "" ) : "";
-			if ( myName && ( s0 === myName || s1 === myName ) ) seated = true;
+			var isMine = ( myCab === cid ) || ( myName && ( s0 === myName || s1 === myName ) );
+			if ( isMine ) seated = true;
 
-			var cls = "list-row " + ( state >= 2 ? "st-busy" : ( state === 1 ? "st-wait" : "st-open" ) );
+			var cls = "list-row " + ( state >= 2 ? "st-busy" : ( ( state === 1 || isMine ) ? "st-wait" : "st-open" ) );
 			var sub = state >= 2 ? ( "IN MATCH: " + s0 + " vs " + s1 )
-				: ( state === 1 ? ( "1/2 WAITING (" + ( s0 || s1 ) + ")" ) : "OPEN — 2 SEATS FREE" );
+				: ( isMine ? "SEATED HERE — WAITING FOR OPPONENT"
+				: ( state === 1 ? ( "1/2 WAITING (" + ( s0 || s1 ) + ")" ) : "OPEN — 2 SEATS FREE" ) );
 
 			var row = $.CreatePanel( "Panel", list, "", { class: cls } );
 			var info = $.CreatePanel( "Panel", row, "", { class: "row-info" } );
@@ -361,7 +365,7 @@ var HubMenu = ( function ()
 			$.CreatePanel( "Label", info, "", { class: "row-sub", text: sub } );
 			var btns = $.CreatePanel( "Panel", row, "", { class: "row-btns" } );
 
-			( function ( id, stState, seat0 )
+			( function ( id, stState, seat0, mine )
 			{
 				if ( stState >= 2 )
 				{
@@ -372,6 +376,12 @@ var HubMenu = ( function ()
 					$.CreatePanel( "Label", bs, "", { text: "SPECTATE", hittest: "false" } );
 					bs.SetPanelEvent( "onactivate", function () { cabinetJoin( id, "spectate" ); } );
 				}
+				else if ( mine )
+				{
+					var bu = $.CreatePanel( "Button", btns, "", { class: "btn btn-sm btn-danger" } );
+					$.CreatePanel( "Label", bu, "", { text: "STAND UP", hittest: "false" } );
+					bu.SetPanelEvent( "onactivate", function () { stand(); } );
+				}
 				else
 				{
 					var nextSeat = ( stState === 1 && seat0 ) ? 1 : 0;
@@ -379,7 +389,7 @@ var HubMenu = ( function ()
 					$.CreatePanel( "Label", b, "", { text: stState === 1 ? "CHALLENGE" : "SIT", hittest: "false" } );
 					b.SetPanelEvent( "onactivate", function () { sit( id, nextSeat ); } );
 				}
-			} )( cid, state, s0 );
+			} )( cid, state, s0, isMine );
 		}
 		show( "#BtnStand", seated );
 	}
@@ -391,9 +401,13 @@ var HubMenu = ( function ()
 		var state = st ? ( st.state || 0 ) : 0;
 		var s0 = st ? ( st.seat0 || "" ) : "";
 		var s1 = st ? ( st.seat1 || "" ) : "";
+		var myName = q( "cvar:name" ) || "";
+		var myCab = ( hub && hub.seated_station ) || "";
+		var isMine = ( myCab === cid ) || ( myName && ( s0 === myName || s1 === myName ) );
 		$( "#CabTitle" ).text = "DUEL CABINET " + cid.toUpperCase();
 		$( "#CabStatus" ).text = state >= 2 ? ( "IN MATCH: " + s0 + " vs " + s1 )
-			: ( state === 1 ? ( "WAITING FOR OPPONENT: " + ( s0 || s1 ) ) : "OPEN CABINET" );
+			: ( isMine ? "YOU ARE SEATED HERE — WAITING FOR OPPONENT"
+			: ( state === 1 ? ( "WAITING FOR OPPONENT: " + ( s0 || s1 ) ) : "OPEN CABINET" ) );
 		var box = $( "#CabActions" );
 		box.RemoveAndDeleteChildren();
 		if ( state >= 2 )
@@ -407,6 +421,13 @@ var HubMenu = ( function ()
 			$.CreatePanel( "Label", bs, "", { class: "cta-title", text: "SPECTATE MATCH", hittest: "false" } );
 			$.CreatePanel( "Label", bs, "", { class: "cta-desc", text: "Watch the live match without entering the queue", hittest: "false" } );
 			bs.SetPanelEvent( "onactivate", function () { cabinetJoin( cid, "spectate" ); } );
+		}
+		else if ( isMine )
+		{
+			var bu = $.CreatePanel( "Button", box, "", { class: "cta" } );
+			$.CreatePanel( "Label", bu, "", { class: "cta-title", text: "STAND UP FROM CABINET", hittest: "false" } );
+			$.CreatePanel( "Label", bu, "", { class: "cta-desc", text: "Leave your seat and return to walking around the lounge", hittest: "false" } );
+			bu.SetPanelEvent( "onactivate", function () { stand(); close(); } );
 		}
 		else
 		{

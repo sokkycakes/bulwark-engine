@@ -7,6 +7,7 @@ var SetFlow = ( function ()
 		hero_angel: { name: "Angel", role: "Sniper" },
 		hero_archstiletto: { name: "Archstiletto", role: "The namesake" },
 		hero_beaumont: { name: "Beaumont", role: "Fast revolver" },
+		hero_clazy: { name: "Clazy", role: "Runner brawler" },
 		hero_collier: { name: "Collier", role: "Revolver duelist" },
 		hero_juliet: { name: "Juliet", role: "Zoner" },
 		hero_motionblue: { name: "Motionblue", role: "Explosive slug launcher" },

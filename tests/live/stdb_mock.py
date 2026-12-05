@@ -373,6 +373,23 @@ class StdbState:
             av = self.avatars.get(ident)
             if not p or not av:
                 return self.send_error(client, "not in a hub room")
+            updates = []
+            # Release any previous seat held by this player first
+            if av["station_id"]:
+                old_key = f"{av['room_id']}:{av['station_id']}"
+                old_st = self.stations.get(old_key)
+                if old_st:
+                    if old_st.get("_id0") == ident:
+                        old_st["_id0"] = None
+                        old_st["seat0_relay"] = 0
+                        old_st["seat0_name"] = ""
+                    if old_st.get("_id1") == ident:
+                        old_st["_id1"] = None
+                        old_st["seat1_relay"] = 0
+                        old_st["seat1_name"] = ""
+                    old_st["state"] = 1 if (old_st.get("_id0") or old_st.get("_id1")) else 0
+                    if old_key != f"{av['room_id']}:{station_id}":
+                        updates.append(("hub_station", [{k: v for k, v in old_st.items() if not k.startswith("_")}], []))
             key = f"{av['room_id']}:{station_id}"
             st = self.stations.get(key, {
                 "key": key, "room_id": av["room_id"], "station_id": station_id,
@@ -413,7 +430,8 @@ class StdbState:
                 st["state"] = 1
             self.stations[key] = st
             pub_st = {k: v for k, v in st.items() if not k.startswith("_")}
-            self.broadcast_tx([("hub_station", [pub_st], []), ("hub_avatar", [av], [])])
+            updates.extend([("hub_station", [pub_st], []), ("hub_avatar", [av], [])])
+            self.broadcast_tx(updates)
             return
         if name == "queue":
             pl_id = args[0]
@@ -425,6 +443,10 @@ class StdbState:
             self.parties[pid] = {"code": f"Q{pid:05d}", "leader": p["relay_id"], "max": 2, "flags": 0,
                                  "info": "", "members": [p], "matched": 0}
             self.tickets[pid] = {"playlist": pl_id, "since": time.time(), "ident": ident}
+            av = self.avatars.get(ident)
+            if av:
+                av["flags"] |= 8
+                self.broadcast_tx([("hub_avatar", [av], [])])
             # Pair immediately if 2 tickets in same playlist
             same = [k for k, t in self.tickets.items() if t["playlist"] == pl_id]
             if len(same) >= 2:
@@ -442,6 +464,15 @@ class StdbState:
                 }
                 self.parties[k0]["matched"] = mid
                 self.parties[k1]["matched"] = mid
+            return
+        if name == "queue_cancel":
+            p = self.players.get(ident)
+            if p and p.get("party"):
+                self.tickets.pop(p["party"], None)
+            av = self.avatars.get(ident)
+            if av and (av["flags"] & 8):
+                av["flags"] &= ~8
+                self.broadcast_tx([("hub_avatar", [av], [])])
             return
         if name == "set_report":
             mid = int(args[0])

@@ -1834,6 +1834,8 @@ static void Cancel_f(int argc, const char **argv)
 	if (!need())
 		return;
 	if (STDB_Configured()) {
+		L.queued = false;
+		update_state();
 		STDB_CallReducer("queue_cancel", "[]");
 		STDB_PollStateNow();
 		return;
