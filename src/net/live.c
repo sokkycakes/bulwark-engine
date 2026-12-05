@@ -22,8 +22,10 @@
 #include "../common/common.h"
 #include "../common/cvar.h"
 #include "../common/fs.h"
+#include "../common/json.h"
 #include "net_compat.h"
 #include "live.h"
+#include "stdb.h"
 
 /* message types */
 enum {
@@ -122,7 +124,7 @@ static struct {
 	/* the server's playlists for this game, as JSON, for menus */
 	char playlists[1280];
 	/* whether this game got into the match's game, and when it last was */
-	bool match_joined, match_over;
+	bool match_joined, match_over, match_recorded;
 	double match_lost;
 	struct {
 		char key[56], value[72];
@@ -384,8 +386,10 @@ static void json_str(strbuf_t *sb, const char *s)
 static void update_state(void)
 {
 	strbuf_t sb = {0};
-	SB_Printf(&sb, "{\"connected\":%s,\"configured\":%s,\"id\":%u,\"public\":", L.connected ? "true" : "false",
-	          live_server && live_server->string[0] ? "true" : "false", L.id);
+	bool conn = Live_Connected();
+	bool conf = Live_Configured();
+	SB_Printf(&sb, "{\"connected\":%s,\"configured\":%s,\"stdb\":%s,\"id\":%u,\"public\":", conn ? "true" : "false",
+	          conf ? "true" : "false", STDB_Configured() ? "true" : "false", L.id);
 	json_str(&sb, L.connected ? addr_str(&L.pub) : "");
 	SB_Printf(&sb, ",\"rtt\":%d,\"party\":", L.rtt_ms);
 	if (L.in_party) {
@@ -446,7 +450,7 @@ static void update_state(void)
 	if (L.match_id) {
 		SB_Printf(&sb, "{\"id\":\"%llu\",\"playlist\":", (unsigned long long)L.match_id);
 		json_str(&sb, L.match_playlist);
-		SB_Printf(&sb, ",\"host\":%u,\"seats\":[", L.match_host);
+		SB_Printf(&sb, ",\"host\":%u,\"recorded\":%s,\"seats\":[", L.match_host, L.match_recorded ? "true" : "false");
 		for (int i = 0; i < L.nseats; i++) {
 			SB_Printf(&sb, "%s{\"id\":%u,\"slot\":%d,\"team\":%d,\"name\":", i ? "," : "", L.seats[i].id,
 			          L.seats[i].slot, L.seats[i].team);
@@ -729,6 +733,10 @@ static void apply_settings(void)
 
 static void ask_card(uint32_t id)
 {
+	if (STDB_Configured()) {
+		STDB_FetchCard(id);
+		return;
+	}
 	wbuf_t w;
 	w_start(&w, T_CARD);
 	w_u32(&w, id);
@@ -800,9 +808,14 @@ static void on_match(void)
 
 static void start_match(void)
 {
-	char buf[96];
+	char buf[128];
 	match_start_at = 0;
 	if (L.match_host == L.id) {
+		/* Ensure enough player slots even if coming from a 1-slot local Hub lounge
+		 * (cabinet_duel opens 8 slots so Hub bystanders can join queue or spectate).
+		 * Disconnect first so SV_SetupClientSlots can resize an active listen server. */
+		int slots = !strcmp(L.match_playlist, "cabinet_duel") ? 8 : (L.nseats > 2 ? L.nseats : 2);
+		Cbuf_AddText(va("disconnect\nmaxplayers %d\n", slots));
 		/* the mode's settings go in before the map loads, so the game's
 		 * rules see them from the first frame */
 		apply_settings();
@@ -814,9 +827,9 @@ static void start_match(void)
 			Cbuf_AddText(buf);
 		}
 	} else if (live_autoconnect->ivalue) {
-		/* the client resends its challenge every second until the host's
-		 * server is up */
-		snprintf(buf, sizeof(buf), "connect live:%u\n", L.match_host);
+		/* Stop any local listen server (e.g. hub_lounge) before connecting to the host;
+		 * the client resends its challenge every second until the host's server is up. */
+		snprintf(buf, sizeof(buf), "disconnect\nconnect live:%u\n", L.match_host);
 		Cbuf_AddText(buf);
 	}
 }
@@ -841,8 +854,12 @@ static void from_server(int type, rbuf_t *r)
 		L.welcomed_once = true;
 		L.last_welcome = now();
 		update_state();
-		if (first)
-			simple(T_PLAYLISTS);
+		if (first) {
+			if (STDB_Configured())
+				STDB_FetchPlaylists();
+			else
+				simple(T_PLAYLISTS);
+		}
 		if (first && live_onconnect->string[0]) {
 			Cbuf_AddText(live_onconnect->string);
 			Cbuf_AddText("\n");
@@ -1052,6 +1069,7 @@ static void from_server(int type, rbuf_t *r)
 		Str_Copy(L.match_map, map, sizeof(L.match_map));
 		L.match_id = id;
 		L.match_joined = L.match_over = false;
+		L.match_recorded = true;
 		L.match_lost = 0;
 		Str_Copy(L.match_playlist, pl, sizeof(L.match_playlist));
 		L.match_host = host;
@@ -1133,7 +1151,7 @@ static void from_peer(int type, rbuf_t *r, const struct sockaddr_in *from)
  * means it left. */
 static void match_frame(double t)
 {
-	if (!L.match_id || L.match_over || !game_probe || !L.connected)
+	if (!L.match_id || L.match_over || !game_probe || !Live_Connected())
 		return;
 	if (game_probe()) {
 		L.match_joined = true;
@@ -1148,10 +1166,17 @@ static void match_frame(double t)
 	}
 	if (t - L.match_lost < 10.0)
 		return;
-	wbuf_t w;
-	w_start(&w, T_MATCH_LEFT);
-	w_u64(&w, L.match_id);
-	send_server(&w);
+	if (STDB_Configured()) {
+		char args[48];
+		snprintf(args, sizeof(args), "[%llu]", (unsigned long long)L.match_id);
+		STDB_CallReducer("match_left", args);
+		STDB_PollStateNow();
+	} else {
+		wbuf_t w;
+		w_start(&w, T_MATCH_LEFT);
+		w_u64(&w, L.match_id);
+		send_server(&w);
+	}
 	L.match_over = true;
 	Con_Printf("live: left the match\n");
 	update_state();
@@ -1159,6 +1184,7 @@ static void match_frame(double t)
 
 void Live_Frame(void)
 {
+	STDB_Frame();
 	if (L.sock < 0)
 		return;
 	uint8_t buf[MAX_DGRAM + 64];
@@ -1199,7 +1225,7 @@ void Live_Frame(void)
 	match_frame(t);
 	if (L.cards_refresh_at && t >= L.cards_refresh_at) {
 		L.cards_refresh_at = 0;
-		if (L.connected)
+		if (Live_Connected())
 			ask_match_cards();
 	}
 }
@@ -1208,24 +1234,61 @@ void Live_Frame(void)
 
 bool Live_ReportSet(int result, int first_to, bool runback, const live_seat_report_t *seats, int n)
 {
-	if (!L.connected || !L.match_id || L.match_host != L.id || n <= 0 || n > MAX_SEATS)
+	if (!Live_Connected() || !L.match_id || L.match_host != L.id || n <= 0 || n > MAX_SEATS)
 		return false;
-	wbuf_t w;
-	w_start(&w, T_SET_REPORT);
-	w_u64(&w, L.match_id);
-	w_u8(&w, (unsigned)result);
-	w_u8(&w, (unsigned)first_to);
-	w_u8(&w, runback ? 1 : 0);
-	w_u8(&w, (unsigned)n);
-	for (int i = 0; i < n; i++) {
-		w_u32(&w, seats[i].id);
-		w_u8(&w, (unsigned)seats[i].slot);
-		w_u8(&w, (unsigned)seats[i].outcome);
-		w_u8(&w, seats[i].behind ? 1 : 0);
-		w_u8(&w, (unsigned)seats[i].games);
-		w_str(&w, seats[i].hero);
+	if (!L.match_recorded) {
+		/* Casual Hub Duel Cabinet sets do not update Fighter Cards. */
+		return true;
 	}
-	send_server(&w);
+	if (STDB_Configured()) {
+		json_t *sarr = JSON_New(JSON_ARRAY);
+		for (int i = 0; i < n; i++) {
+			json_t *s = JSON_New(JSON_OBJECT);
+			JSON_SetNumber(s, "id", (double)seats[i].id);
+			JSON_SetNumber(s, "slot", (double)seats[i].slot);
+			JSON_SetNumber(s, "outcome", (double)seats[i].outcome);
+			JSON_SetBool(s, "behind", seats[i].behind);
+			JSON_SetNumber(s, "games", (double)seats[i].games);
+			JSON_SetString(s, "hero", seats[i].hero);
+			JSON_Append(sarr, s);
+		}
+		strbuf_t ssb = {0};
+		JSON_Write(&ssb, sarr, -1);
+		JSON_Free(sarr);
+
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewNumber((double)L.match_id));
+		JSON_Append(args, JSON_NewNumber((double)result));
+		JSON_Append(args, JSON_NewNumber((double)first_to));
+		JSON_Append(args, JSON_NewBool(runback));
+		JSON_Append(args, JSON_NewString(ssb.data ? ssb.data : "[]"));
+		SB_Free(&ssb);
+
+		strbuf_t asb = {0};
+		JSON_Write(&asb, args, -1);
+		JSON_Free(args);
+		bool ok = STDB_CallReducer("set_report", asb.data);
+		SB_Free(&asb);
+		if (!ok)
+			return false;
+	} else {
+		wbuf_t w;
+		w_start(&w, T_SET_REPORT);
+		w_u64(&w, L.match_id);
+		w_u8(&w, (unsigned)result);
+		w_u8(&w, (unsigned)first_to);
+		w_u8(&w, runback ? 1 : 0);
+		w_u8(&w, (unsigned)n);
+		for (int i = 0; i < n; i++) {
+			w_u32(&w, seats[i].id);
+			w_u8(&w, (unsigned)seats[i].slot);
+			w_u8(&w, (unsigned)seats[i].outcome);
+			w_u8(&w, seats[i].behind ? 1 : 0);
+			w_u8(&w, (unsigned)seats[i].games);
+			w_str(&w, seats[i].hero);
+		}
+		send_server(&w);
+	}
 	L.sets_reported++;
 	/* the cards change with the set; ask again once the server has it */
 	L.cards_refresh_at = now() + 1.0;
@@ -1235,6 +1298,263 @@ bool Live_ReportSet(int result, int first_to, bool runback, const live_seat_repo
 
 uint64_t Live_MatchId(void) { return L.match_id; }
 uint32_t Live_MatchHost(void) { return L.match_host; }
+bool Live_MatchRecorded(void) { return L.match_recorded; }
+
+/* --- SpacetimeDB + --relay-only bridge -------------------------------------- */
+
+bool Live_RelayReady(void) { return L.connected && L.id != 0; }
+const char *Live_PublicAddr(void) { return L.connected ? addr_str(&L.pub) : ""; }
+int Live_RttMs(void) { return L.rtt_ms; }
+const char *Live_GameName(void) { return live_game && live_game->string[0] ? live_game->string : "bulwark"; }
+
+int Live_LanAddrs(char out[4][32])
+{
+	struct sockaddr_in lan;
+	if (!lan_endpoint(&lan))
+		return 0;
+	Str_Copy(out[0], addr_str(&lan), 32);
+	return 1;
+}
+
+int Live_Guests(char out[3][64])
+{
+	for (int i = 0; i < L.nguests && i < MAX_GUESTS; i++)
+		Str_Copy(out[i], L.guests[i], 64);
+	return L.nguests;
+}
+
+static bool parse_ipv4_port(const char *s, struct sockaddr_in *out)
+{
+	netadr_t a;
+	if (!s || !s[0] || !NET_StringToAdr(s, &a, 0) || a.type != NA_IP4 || !a.port)
+		return false;
+	memset(out, 0, sizeof(*out));
+	out->sin_family = AF_INET;
+	memcpy(&out->sin_addr, a.ip, 4);
+	out->sin_port = htons(a.port);
+	return true;
+}
+
+void Live_IntroducePeer(uint32_t id, const char *name, const char *pub_addr, const char *const *lan_addrs, int nlan)
+{
+	if (!id || id == L.id)
+		return;
+	peer_t *p = find_peer(id, true);
+	if (name && name[0])
+		Str_Copy(p->name, name, sizeof(p->name));
+	struct sockaddr_in pub;
+	if (parse_ipv4_port(pub_addr, &pub))
+		p->pub = pub;
+	p->nlan = 0;
+	for (int i = 0; i < nlan && i < 4; i++) {
+		struct sockaddr_in la;
+		if (parse_ipv4_port(lan_addrs[i], &la))
+			p->lan[p->nlan++] = la;
+	}
+	/* Symmetric punch nonce so both peers match without a central T_INTRODUCE. */
+	uint32_t lo = L.id < id ? L.id : id;
+	uint32_t hi = L.id < id ? id : L.id;
+	uint64_t nonce = ((uint64_t)lo << 32) | (uint64_t)hi;
+	nonce ^= 0x42574C5653544442ULL;
+	if (p->nonce != nonce) {
+		p->nonce = nonce;
+		if (!p->direct)
+			start_punch(p);
+	}
+}
+
+void Live_ApplyStdbCard(const char *json)
+{
+	if (json)
+		keep_card(json, strlen(json));
+}
+
+void Live_ApplyStdbPlaylists(const char *json)
+{
+	if (!json)
+		return;
+	size_t n = strlen(json);
+	if (n >= sizeof(L.playlists) || n < 2 || json[0] != '[' || json[n - 1] != ']')
+		return;
+	memcpy(L.playlists, json, n + 1);
+	update_state();
+}
+
+void Live_SetStdbError(const char *msg)
+{
+	if (!msg || !msg[0])
+		return;
+	Str_Copy(L.error, msg, sizeof(L.error));
+	L.error_seq++;
+	update_state();
+}
+
+void Live_ApplyStdbState(const char *json)
+{
+	char err[64];
+	json_t *root = JSON_Parse(json, err, sizeof(err));
+	if (!root || root->type != JSON_OBJECT) {
+		JSON_Free(root);
+		return;
+	}
+
+	/* party */
+	json_t *pt = JSON_Get(root, "party");
+	if (pt && pt->type == JSON_OBJECT) {
+		const char *code = JSON_GetString(pt, "code", "");
+		L.leader = (uint32_t)JSON_GetNumber(pt, "leader", 0);
+		L.max = (int)JSON_GetNumber(pt, "max", 2);
+		L.flags = (int)JSON_GetNumber(pt, "flags", 0);
+		Str_Copy(L.info, JSON_GetString(pt, "info", ""), sizeof(L.info));
+		L.nmembers = 0;
+		json_t *mems = JSON_Get(pt, "members");
+		if (mems && mems->type == JSON_ARRAY) {
+			JSON_FOREACH(jm, mems) {
+				if (L.nmembers >= MAX_MEMBERS)
+					break;
+				member_t m = {0};
+				m.id = (uint32_t)JSON_GetNumber(jm, "id", 0);
+				Str_Copy(m.name, JSON_GetString(jm, "name", ""), sizeof(m.name));
+				const char *pub = JSON_GetString(jm, "public", "");
+				parse_ipv4_port(pub, &m.pub);
+				const char *lan_ptrs[4];
+				int nlan = 0;
+				json_t *jlan = JSON_Get(jm, "lan");
+				if (jlan && jlan->type == JSON_ARRAY) {
+					JSON_FOREACH(jl, jlan) {
+						if (jl->type == JSON_STRING && jl->str && nlan < 4) {
+							lan_ptrs[nlan++] = jl->str;
+							if (parse_ipv4_port(jl->str, &m.lan[m.nlan]))
+								m.nlan++;
+						}
+					}
+				}
+				json_t *jg = JSON_Get(jm, "guests");
+				if (jg && jg->type == JSON_ARRAY) {
+					JSON_FOREACH(g, jg) {
+						if (g->type == JSON_STRING && g->str && m.nguests < MAX_GUESTS)
+							Str_Copy(m.guests[m.nguests++], g->str, sizeof(m.guests[0]));
+					}
+				}
+				L.members[L.nmembers++] = m;
+				Live_IntroducePeer(m.id, m.name, pub, lan_ptrs, nlan);
+			}
+		}
+		Str_Copy(L.code, code, sizeof(L.code));
+		L.in_party = true;
+		Cvar_SetDirect(live_party, L.code);
+	} else {
+		L.in_party = false;
+		L.code[0] = 0;
+		L.nmembers = 0;
+		Cvar_SetDirect(live_party, "");
+	}
+
+	/* invites */
+	L.ninvites = 0;
+	json_t *invs = JSON_Get(root, "invites");
+	if (invs && invs->type == JSON_ARRAY) {
+		JSON_FOREACH(ji, invs) {
+			if (L.ninvites >= MAX_INVITES)
+				break;
+			L.invites[L.ninvites].from = (uint32_t)JSON_GetNumber(ji, "from", 0);
+			Str_Copy(L.invites[L.ninvites].name, JSON_GetString(ji, "name", ""), sizeof(L.invites[0].name));
+			Str_Copy(L.invites[L.ninvites].code, JSON_GetString(ji, "code", ""), sizeof(L.invites[0].code));
+			L.ninvites++;
+		}
+	}
+
+	/* queue */
+	json_t *jq = JSON_Get(root, "queue");
+	if (jq && jq->type == JSON_OBJECT) {
+		L.queued = true;
+		Str_Copy(L.playlist, JSON_GetString(jq, "playlist", ""), sizeof(L.playlist));
+		L.stage = (int)JSON_GetNumber(jq, "stage", 0);
+		L.waited = (int)JSON_GetNumber(jq, "waited", 0);
+		L.searching = (int)JSON_GetNumber(jq, "searching", 0);
+	} else {
+		L.queued = false;
+	}
+
+	/* match */
+	bool new_match = false;
+	json_t *jm = JSON_Get(root, "match");
+	if (jm && jm->type == JSON_OBJECT) {
+		json_t *jid = JSON_Get(jm, "id");
+		uint64_t id = 0;
+		if (jid && jid->type == JSON_NUMBER && jid->str)
+			id = strtoull(jid->str, NULL, 10);
+		else if (jid && jid->type == JSON_NUMBER)
+			id = (uint64_t)jid->num;
+		else if (jid && jid->type == JSON_STRING && jid->str)
+			id = strtoull(jid->str, NULL, 10);
+
+		if (id) {
+			L.nseats = 0;
+			json_t *jseats = JSON_Get(jm, "seats");
+			if (jseats && jseats->type == JSON_ARRAY) {
+				JSON_FOREACH(js, jseats) {
+					if (L.nseats >= MAX_SEATS)
+						break;
+					uint32_t sid = (uint32_t)JSON_GetNumber(js, "id", 0);
+					const char *sname = JSON_GetString(js, "name", "");
+					const char *pub = JSON_GetString(js, "public", "");
+					const char *lan_ptrs[4];
+					int nlan = 0;
+					json_t *jlan = JSON_Get(js, "lan");
+					if (jlan && jlan->type == JSON_ARRAY) {
+						JSON_FOREACH(jl, jlan) {
+							if (jl->type == JSON_STRING && jl->str && nlan < 4)
+								lan_ptrs[nlan++] = jl->str;
+						}
+					}
+					L.seats[L.nseats].id = sid;
+					L.seats[L.nseats].slot = (int)JSON_GetNumber(js, "slot", 0);
+					L.seats[L.nseats].team = (int)JSON_GetNumber(js, "team", 0);
+					Str_Copy(L.seats[L.nseats].name, sname, sizeof(L.seats[0].name));
+					L.nseats++;
+					Live_IntroducePeer(sid, sname, pub, lan_ptrs, nlan);
+				}
+			}
+
+			if (id != L.match_id) {
+				const char *map = JSON_GetString(jm, "map", "");
+				char clean_map[sizeof(L.match_map)];
+				Str_Copy(clean_map, map, sizeof(clean_map));
+				if (clean_map[0] &&
+				    (!ident_ok(clean_map, "-./") || strstr(clean_map, "..") || clean_map[0] == '/' || clean_map[0] == '.'))
+					clean_map[0] = 0;
+
+				L.nsettings = 0;
+				json_t *jset = JSON_Get(jm, "settings");
+				if (jset && jset->type == JSON_OBJECT) {
+					JSON_FOREACH(kv, jset) {
+						if (L.nsettings < MAX_SETTINGS && kv->key && kv->type == JSON_STRING && kv->str) {
+							Str_Copy(L.settings[L.nsettings].key, kv->key, sizeof(L.settings[0].key));
+							Str_Copy(L.settings[L.nsettings].value, kv->str, sizeof(L.settings[0].value));
+							L.nsettings++;
+						}
+					}
+				}
+				Str_Copy(L.match_mode, JSON_GetString(jm, "mode", ""), sizeof(L.match_mode));
+				Str_Copy(L.match_map, clean_map, sizeof(L.match_map));
+				Str_Copy(L.match_playlist, JSON_GetString(jm, "playlist", ""), sizeof(L.match_playlist));
+				L.match_id = id;
+				L.match_host = (uint32_t)JSON_GetNumber(jm, "host", 0);
+				L.match_recorded = JSON_GetBool(jm, "recorded", true);
+				L.match_joined = L.match_over = false;
+				L.match_lost = 0;
+				L.queued = false;
+				new_match = true;
+			}
+		}
+	}
+
+	update_state();
+	if (new_match)
+		on_match();
+	JSON_Free(root);
+}
 
 /* --- game and lobby streams ------------------------------------------------- */
 
@@ -1274,8 +1594,8 @@ size_t Live_GetLobby(void *buf, size_t bufsize, uint32_t *from)
 	return pop(&L.lobby, buf, bufsize, from, &port);
 }
 
-bool Live_Connected(void) { return L.connected; }
-bool Live_Configured(void) { return live_server && live_server->string[0]; }
+bool Live_Connected(void) { return STDB_Configured() ? (L.connected && STDB_Registered()) : L.connected; }
+bool Live_Configured(void) { return (live_server && live_server->string[0]) || STDB_Configured(); }
 uint32_t Live_MyId(void) { return L.connected ? L.id : 0; }
 const char *Live_PartyCode(void) { return L.in_party ? L.code : ""; }
 uint32_t Live_PartyLeader(void) { return L.in_party ? L.leader : 0; }
@@ -1284,7 +1604,7 @@ uint32_t Live_PartyLeader(void) { return L.in_party ? L.leader : 0; }
 
 static bool need(void)
 {
-	if (L.connected)
+	if (Live_Connected())
 		return true;
 	Con_Printf("not connected to Bulwark Live (live_connect)\n");
 	return false;
@@ -1301,8 +1621,11 @@ static void Connect_f(int argc, const char **argv)
 {
 	const char *server = argc > 1 ? argv[1] : live_server->string;
 	netadr_t a;
+	if (STDB_Configured() && !STDB_Connected())
+		STDB_Connect();
 	if (!server[0]) {
-		Con_Printf("usage: live_connect <host[:port]> (or set live_server)\n");
+		if (!STDB_Configured())
+			Con_Printf("usage: live_connect <host[:port]> (or set live_server)\n");
 		return;
 	}
 	if (!NET_StringToAdr(server, &a, 27950) || a.type != NA_IP4) {
@@ -1329,6 +1652,8 @@ static void Connect_f(int argc, const char **argv)
 static void Disconnect_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
+	if (STDB_Connected())
+		STDB_Disconnect();
 	if (L.have_server)
 		simple(T_BYE);
 	if (L.sock >= 0)
@@ -1343,25 +1668,52 @@ static void Disconnect_f(int argc, const char **argv)
 
 static void Party_f(int argc, const char **argv)
 {
-	wbuf_t w;
+	int maxm = argc > 1 ? atoi(argv[1]) : 4;
+	int fl = argc > 2 ? atoi(argv[2]) : 1;
+	const char *info = argc > 3 ? argv[3] : "";
 	if (!need())
 		return;
+	if (STDB_Configured()) {
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewNumber((double)maxm));
+		JSON_Append(args, JSON_NewNumber((double)fl));
+		JSON_Append(args, JSON_NewString(info));
+		strbuf_t sb = {0};
+		JSON_Write(&sb, args, -1);
+		STDB_CallReducer("party_create", sb.data);
+		STDB_PollStateNow();
+		SB_Free(&sb);
+		JSON_Free(args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_PARTY_CREATE);
-	w_u8(&w, (unsigned)(argc > 1 ? atoi(argv[1]) : 4));
-	w_u8(&w, (unsigned)(argc > 2 ? atoi(argv[2]) : 1));
-	w_str(&w, argc > 3 ? argv[3] : "");
+	w_u8(&w, (unsigned)maxm);
+	w_u8(&w, (unsigned)fl);
+	w_str(&w, info);
 	send_server(&w);
 }
 
 static void Join_f(int argc, const char **argv)
 {
-	wbuf_t w;
 	if (argc < 2) {
 		Con_Printf("usage: live_join <room code>\n");
 		return;
 	}
 	if (!need())
 		return;
+	if (STDB_Configured()) {
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewString(argv[1]));
+		strbuf_t sb = {0};
+		JSON_Write(&sb, args, -1);
+		STDB_CallReducer("party_join", sb.data);
+		STDB_PollStateNow();
+		SB_Free(&sb);
+		JSON_Free(args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_PARTY_JOIN);
 	w_str(&w, argv[1]);
 	send_server(&w);
@@ -1370,83 +1722,156 @@ static void Join_f(int argc, const char **argv)
 static void Leave_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
-	if (need())
-		simple(T_PARTY_LEAVE);
+	if (!need())
+		return;
+	if (STDB_Configured()) {
+		STDB_CallReducer("party_leave", "[]");
+		STDB_PollStateNow();
+		return;
+	}
+	simple(T_PARTY_LEAVE);
 }
 
 static void Open_f(int argc, const char **argv)
 {
-	wbuf_t w;
 	if (argc < 2) {
 		Con_Printf("usage: live_open <0|1> [info]  (1: anyone with the code may join)\n");
 		return;
 	}
 	if (!need())
 		return;
+	int fl = atoi(argv[1]);
+	const char *info = argc > 2 ? argv[2] : L.info;
+	if (STDB_Configured()) {
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewNumber((double)fl));
+		JSON_Append(args, JSON_NewString(info));
+		strbuf_t sb = {0};
+		JSON_Write(&sb, args, -1);
+		STDB_CallReducer("party_set", sb.data);
+		STDB_PollStateNow();
+		SB_Free(&sb);
+		JSON_Free(args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_PARTY_SET);
-	w_u8(&w, (unsigned)atoi(argv[1]));
-	w_str(&w, argc > 2 ? argv[2] : L.info);
+	w_u8(&w, (unsigned)fl);
+	w_str(&w, info);
 	send_server(&w);
 }
 
 static void Invite_f(int argc, const char **argv)
 {
-	wbuf_t w;
 	if (argc < 2) {
 		Con_Printf("usage: live_invite <player id> (see live_list)\n");
 		return;
 	}
 	if (!need())
 		return;
+	uint32_t pid = (uint32_t)strtoul(argv[1], NULL, 10);
+	if (STDB_Configured()) {
+		char args[32];
+		snprintf(args, sizeof(args), "[%u]", pid);
+		STDB_CallReducer("invite", args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_INVITE);
-	w_u32(&w, (uint32_t)strtoul(argv[1], NULL, 10));
+	w_u32(&w, pid);
 	send_server(&w);
 }
 
 static void List_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
-	if (need())
-		simple(T_LIST);
+	if (!need())
+		return;
+	if (STDB_Configured()) {
+		const stdb_avatar_t *avs = NULL;
+		int n = STDB_Avatars(&avs);
+		Con_Printf("%d player%s in current hub room:\n", n, n == 1 ? "" : "s");
+		for (int i = 0; i < n; i++)
+			Con_Printf("  %10u  %s%s%s%-24s (room %llu)\n", avs[i].relay_id, avs[i].club_tag[0] ? "[" : "",
+			           avs[i].club_tag, avs[i].club_tag[0] ? "] " : "", avs[i].name,
+			           (unsigned long long)avs[i].room_id);
+		return;
+	}
+	simple(T_LIST);
 }
 
 static void Queue_f(int argc, const char **argv)
 {
-	wbuf_t w;
 	if (argc < 2) {
 		Con_Printf("usage: live_queue <playlist> [seniority]\n");
 		return;
 	}
 	if (!need())
 		return;
+	uint32_t sen = (uint32_t)(argc > 2 ? strtoul(argv[2], NULL, 10) : 0);
+	if (STDB_Configured()) {
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewString(argv[1]));
+		JSON_Append(args, JSON_NewNumber((double)sen));
+		strbuf_t sb = {0};
+		JSON_Write(&sb, args, -1);
+		STDB_CallReducer("queue", sb.data);
+		STDB_PollStateNow();
+		SB_Free(&sb);
+		JSON_Free(args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_QUEUE);
 	w_str(&w, argv[1]);
-	w_u32(&w, (uint32_t)(argc > 2 ? strtoul(argv[2], NULL, 10) : 1));
+	w_u32(&w, sen ? sen : 1);
 	send_server(&w);
 }
 
 static void Cancel_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
-	if (need())
-		simple(T_QUEUE_CANCEL);
+	if (!need())
+		return;
+	if (STDB_Configured()) {
+		STDB_CallReducer("queue_cancel", "[]");
+		STDB_PollStateNow();
+		return;
+	}
+	simple(T_QUEUE_CANCEL);
 }
 
 static void Playlists_f(int argc, const char **argv)
 {
 	(void)argc;
 	(void)argv;
-	if (need())
-		simple(T_PLAYLISTS);
+	if (!need())
+		return;
+	if (STDB_Configured()) {
+		STDB_FetchPlaylists();
+		return;
+	}
+	simple(T_PLAYLISTS);
 }
 
 static void SetStatus_f(int argc, const char **argv)
 {
-	wbuf_t w;
 	if (!need())
 		return;
+	const char *st = argc > 1 ? argv[1] : "";
+	if (STDB_Configured()) {
+		json_t *args = JSON_New(JSON_ARRAY);
+		JSON_Append(args, JSON_NewString(st));
+		strbuf_t sb = {0};
+		JSON_Write(&sb, args, -1);
+		STDB_CallReducer("set_status", sb.data);
+		SB_Free(&sb);
+		JSON_Free(args);
+		return;
+	}
+	wbuf_t w;
 	w_start(&w, T_STATUS);
-	w_str(&w, argc > 1 ? argv[1] : "");
+	w_str(&w, st);
 	send_server(&w);
 }
 
@@ -1481,12 +1906,12 @@ static void Status_f(int argc, const char **argv)
 {
 	(void)argc, (void)argv;
 	update_state();
-	if (!L.have_server) {
+	if (!L.have_server && !STDB_Configured()) {
 		Con_Printf("not connected to Bulwark Live\n");
 		return;
 	}
-	Con_Printf("live: %s, id %u, public %s, %d ms\n", L.connected ? "connected" : "connecting", L.id,
-	           addr_str(&L.pub), L.rtt_ms);
+	Con_Printf("live: %s%s, id %u, public %s, %d ms\n", Live_Connected() ? "connected" : "connecting",
+	           STDB_Configured() ? " (stdb+relay)" : "", L.id, addr_str(&L.pub), L.rtt_ms);
 	if (L.in_party) {
 		Con_Printf("party %s, %d of %d, %s\n", L.code, L.nmembers, L.max, L.flags & 1 ? "open" : "invite only");
 		for (int i = 0; i < L.nmembers; i++) {
@@ -1549,11 +1974,13 @@ void Live_Init(void)
 	Cmd_AddD("live_status", Status_f, "Show Bulwark Live state");
 	Cmd_AddD("live_card", Card_f, "Ask for a player's fighter card (id, or none for your own); it goes into live_state");
 	Cmd_AddD("live_peers", Peers_f, "Show paths to other players (direct or relayed)");
+	STDB_Init();
 	update_state();
 }
 
 void Live_Shutdown(void)
 {
+	STDB_Shutdown();
 	if (L.have_server)
 		simple(T_BYE);
 	if (L.sock >= 0)

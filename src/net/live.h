@@ -53,9 +53,23 @@ typedef struct {
 bool Live_ReportSet(int result, int first_to, bool runback, const live_seat_report_t *seats, int n);
 uint64_t Live_MatchId(void);
 uint32_t Live_MatchHost(void);
+bool Live_MatchRecorded(void);
 
 /* the pre-game lobby's stream (virtual port 1) */
 bool Live_SendLobby(uint32_t peer, const void *data, size_t len);
 size_t Live_GetLobby(void *buf, size_t bufsize, uint32_t *from);
+
+/* SpacetimeDB + --relay-only bridge hooks (used by src/net/stdb.c) */
+bool Live_RelayReady(void);
+const char *Live_PublicAddr(void);
+int Live_LanAddrs(char out[4][32]);
+int Live_RttMs(void);
+int Live_Guests(char out[3][64]);
+const char *Live_GameName(void);
+void Live_IntroducePeer(uint32_t id, const char *name, const char *pub_addr, const char *const *lan_addrs, int nlan);
+void Live_ApplyStdbState(const char *json);
+void Live_ApplyStdbCard(const char *json);
+void Live_ApplyStdbPlaylists(const char *json);
+void Live_SetStdbError(const char *msg);
 
 #endif

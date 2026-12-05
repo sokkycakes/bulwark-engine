@@ -1287,6 +1287,87 @@ static void SbQuery_f(int argc, const char **argv)
 	SB_Free(&out);
 }
 
+static void clean_kiosk_field(char *dst, size_t dstsz, const char *src)
+{
+	size_t o = 0;
+	for (; src && *src && o + 1 < dstsz; src++) {
+		unsigned char c = (unsigned char)*src;
+		dst[o++] = (c == '|' || c == '\n' || c == '\r') ? ' ' : (char)c;
+	}
+	dst[o] = 0;
+}
+
+void CL_MasterRefreshHub(void)
+{
+	sb_refresh("all");
+}
+
+void CL_MasterSyncHubKiosks(void)
+{
+	static cvar_t *cv_kiosk[4];
+	if (!cv_kiosk[0]) {
+		for (int i = 0; i < 4; i++) {
+			char cname[24];
+			snprintf(cname, sizeof(cname), "hub_kiosk_%d", i);
+			cv_kiosk[i] = Cvar_Get(cname, "", CVAR_READONLY | CVAR_NOSAVE,
+			                       "Live nearby dedicated server kiosk (addr|name|map|mode|players|max|ping)");
+		}
+	}
+
+	const char *game = Cvar_String("com_protocolname");
+	int best[4] = {-1, -1, -1, -1};
+	int nbest = 0;
+
+	for (int i = 0; i < numhosts; i++) {
+		const host_t *h = &hosts[i];
+		if (h->ping < 0)
+			continue;
+		if (h->game[0] && game[0] && Str_ICmp(h->game, game))
+			continue;
+		/* Exclude local Hub lounges and title backdrop maps from dedicated server kiosks */
+		char gt[32];
+		ikey(h->info, "g_gametype", gt, sizeof(gt));
+		if (!Str_ICmp(h->map, "hub_lounge") || !Str_ICmp(gt, "hub") ||
+		    !Str_NICmp(h->map, "background", 10) || !Str_ICmp(gt, "singleplayer"))
+			continue;
+
+		/* Insertion sort into top 4 by lowest ping (tie-break: more human players first) */
+		int pos = nbest;
+		while (pos > 0) {
+			const host_t *prev = &hosts[best[pos - 1]];
+			bool better = (h->ping < prev->ping) ||
+			              (h->ping == prev->ping && (h->players - h->bots) > (prev->players - prev->bots));
+			if (!better)
+				break;
+			if (pos < 4)
+				best[pos] = best[pos - 1];
+			pos--;
+		}
+		if (pos < 4) {
+			best[pos] = i;
+			if (nbest < 4)
+				nbest++;
+		}
+	}
+
+	for (int k = 0; k < 4; k++) {
+		if (k < nbest) {
+			const host_t *h = &hosts[best[k]];
+			char nm[64], mp[64], gt[32], line[256];
+			const char *addr = NET_AdrToString(&h->adr);
+			clean_kiosk_field(nm, sizeof(nm), h->name[0] ? h->name : addr);
+			clean_kiosk_field(mp, sizeof(mp), h->map[0] ? h->map : "?");
+			ikey(h->info, "g_gametype", gt, sizeof(gt));
+			clean_kiosk_field(gt, sizeof(gt), gt[0] ? gt : "duel");
+			snprintf(line, sizeof(line), "%s|%s|%s|%s|%d|%d|%d", addr, nm, mp, gt,
+			         BW_MAX(0, h->players - h->bots), h->maxplayers, h->ping);
+			Cvar_SetDirect(cv_kiosk[k], line);
+		} else {
+			Cvar_SetDirect(cv_kiosk[k], "");
+		}
+	}
+}
+
 static void CL_InitServerBrowser(void)
 {
 	sb_favorites = Cvar_Get("sb_favorites", "", CVAR_ARCHIVE, "The server browser's favourite servers (ip:port, space separated)");

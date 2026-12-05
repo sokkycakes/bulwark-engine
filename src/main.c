@@ -10,6 +10,7 @@
 
 #include "client/client.h"
 #include "client/console.h"
+#include "client/hub.h"
 #include "client/lobby.h"
 #include "client/vid.h"
 #include "common/cmd.h"
@@ -218,6 +219,7 @@ static bool Host_Frame(void)
 	HS(2);
 	CL_Frame(gdt);
 	Lobby_Frame();
+	Hub_Frame(dt);
 	WC_Frame();
 	HS(3);
 	R_BeginFrame();
@@ -285,6 +287,7 @@ static void Host_Shutdown(void)
 	if (sv.active)
 		SV_DropClients("server shut down");
 	SV_Shutdown();
+	Hub_Shutdown();
 	Live_Shutdown();
 	QC_URIDrain(3);
 	UI_Shutdown();
@@ -455,6 +458,7 @@ int main(int argc, char **argv)
 	UI_InitQC();
 	WC_Init();
 	Lobby_Init();
+	Hub_Init();
 	Cmd_Add("quit", Quit_f);
 	Cmd_AddD("exit", Quit_f, "Quit the game");
 	cvar_t *fps_max = Cvar_Get("fps_max", "0", CVAR_ARCHIVE, "Frame rate cap, 0 for none");

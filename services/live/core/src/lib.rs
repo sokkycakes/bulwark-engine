@@ -3,6 +3,7 @@
 //! wire format (docs/spec/live.md). Original code, ISC licence.
 
 pub mod code;
+pub mod hub;
 pub mod matcher;
 pub mod party;
 pub mod playlist;

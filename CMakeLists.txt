@@ -124,6 +124,7 @@ add_library(bwnet STATIC
 	src/net/net.c
 	src/net/http.c
 	src/net/live.c
+	src/net/stdb.c
 	src/net/pkg.c
 	src/net/netchan.c)
 target_link_libraries(bwnet PUBLIC bwcommon Threads::Threads ${CMAKE_DL_LIBS})
@@ -283,6 +284,8 @@ if(NOT BULWARK_CONSOLE AND NOT BULWARK_WEB)
 	if(BW_PYTHON3)
 		add_test(NAME serverbrowser-master COMMAND ${BW_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/serverbrowser/master_test.py)
 	endif()
+	add_executable(stdbtest tests/live/stdbtest.c)
+	target_link_libraries(stdbtest bwnet)
 	add_test(NAME scene COMMAND scenetest ${CMAKE_SOURCE_DIR}/tests/scene)
 
 	add_executable(ftewtest tests/ftew/ftewtest.c src/server/bspfile.c src/server/bsp_source.c src/server/bsp_props.c)
@@ -395,6 +398,7 @@ add_library(bwclient STATIC
 	src/client/cl_dedlaunch.c
 	src/client/cl_webcore.c
 	src/client/cl_setflow.c
+	src/client/cl_hub.c
 	src/client/cl_chat.c
 	src/client/cl_tp.c
 	src/client/cl_seat.c

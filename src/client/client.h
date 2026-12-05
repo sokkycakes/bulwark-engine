@@ -329,6 +329,9 @@ bool WC_KeyEvent(int key, bool down, int unicode);
 void WC_SetStartsGame(bool starts);
 void WC_ClientGameShutdown(void);
 void WC_OpenPage(const char *url);
+void WC_OpenHubMenu(const char *tab, const char *arg);
+void WC_ToggleHubMenu(void);
+void WC_CloseHubMenu(void);
 
 /* cl_setflow.c: the match flow around Bulwark Live sets */
 void SF_Init(void);
@@ -340,6 +343,8 @@ extern const qc_builtin_t cl_webcore_builtins[];
 void CL_HostcacheRefresh(bool purge);
 int CL_HostcacheCount(void);
 const char *CL_HostcacheField(int n, const char *key, char *out, size_t size);
+void CL_MasterRefreshHub(void);
+void CL_MasterSyncHubKiosks(void);
 void CL_HostcacheSort(const char *key, bool descending);
 
 /* cl_voip.c */
