@@ -32,6 +32,7 @@ void R_PrecacheModel(int index); /* cl.models[index] was just named */
 bool R_ModelBounds(int index, float *mins, float *maxs);
 void R_ClearMap(void);
 void R_NewMap(void);             /* cl.world is loaded */
+void R_ApplyTextureMode(void);   /* re-apply gl_texturemode to loaded world/model textures */
 
 /* particle effects by their index in cl.particles */
 void R_PointParticles(int index, const float *org, const float *dir, float count);

@@ -1,0 +1,10 @@
+{
+	cull disable
+	surfaceparm trans
+	{
+		map textures/vfx/senko_guard/barrier.png
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen vertex
+	}
+}

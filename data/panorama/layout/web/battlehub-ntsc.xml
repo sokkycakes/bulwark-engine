@@ -1,0 +1,103 @@
+<!--
+	NTSC Battle Hub UI test (Figma frame "NTSC battle hub" 204:3, 640x480).
+	Laid out at 480 design lines pixelated (bwdesignheight="480" bwpixelated="1")
+	so the 2x 9-slice pixel-art panels and 16px pixel fonts stay razor-sharp.
+	Open in-engine via: exec panorama/battlehub-ntsc.cfg
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/battlehub-ntsc.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/battlehub-ntsc.js" />
+	</scripts>
+
+	<Panel id="BattleHubScreen" class="screen" bwdesignheight="480" bwpixelated="1">
+		<Panel id="NtscStage" class="ntsc-stage">
+			<!-- Top-left 9-slice dialog window (Figma Group 10 / 206:175: 48, 38, 248x102) -->
+			<Panel id="FontTestBox" class="ns-panel font-test-box">
+				<Panel class="ns-bg" hittest="false">
+					<Panel class="ns-row-top" hittest="false">
+						<Panel class="ns-tl" hittest="false" />
+						<Panel class="ns-t" hittest="false" />
+						<Panel class="ns-tr" hittest="false" />
+					</Panel>
+					<Panel class="ns-row-mid" hittest="false">
+						<Panel class="ns-l" hittest="false" />
+						<Panel class="ns-c" hittest="false" />
+						<Panel class="ns-r" hittest="false" />
+					</Panel>
+					<Panel class="ns-row-bot" hittest="false">
+						<Panel class="ns-bl" hittest="false" />
+						<Panel class="ns-b" hittest="false" />
+						<Panel class="ns-br" hittest="false" />
+					</Panel>
+				</Panel>
+
+				<!-- Text block at (+12, +6) inside panel (Figma 206:176: 60, 44) -->
+				<Panel id="FontTestText" class="font-test-text" hittest="false" />
+			</Panel>
+
+			<!-- Bottom centered 9-slice dock (Figma 206:217: 64, 382, 512x180, clipped at y=480) -->
+			<Panel id="BottomDock" class="ns-panel bottom-dock">
+				<Panel class="ns-bg" hittest="false">
+					<Panel class="ns-row-top" hittest="false">
+						<Panel class="ns-tl" hittest="false" />
+						<Panel class="ns-t" hittest="false" />
+						<Panel class="ns-tr" hittest="false" />
+					</Panel>
+					<Panel class="ns-row-mid" hittest="false">
+						<Panel class="ns-l" hittest="false" />
+						<Panel class="ns-c" hittest="false" />
+						<Panel class="ns-r" hittest="false" />
+					</Panel>
+					<Panel class="ns-row-bot" hittest="false">
+						<Panel class="ns-bl" hittest="false" />
+						<Panel class="ns-b" hittest="false" />
+						<Panel class="ns-br" hittest="false" />
+					</Panel>
+				</Panel>
+
+				<!-- 3 x 9-slice buttons inside dock (Figma 206:228, 206:246, 206:256: 86x37, gap 4px) -->
+				<Panel class="dock-btn-row">
+					<Button id="DockBtn0" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(0)">
+						<Panel class="ns-bg" hittest="false">
+							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+						</Panel>
+					</Button>
+					<Button id="DockBtn1" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(1)">
+						<Panel class="ns-bg" hittest="false">
+							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+						</Panel>
+					</Button>
+					<Button id="DockBtn2" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(2)">
+						<Panel class="ns-bg" hittest="false">
+							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+						</Panel>
+					</Button>
+				</Panel>
+			</Panel>
+
+			<!-- Toggleable NTSC Safe Area overlay (click Button 1 or ui_post <view> toggle_safe) -->
+			<Panel id="SafeArea" class="safe-area hidden" hittest="false">
+				<Panel class="safe-90" hittest="false">
+					<Label class="safe-lbl safe-lbl-90" text="90% ACTION SAFE" hittest="false" />
+				</Panel>
+				<Panel class="safe-85" hittest="false">
+					<Label class="safe-lbl safe-lbl-85" text="85% XBOX TITLE SAFE" hittest="false" />
+				</Panel>
+				<Panel class="safe-80" hittest="false">
+					<Label class="safe-lbl safe-lbl-80" text="80% CRT TITLE SAFE" hittest="false" />
+				</Panel>
+				<Panel class="safe-cross-h" hittest="false" />
+				<Panel class="safe-cross-v" hittest="false" />
+			</Panel>
+		</Panel>
+	</Panel>
+</root>

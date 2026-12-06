@@ -1460,6 +1460,16 @@ JSValue style_set_property(JSContext* ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
+JSValue style_set_background_color(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv)
+{
+    return style_set_property(ctx, this_val, argc, argv, "background-color");
+}
+
+JSValue style_set_color(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv)
+{
+    return style_set_property(ctx, this_val, argc, argv, "color");
+}
+
 JSValue style_set_background_image(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv)
 {
     return style_set_property(ctx, this_val, argc, argv, "background-image");
@@ -1663,6 +1673,10 @@ JSValue dollar_create_panel(JSContext* ctx, JSValueConst /*this_val*/, int argc,
                  "placeholder",
                  "tooltip",
                  "onactivate",
+                 "min",
+                 "max",
+                 "value",
+                 "scaling",
              })
         {
             JSValue value = JS_GetPropertyStr(ctx, argv[3], key);
@@ -2252,6 +2266,8 @@ bool PanoramaRuntime::initialize_with_script_contexts(
     style_def.class_name = "PanelStyle";
     JS_NewClass(impl->rt, impl->style_class_id, &style_def);
     JSValue style_proto = JS_NewObject(ctx);
+    define_accessor(ctx, style_proto, "backgroundColor", style_get_empty, style_set_background_color);
+    define_accessor(ctx, style_proto, "color", style_get_empty, style_set_color);
     define_accessor(ctx, style_proto, "backgroundImage", style_get_empty, style_set_background_image);
     define_accessor(ctx, style_proto, "backgroundPosition", style_get_empty, style_set_background_position);
     define_accessor(ctx, style_proto, "backgroundSize", style_get_empty, style_set_background_size);

@@ -479,6 +479,102 @@ static void function_ends(qcprogs_t *p)
 }
 #endif
 
+#ifndef BW_LOWMEM
+/* 32-bit statements can encode any 32-bit operand, so validate every global
+ * index and relative jump target before running (or fusing) them. */
+static bool validate_stmt32(const qcprogs_t *p, uint32_t ng, const char *name)
+{
+	int n = p->numstatements;
+	for (int i = 0; i < n; i++) {
+		const qcstatement_t *st = &p->statements[i];
+		bool check_a = false, check_b = false, check_c = false;
+		int jump_op = 0; /* 1=a, 2=b, 3=c */
+		switch (st->op) {
+		case OP_DONE:
+		case QCOP_BAD:
+		case QCOP_END:
+			break;
+		case OP_GOTO:
+			jump_op = 1;
+			break;
+		case OP_IF: case OP_IFNOT: case OP_IF_F: case OP_IFNOT_F:
+		case OP_IFS: case OP_IFNOTS:
+		case OP_SWITCH_F: case OP_SWITCH_V: case OP_SWITCH_S:
+		case OP_SWITCH_E: case OP_SWITCH_FNC: case OP_SWITCH_I:
+		case OP_CASE:
+			check_a = true;
+			jump_op = 2;
+			break;
+		case OP_CASERANGE:
+			check_a = true;
+			check_b = true;
+			jump_op = 3;
+			break;
+		case OP_BOUNDCHECK:
+			check_a = true;
+			break;
+		case OP_LOADA_F: case OP_LOADA_V: case OP_LOADA_S: case OP_LOADA_ENT:
+		case OP_LOADA_FLD: case OP_LOADA_FNC: case OP_LOADA_I: case OP_LOADA_I64:
+		case OP_GLOBALADDRESS:
+			if (st->a > ng) {
+				Con_Printf("%s: statement %d global base %u out of range (%u)\n", name, i, (unsigned)st->a, ng);
+				return false;
+			}
+			check_b = true;
+			check_c = true;
+			break;
+		case OP_CALL0: case OP_CALL1: case OP_CALL2: case OP_CALL3: case OP_CALL4:
+		case OP_CALL5: case OP_CALL6: case OP_CALL7: case OP_CALL8:
+		case OP_RETURN:
+			check_a = true;
+			break;
+		case OP_CALL1H:
+			check_a = true;
+			check_b = true;
+			break;
+		case OP_STORE_F: case OP_STORE_V: case OP_STORE_S: case OP_STORE_ENT:
+		case OP_STORE_FLD: case OP_STORE_FNC: case OP_STORE_I: case OP_STORE_P:
+		case OP_STORE_I64: case OP_STORE_IF: case OP_STORE_FI:
+		case OP_STATE: case OP_THINKTIME:
+			check_a = true;
+			check_b = true;
+			break;
+		case OP_NOT_F: case OP_NOT_V: case OP_NOT_S: case OP_NOT_ENT:
+		case OP_NOT_FNC: case OP_NOT_I:
+		case OP_CONV_IF: case OP_CONV_FI: case OP_CONV_UI64: case OP_CONV_II64:
+		case OP_CONV_I64I: case OP_CONV_FD: case OP_CONV_DF: case OP_CONV_I64F:
+		case OP_CONV_FI64: case OP_CONV_I64D: case OP_CONV_DI64:
+		case OP_RAND1: case OP_RANDV1:
+			check_a = true;
+			check_c = true;
+			break;
+		case OP_RAND0: case OP_RANDV0:
+			check_c = true;
+			break;
+		default:
+			check_a = true;
+			check_b = true;
+			check_c = true;
+			break;
+		}
+		if ((check_a && st->a >= ng) || (check_b && st->b >= ng) || (check_c && st->c >= ng)) {
+			Con_Printf("%s: statement %d (op %u) operand out of range (%u, %u, %u >= %u)\n",
+			           name, i, (unsigned)st->op, (unsigned)st->a, (unsigned)st->b, (unsigned)st->c, ng);
+			return false;
+		}
+		if (jump_op) {
+			int32_t off = (int32_t)(jump_op == 1 ? st->a : jump_op == 2 ? st->b : st->c);
+			int64_t dst = (int64_t)i + off;
+			if (dst < 0 || dst > n) {
+				Con_Printf("%s: statement %d (op %u) jump %d out of range\n", name, i, (unsigned)st->op, (int)off);
+				return false;
+			}
+		}
+	}
+	return true;
+}
+#endif
+
 static bool parse_progs(qcprogs_t *p, const char *name, const void *data, size_t size)
 {
 	progs_header_t *h = &p->hdr;
@@ -562,6 +658,10 @@ static bool parse_progs(qcprogs_t *p, const char *name, const void *data, size_t
 		Con_Printf("%s: %d statements have unknown opcodes\n", name, badops);
 	/* running off the end of the code stops with an error */
 	p->statements[h->numstatements].op = QCOP_END;
+#ifndef BW_LOWMEM
+	if (p->stmt32 && !validate_stmt32(p, (uint32_t)h->numglobals, name))
+		return false;
+#endif
 	fuse_statements(p);
 
 	unpack_defs(p, h->ofs_globaldefs, h->numglobaldefs, def_bytes >= 12, &p->globaldefs);
@@ -611,12 +711,6 @@ static bool parse_progs(qcprogs_t *p, const char *name, const void *data, size_t
 			return false;
 		}
 		call_shape(p, &p->functions[i]);
-	}
-	if (p->stmt32) {
-		/* TODO: 32-bit statements can name any global, so operands need a
-		 * per-opcode range check before this format can be run safely. */
-		Con_Printf("%s: 32-bit statement progs are not supported yet\n", name);
-		return false;
 	}
 	return true;
 }

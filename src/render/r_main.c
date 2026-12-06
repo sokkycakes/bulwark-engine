@@ -17,6 +17,7 @@ static bool r_active;
 double r_time;
 unsigned r_framenum;
 cvar_t *r_lightmapscale, *r_fullbright, *r_drawentities, *r_drawworld, *r_novis, *r_clearcolor;
+cvar_t *r_killer7_ambient, *r_killer7_diffuse, *r_killer7_keylight, *r_killer7_keydir;
 cvar_t *gl_texturemode, *r_wireframe, *r_speeds;
 static cvar_t *scr_scale, *r_screenshot_format, *jpeg_quality;
 /* setcursormode is kept per progs: the client game's and the menu's. The menu
@@ -382,6 +383,10 @@ bool R_Init(bool headless)
 	Cmd_AddD("screenshot_tga", ScreenshotFormat_f, "screenshot_tga [name]: a TGA screenshot");
 	Cmd_Add("sky", Sky_f);
 	r_fog_linear = Cvar_Get("r_fog_linear", "0", 0, "fog's first number is the full-fog distance instead of a density");
+	r_killer7_ambient = Cvar_Get("r_killer7_ambient", "0.2", 0, "Killer7 cel-shader ambient lighting term");
+	r_killer7_diffuse = Cvar_Get("r_killer7_diffuse", "1.0", 0, "Killer7 cel-shader diffuse lighting term");
+	r_killer7_keylight = Cvar_Get("r_killer7_keylight", "1", 0, "Killer7 cel-shader keylight mode (0 lightgrid, 1 camera, 2 world)");
+	r_killer7_keydir = Cvar_Get("r_killer7_keydir", "-0.45 0.55 0.7", 0, "Killer7 cel-shader keylight direction");
 	Cmd_AddD("fog", Fog_f, "fog <density> [r g b]: set the fog (0 turns it off)");
 	R_InitTools();
 	R_InitRTLights();

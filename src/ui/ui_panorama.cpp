@@ -330,6 +330,20 @@ float atlas_scale(const View *v) { return pixelated(v) ? 1.0f : ui_scale(v); }
 /* layout pixels per virtual pixel */
 float to_layout(const View *v) { return R_Get2DScale() / ui_scale(v); }
 
+/* pixelated FBO dimensions: match the layout viewport 1:1 so panels inside
+ * the low-res target never drift off integer texels. Even width keeps
+ * horizontally-centered even-width stages on whole pixels. */
+void pixelated_size(const View &v, int &pw, int &ph)
+{
+	int vw, vh;
+	R_GetSize(&vw, &vh);
+	float s = to_layout(&v);
+	pw = std::max(1, (int)lroundf(vw * s));
+	ph = std::max(1, (int)lroundf(vh * s));
+	if (pw > 1 && (pw & 1))
+		pw++;
+}
+
 /* an embedded view is laid out at the size it is drawn */
 void view_viewport(const View &v, float &w, float &h)
 {
@@ -337,6 +351,13 @@ void view_viewport(const View &v, float &w, float &h)
 	if ((v.flags & UI_EMBED) && v.embed_w > 0 && v.embed_h > 0) {
 		w = v.embed_w * s;
 		h = v.embed_h * s;
+		return;
+	}
+	if (pixelated(&v)) {
+		int pw, ph;
+		pixelated_size(v, pw, ph);
+		w = (float)pw;
+		h = (float)ph;
 		return;
 	}
 	int vw, vh;
@@ -738,7 +759,14 @@ int blend_for(PanoramaBlendMode m)
 
 void build_batches(View &v)
 {
-	float to_virtual = 1 / to_layout(&v);
+	float sx = 1 / to_layout(&v), sy = sx;
+	if (pixelated(&v)) {
+		int vw, vh, pw, ph;
+		R_GetSize(&vw, &vh);
+		pixelated_size(v, pw, ph);
+		sx = (float)vw / (float)pw;
+		sy = (float)vh / (float)ph;
+	}
 	v.batches.clear();
 	for (const PanoramaDrawCommand &cmd : v.pv.draw_list().commands) {
 		if (cmd.vertices.empty() || cmd.indices.empty())
@@ -755,18 +783,18 @@ void build_batches(View &v)
 		if (b.blend == R2D_ALPHA && cmd.texture && backend.premultiplied(cmd.texture))
 			b.blend = R2D_PREMULTIPLIED;
 		b.clip = cmd.scissor;
-		b.cx = cmd.scissor_x * to_virtual;
-		b.cy = cmd.scissor_y * to_virtual;
-		b.cw = cmd.scissor_width * to_virtual;
-		b.ch = cmd.scissor_height * to_virtual;
+		b.cx = cmd.scissor_x * sx;
+		b.cy = cmd.scissor_y * sy;
+		b.cw = cmd.scissor_width * sx;
+		b.ch = cmd.scissor_height * sy;
 		bool premul = b.blend == R2D_MULTIPLY || b.blend == R2D_PREMULTIPLIED;
 		bool identity = cmd.constants.is_identity();
 		b.verts.reserve(cmd.vertices.size());
 		for (const PanoramaPaintVertex &pv : cmd.vertices) {
 			PanoramaPaintVertex p = identity ? pv : panorama_apply_draw_constants(pv, cmd.constants);
 			r2dvert_t out;
-			out.x = p.x * to_virtual;
-			out.y = p.y * to_virtual;
+			out.x = p.x * sx;
+			out.y = p.y * sy;
 			out.s = p.u;
 			out.t = p.v;
 			float a = premul ? p.color.a / 255.0f : 1.0f;
@@ -1418,10 +1446,9 @@ void UI_Draw(void)
 			build_batches(*v);
 		bool lowres = pixelated(v.get());
 		if (lowres) {
-			int w, h;
-			R_GetSize(&w, &h);
-			float s = to_layout(v.get());
-			R_BeginPixelated2D((int)lroundf(w * s), (int)lroundf(h * s));
+			int pw, ph;
+			pixelated_size(*v, pw, ph);
+			R_BeginPixelated2D(pw, ph);
 		}
 		for (const View::Batch &b : v->batches) {
 			if (b.clip)

@@ -33,17 +33,23 @@
 			<Image class="mini-pip mini-pip-1" data-asset="abilityPip" scaling="stretch" />
 			<Image class="mini-pip mini-pip-2" data-asset="abilityPip" scaling="stretch" />
 
-			<Panel id="HpBox" class="hp">
-				<Image class="hp-full" data-asset="hpFull" scaling="stretch" />
-				<Image class="hp-low-img" data-asset="hpLow" scaling="stretch" />
-				<Image class="hp-dead-img" data-asset="hpDead" scaling="stretch" />
+			<Panel id="CenterCluster" class="center-cluster">
+				<Panel id="HpBox" class="hp">
+					<Image class="hp-full" data-asset="hpFull" scaling="stretch" />
+					<Image class="hp-low-img" data-asset="hpLow" scaling="stretch" />
+					<Image class="hp-dead-img" data-asset="hpDead" scaling="stretch" />
+				</Panel>
+				<Label id="Clip" class="clip f-pixel" text="0|" />
+				<Label id="Reserve" class="reserve f-pixel" text="0" />
+				<Label id="Reload" class="reload f-iosevka" text="0.0" />
+				<Panel id="CollierPips" class="collier-pips">
+					<Image id="Pip0" class="pip pip-0" data-asset="abilityPip" scaling="stretch" />
+					<Image id="Pip1" class="pip pip-1" data-asset="abilityPip" scaling="stretch" />
+					<Image id="Pip2" class="pip pip-2" data-asset="abilityPip" scaling="stretch" />
+				</Panel>
+				<Image id="AbilityGeneric" class="ability-generic" data-asset="abilityChargesGeneric" scaling="stretch" />
+				<Label id="JulietStored" class="juliet-stored f-pixel" text="0" />
 			</Panel>
-			<Label id="Clip" class="clip f-pixel" text="0|" />
-			<Label id="Reserve" class="reserve f-pixel" text="0" />
-			<Label id="Reload" class="reload f-iosevka" text="0.0" />
-			<Image id="Pip0" class="pip pip-0" data-asset="abilityPip" scaling="stretch" />
-			<Image id="Pip1" class="pip pip-1" data-asset="abilityPip" scaling="stretch" />
-			<Image id="Pip2" class="pip pip-2" data-asset="abilityPip" scaling="stretch" />
 
 			<Panel id="Cooldown0" class="cooldown cooldown-0">
 				<Image class="cd-icon" data-asset="circlesExt1" scaling="stretch" />
@@ -64,8 +70,11 @@
 
 		<Panel id="Left" class="left">
 			<Image class="ex-plate" data-asset="exIndicator" scaling="stretch" />
-			<Image class="gauge" data-asset="union" scaling="stretch" />
-			<Label id="ExCount" class="ex-count f-helv-ob" text="0" />
+			<Image class="gauge" data-asset="gaugeEmpty" scaling="stretch" />
+			<Panel id="GaugeFillClip" class="gauge-clip">
+				<Image class="gauge-fill" data-asset="gaugeFull" scaling="stretch" />
+			</Panel>
+			<Label id="ExCount" class="ex-count f-helv-ob is-hidden" text="0" />
 			<Label class="ex-max f-helv-ob" text="MAX" />
 		</Panel>
 	</Panel>

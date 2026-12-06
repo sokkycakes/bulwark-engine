@@ -1,0 +1,928 @@
+/* Stiletto / Basemod Settings dialog (Panorama port of data/web/settings).
+   Sized for Bulwark's 1080-line design height, matching title-join-dialog.css
+   colors and typography so Settings feels native over both Title and Pause. */
+
+.settings-root
+{
+	width: 100%;
+	height: 100%;
+	font-family: "Inter";
+	color: #eeeeee;
+	overflow: noclip;
+}
+
+.hidden { visibility: collapse; }
+
+.settings-backdrop
+{
+	width: 100%;
+	height: 100%;
+	background-color: #0000008c;
+}
+
+/* --- Main dialog box -------------------------------------------------------- */
+
+.settings-dialog
+{
+	horizontal-align: center;
+	vertical-align: center;
+	width: 1060px;
+	height: 820px;
+	flow-children: down;
+	background-color: #2a2a2aeb;
+	border: 2px solid #666666;
+}
+
+.settings-header
+{
+	width: 100%;
+	height: 50px;
+	padding: 0px 16px 0px 22px;
+	border-bottom: 1px solid #66666673;
+	background-color: #222222d8;
+}
+
+.settings-title
+{
+	vertical-align: center;
+	font-size: 20px;
+	font-weight: bold;
+	letter-spacing: 1.4px;
+	text-transform: uppercase;
+	color: #cccccc;
+}
+
+.settings-close-btn
+{
+	horizontal-align: right;
+	vertical-align: center;
+	width: 34px;
+	height: 30px;
+	background-color: #3c3c3cf2;
+	border: 1px solid #666666;
+}
+.settings-close-btn Label
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 22px;
+	color: #d8d8d8;
+}
+.settings-close-btn:hover
+{
+	background-color: #505050f2;
+	border: 1px solid #999999;
+}
+.settings-close-btn:hover Label { color: #ffffff; }
+
+/* --- Tab strip -------------------------------------------------------------- */
+
+.settings-tabs
+{
+	width: 100%;
+	height: 44px;
+	flow-children: right;
+	padding: 6px 18px 0px 18px;
+	background-color: #1f1f1fd8;
+	border-bottom: 1px solid #666666;
+}
+
+.tab-btn
+{
+	height: 38px;
+	padding: 0px 18px;
+	margin-right: 4px;
+	background-color: #2c2c2ccc;
+	border-top: 1px solid #555555;
+	border-left: 1px solid #555555;
+	border-right: 1px solid #555555;
+}
+.tab-btn Label
+{
+	vertical-align: center;
+	font-size: 17px;
+	color: #aaaaaa;
+}
+.tab-btn:hover
+{
+	background-color: #3a3a3ae6;
+}
+.tab-btn:hover Label { color: #ffffff; }
+
+.tab-btn.is-active
+{
+	background-color: #2a2a2aff;
+	border-top: 3px solid #44aa99;
+	border-left: 1px solid #666666;
+	border-right: 1px solid #666666;
+}
+.tab-btn.is-active Label
+{
+	color: #ffffff;
+	font-weight: bold;
+}
+
+/* --- Scrollable tab body ---------------------------------------------------- */
+
+.settings-body-wrap
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	overflow: clip;
+}
+
+.settings-body
+{
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+	overflow: squish scroll;
+	padding: 18px 24px 18px 24px;
+}
+
+/* --- Footer ----------------------------------------------------------------- */
+
+.settings-footer
+{
+	width: 100%;
+	height: 62px;
+	padding: 0px 22px;
+	border-top: 1px solid #66666673;
+	background-color: #222222d8;
+}
+
+.settings-status
+{
+	vertical-align: center;
+	width: 580px;
+	font-size: 16px;
+	color: #9a9a9a;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.settings-status.is-warn { color: #f0a040; }
+.settings-status.is-accent { color: #5cc4b2; }
+
+.settings-footer-btns
+{
+	horizontal-align: right;
+	vertical-align: center;
+	flow-children: right;
+}
+
+/* --- Common Buttons --------------------------------------------------------- */
+
+.s-btn
+{
+	min-width: 108px;
+	height: 38px;
+	padding: 0px 18px;
+	margin-left: 10px;
+	background-color: #3c3c3cf2;
+	border: 1px solid #666666;
+}
+.s-btn Label
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 17px;
+	color: #e0e0e0;
+}
+.s-btn:hover
+{
+	background-color: #4f4f4ff2;
+	border: 1px solid #999999;
+}
+.s-btn:hover Label { color: #ffffff; }
+
+.s-btn-primary
+{
+	border: 1px solid #44aa99;
+	background-color: #2d5550f2;
+}
+.s-btn-primary:hover
+{
+	background-color: #3a756df2;
+	border: 1px solid #62ccb9;
+}
+.s-btn-primary Label { color: #ffffff; }
+
+.s-btn-active
+{
+	border: 1px solid #44aa99;
+	background-color: #44aa9955;
+}
+.s-btn-active Label { color: #ffffff; }
+
+.s-btn.disabled,
+.s-btn.is-disabled
+{
+	background-color: #2b2b2bcc;
+	border: 1px solid #444444;
+	opacity: 0.5;
+}
+.s-btn.disabled Label,
+.s-btn.is-disabled Label { color: #777777; }
+
+.s-btn-inline
+{
+	margin-left: 0px;
+	margin-right: 10px;
+	min-width: 120px;
+	height: 36px;
+}
+
+/* --- Section Headings & Rows ------------------------------------------------ */
+
+.s-section
+{
+	width: 100%;
+	margin-top: 14px;
+	margin-bottom: 8px;
+	padding-bottom: 5px;
+	border-bottom: 1px solid #66666673;
+	font-size: 16px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	text-transform: uppercase;
+	color: #44aa99;
+}
+.s-section.first { margin-top: 0px; }
+
+.s-row
+{
+	width: 100%;
+	height: 44px;
+	flow-children: right;
+	margin-bottom: 6px;
+}
+.s-row.is-disabled { opacity: 0.45; }
+
+.s-row-tall
+{
+	width: 100%;
+	height: fit-children;
+	flow-children: right;
+	margin-bottom: 10px;
+}
+
+.s-label
+{
+	width: 310px;
+	vertical-align: center;
+	font-size: 18px;
+	color: #eeeeee;
+	padding-right: 16px;
+}
+
+.s-ctrl
+{
+	width: fill-parent-flow( 1.0 );
+	height: 100%;
+	flow-children: right;
+	vertical-align: center;
+}
+
+.s-note
+{
+	width: 100%;
+	font-size: 15px;
+	color: #8f8f8f;
+	margin-top: 4px;
+	margin-bottom: 10px;
+}
+
+/* --- Toggle / Checkbox ------------------------------------------------------ */
+
+.s-toggle-row
+{
+	width: 100%;
+	height: 40px;
+	flow-children: right;
+	margin-bottom: 4px;
+}
+
+.s-check-btn
+{
+	height: 36px;
+	vertical-align: center;
+	flow-children: right;
+	padding-right: 12px;
+}
+
+.s-check-box
+{
+	width: 24px;
+	height: 24px;
+	vertical-align: center;
+	background-color: #1a1a1acc;
+	border: 1px solid #666666;
+	margin-right: 12px;
+}
+.s-check-mark
+{
+	width: 14px;
+	height: 14px;
+	horizontal-align: center;
+	vertical-align: center;
+	background-color: #44aa99;
+	visibility: collapse;
+}
+.s-check-btn.is-checked .s-check-box { border: 1px solid #44aa99; }
+.s-check-btn.is-checked .s-check-mark { visibility: visible; }
+.s-check-btn:hover .s-check-box { border: 1px solid #88d4c6; }
+
+.s-check-label
+{
+	vertical-align: center;
+	font-size: 18px;
+	color: #eeeeee;
+}
+
+/* --- Sliders ---------------------------------------------------------------- */
+
+.s-slider-wrap
+{
+	width: fill-parent-flow( 1.0 );
+	height: 36px;
+	flow-children: right;
+	vertical-align: center;
+}
+
+.s-slider
+{
+	width: fill-parent-flow( 1.0 );
+	height: 30px;
+	vertical-align: center;
+	margin-right: 14px;
+}
+
+.s-slider #SliderTrack
+{
+	overflow: noclip;
+	width: 100%;
+	height: 8px;
+	vertical-align: center;
+	background-color: #1a1a1acc;
+	border: 1px solid #555555;
+}
+
+.s-slider #SliderTrackProgress
+{
+	height: 8px;
+	background-color: #44aa99;
+}
+
+.s-slider #SliderThumb
+{
+	width: 16px;
+	height: 24px;
+	background-color: #dcdcdc;
+	border: 1px solid #666666;
+}
+.s-slider:hover #SliderThumb
+{
+	background-color: #ffffff;
+	border: 1px solid #44aa99;
+}
+
+.s-slider-val
+{
+	width: 82px;
+	vertical-align: center;
+	text-align: right;
+	font-size: 17px;
+	color: #cccccc;
+	padding: 5px 8px;
+	background-color: #1a1a1acc;
+	border: 1px solid #555555;
+}
+
+/* --- TextEntry -------------------------------------------------------------- */
+
+.s-input
+{
+	width: 380px;
+	height: 38px;
+	vertical-align: center;
+	padding: 6px 12px;
+	background-color: #1a1a1acc;
+	border: 1px solid #555555;
+	color: #ffffff;
+	font-size: 18px;
+}
+.s-input:hover { border: 1px solid #888888; }
+.s-input:focus { border: 1px solid #44aa99; }
+
+/* --- Select (Custom Dropdown trigger) --------------------------------------- */
+
+.s-select-btn
+{
+	width: 380px;
+	height: 38px;
+	vertical-align: center;
+	padding: 0px 12px;
+	background-color: #1a1a1acc;
+	border: 1px solid #555555;
+}
+.s-select-btn:hover { border: 1px solid #44aa99; background-color: #242424e0; }
+
+.s-select-text
+{
+	vertical-align: center;
+	width: 332px;
+	font-size: 18px;
+	color: #eeeeee;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.s-select-arrow
+{
+	horizontal-align: right;
+	vertical-align: center;
+	font-size: 14px;
+	color: #999999;
+}
+
+/* --- Keyboard bindings table ------------------------------------------------ */
+
+.kb-wrap
+{
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+}
+
+.kb-head
+{
+	width: 100%;
+	height: 34px;
+	flow-children: right;
+	background-color: #1c1c1ce6;
+	border: 1px solid #666666;
+	padding: 0px 14px;
+}
+.kb-head Label
+{
+	vertical-align: center;
+	font-size: 15px;
+	font-weight: bold;
+	letter-spacing: 0.8px;
+	text-transform: uppercase;
+	color: #aaaaaa;
+}
+
+.kb-col-act { width: 510px; }
+.kb-col-key { width: 220px; }
+.kb-col-alt { width: 220px; }
+
+.kb-list
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	flow-children: down;
+	overflow: squish scroll;
+	background-color: #00000048;
+	border-left: 1px solid #666666;
+	border-right: 1px solid #666666;
+	border-bottom: 1px solid #666666;
+}
+
+.kb-heading
+{
+	width: 100%;
+	height: 32px;
+	padding: 0px 14px;
+	background-color: #242424e0;
+	border-bottom: 1px solid #44aa9955;
+}
+.kb-heading Label
+{
+	vertical-align: center;
+	font-size: 15px;
+	font-weight: bold;
+	letter-spacing: 0.8px;
+	text-transform: uppercase;
+	color: #44aa99;
+}
+
+.kb-row
+{
+	width: 100%;
+	height: 36px;
+	flow-children: right;
+	padding: 0px 14px;
+	border-bottom: 1px solid #66666638;
+}
+.kb-row:hover { background-color: #ffffff10; }
+.kb-row.is-selected
+{
+	background-color: #4a999947;
+	border-bottom: 1px solid #44aa99;
+}
+.kb-row Label
+{
+	vertical-align: center;
+	font-size: 17px;
+	color: #eeeeee;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.kb-row .kb-key-cell { color: #b8e8df; }
+.kb-row .kb-empty { color: #666666; }
+
+.kb-bar
+{
+	width: 100%;
+	height: 46px;
+	flow-children: right;
+	margin-top: 12px;
+}
+
+.kb-hint
+{
+	vertical-align: center;
+	margin-left: 10px;
+	font-size: 15px;
+	color: #888888;
+}
+
+/* --- Controller diagram tab ------------------------------------------------- */
+
+.pad-stage
+{
+	width: 100%;
+	height: 344px;
+	flow-children: right;
+	margin-bottom: 14px;
+	padding: 12px 10px;
+	background-color: #00000038;
+	border: 1px solid #555555;
+}
+
+.pad-col
+{
+	width: 256px;
+	height: 100%;
+	flow-children: down;
+}
+
+.pad-art-wrap
+{
+	width: fill-parent-flow( 1.0 );
+	height: 100%;
+}
+
+.pad-art
+{
+	width: 454px;
+	height: 294px;
+	horizontal-align: center;
+	vertical-align: center;
+}
+
+.pad-callout
+{
+	width: 100%;
+	height: 38px;
+	flow-children: right;
+	padding: 0px 8px;
+	margin-bottom: 2px;
+	border-bottom: 1px solid #ffffff12;
+}
+.pad-callout:hover { background-color: #4a999935; }
+
+.pad-btn-tag
+{
+	width: 68px;
+	vertical-align: center;
+	font-size: 14px;
+	font-weight: bold;
+	color: #44aa99;
+}
+
+.pad-btn-act
+{
+	width: fill-parent-flow( 1.0 );
+	vertical-align: center;
+	font-size: 15px;
+	color: #e0e0e0;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.pad-btn-act.is-unbound { color: #666666; font-style: italic; }
+
+.pad-actions-row
+{
+	width: 100%;
+	height: 42px;
+	flow-children: right;
+	margin-top: 10px;
+}
+
+/* --- Multiplayer color swatches & spray preview ----------------------------- */
+
+.swatch-btn
+{
+	width: 180px;
+	height: 38px;
+	flow-children: right;
+	vertical-align: center;
+	padding: 4px 10px;
+	background-color: #1a1a1acc;
+	border: 1px solid #555555;
+}
+.swatch-btn:hover { border: 1px solid #44aa99; }
+
+.swatch-chip
+{
+	width: 44px;
+	height: 26px;
+	vertical-align: center;
+	margin-right: 12px;
+	border: 1px solid #888888;
+}
+
+.swatch-hex
+{
+	vertical-align: center;
+	font-size: 17px;
+	color: #eeeeee;
+}
+
+.spray-box
+{
+	width: 100%;
+	height: 156px;
+	flow-children: right;
+	margin-top: 6px;
+	margin-bottom: 12px;
+}
+
+.spray-preview-frame
+{
+	width: 146px;
+	height: 146px;
+	background-color: #1a1a1aff;
+	border: 1px solid #666666;
+	margin-right: 18px;
+}
+
+.spray-preview-img
+{
+	width: 132px;
+	height: 132px;
+	horizontal-align: center;
+	vertical-align: center;
+}
+
+.spray-empty-lbl
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 15px;
+	color: #777777;
+}
+
+.spray-controls
+{
+	width: fill-parent-flow( 1.0 );
+	height: 100%;
+	flow-children: down;
+}
+
+.spray-meta
+{
+	margin-top: 8px;
+	font-size: 15px;
+	color: #999999;
+}
+
+/* --- Popup Layer (Dropdown options / Color Picker) -------------------------- */
+
+.popup-backdrop
+{
+	width: 100%;
+	height: 100%;
+	background-color: #00000055;
+}
+
+.popup-panel
+{
+	horizontal-align: center;
+	vertical-align: center;
+	width: 460px;
+	max-height: 560px;
+	height: fit-children;
+	flow-children: down;
+	background-color: #242424fa;
+	border: 2px solid #44aa99;
+	padding: 14px;
+}
+
+.popup-title
+{
+	width: 100%;
+	padding-bottom: 10px;
+	margin-bottom: 10px;
+	border-bottom: 1px solid #66666673;
+	font-size: 17px;
+	font-weight: bold;
+	letter-spacing: 0.8px;
+	text-transform: uppercase;
+	color: #cccccc;
+}
+
+.popup-list
+{
+	width: 100%;
+	max-height: 430px;
+	height: fit-children;
+	flow-children: down;
+	overflow: squish scroll;
+}
+
+.popup-opt
+{
+	width: 100%;
+	height: 40px;
+	padding: 0px 14px;
+	border-bottom: 1px solid #ffffff10;
+}
+.popup-opt Label
+{
+	vertical-align: center;
+	font-size: 18px;
+	color: #dddddd;
+}
+.popup-opt:hover { background-color: #3c3c3cf2; }
+.popup-opt:hover Label { color: #ffffff; }
+.popup-opt.is-selected
+{
+	background-color: #4a999955;
+	border-left: 3px solid #44aa99;
+}
+.popup-opt.is-selected Label
+{
+	color: #ffffff;
+	font-weight: bold;
+}
+
+/* Color picker inside popup */
+.cp-preview-row
+{
+	width: 100%;
+	height: 46px;
+	flow-children: right;
+	margin-bottom: 12px;
+}
+.cp-swatch-big
+{
+	width: 120px;
+	height: 42px;
+	border: 1px solid #999999;
+	margin-right: 14px;
+}
+.cp-hex-input
+{
+	width: 150px;
+	height: 40px;
+	padding: 6px 10px;
+	background-color: #161616;
+	border: 1px solid #666666;
+	color: #ffffff;
+	font-size: 18px;
+}
+.cp-presets
+{
+	width: 100%;
+	height: fit-children;
+	flow-children: right-wrap;
+	margin-bottom: 12px;
+}
+.cp-preset-chip
+{
+	width: 34px;
+	height: 28px;
+	margin: 3px;
+	border: 1px solid #777777;
+}
+.cp-preset-chip:hover { border: 2px solid #ffffff; }
+
+.cp-ch-row
+{
+	width: 100%;
+	height: 36px;
+	flow-children: right;
+	margin-bottom: 6px;
+}
+.cp-ch-lbl
+{
+	width: 32px;
+	vertical-align: center;
+	font-size: 16px;
+	font-weight: bold;
+	color: #cccccc;
+}
+.cp-btn-row
+{
+	width: 100%;
+	height: 42px;
+	flow-children: right;
+	margin-top: 12px;
+}
+
+/* --- Modal Overlay (Capture / Confirm / Video Revert / Advanced) ------------ */
+
+.modal-backdrop
+{
+	width: 100%;
+	height: 100%;
+	background-color: #00000099;
+}
+
+.modal-box
+{
+	horizontal-align: center;
+	vertical-align: center;
+	width: 580px;
+	max-height: 760px;
+	height: fit-children;
+	flow-children: down;
+	background-color: #282828fa;
+	border: 2px solid #666666;
+}
+.modal-box.is-wide { width: 760px; }
+
+.modal-header
+{
+	width: 100%;
+	height: 46px;
+	padding: 0px 14px 0px 20px;
+	background-color: #202020;
+	border-bottom: 1px solid #66666673;
+}
+
+.modal-title
+{
+	vertical-align: center;
+	font-size: 18px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	text-transform: uppercase;
+	color: #cccccc;
+}
+
+.modal-body
+{
+	width: 100%;
+	max-height: 580px;
+	height: fit-children;
+	flow-children: down;
+	overflow: squish scroll;
+	padding: 20px 22px;
+}
+
+.modal-msg
+{
+	width: 100%;
+	font-size: 18px;
+	color: #eeeeee;
+	margin-bottom: 10px;
+}
+
+.modal-sub
+{
+	width: 100%;
+	font-size: 16px;
+	color: #aaaaaa;
+}
+
+.modal-capture-box
+{
+	width: 100%;
+	height: 74px;
+	margin-top: 12px;
+	background-color: #161616e0;
+	border: 2px solid #44aa99;
+}
+.modal-capture-box Label
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 20px;
+	font-weight: bold;
+	color: #5cc4b2;
+}
+
+.modal-footer
+{
+	width: 100%;
+	height: 58px;
+	padding: 0px 20px;
+	flow-children: right;
+	horizontal-align: right;
+	border-top: 1px solid #66666673;
+	background-color: #202020;
+}

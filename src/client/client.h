@@ -332,6 +332,9 @@ void WC_OpenPage(const char *url);
 void WC_OpenHubMenu(const char *tab, const char *arg);
 void WC_ToggleHubMenu(void);
 void WC_CloseHubMenu(void);
+bool WC_OpenSettings(void);
+void WC_CloseSettings(void);
+bool WC_SettingsOpen(void);
 
 /* cl_setflow.c: the match flow around Bulwark Live sets */
 void SF_Init(void);

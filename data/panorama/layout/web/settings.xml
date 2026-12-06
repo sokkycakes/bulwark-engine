@@ -1,0 +1,60 @@
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/settings.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/settings.js" />
+	</scripts>
+	<Panel id="SettingsRoot" class="settings-root">
+		<Panel id="SettingsBackdrop" class="settings-backdrop" />
+
+		<Panel id="SettingsDialog" class="settings-dialog" hittest="true">
+			<Panel id="SettingsHeader" class="settings-header">
+				<Label id="SettingsTitle" class="settings-title" text="OPTIONS" />
+				<Button id="SettingsCloseBtn" class="settings-close-btn">
+					<Label text="×" />
+				</Button>
+			</Panel>
+
+			<Panel id="SettingsTabs" class="settings-tabs" />
+
+			<Panel id="SettingsBodyWrap" class="settings-body-wrap">
+				<Panel id="SettingsBody" class="settings-body" />
+			</Panel>
+
+			<Panel id="SettingsFooter" class="settings-footer">
+				<Label id="SettingsStatus" class="settings-status" text="" />
+				<Panel class="settings-footer-btns">
+					<Button id="BtnOk" class="s-btn s-btn-primary">
+						<Label text="OK" />
+					</Button>
+					<Button id="BtnCancel" class="s-btn">
+						<Label text="Cancel" />
+					</Button>
+					<Button id="BtnApply" class="s-btn">
+						<Label text="Apply" />
+					</Button>
+				</Panel>
+			</Panel>
+		</Panel>
+
+		<!-- Dropdown / Color Picker popup layer -->
+		<Panel id="PopupBackdrop" class="popup-backdrop hidden" hittest="true">
+			<Panel id="PopupPanel" class="popup-panel" hittest="true" />
+		</Panel>
+
+		<!-- Modal overlay: key capture, defaults confirm, 15s display confirm, Advanced -->
+		<Panel id="ModalBackdrop" class="modal-backdrop hidden" hittest="true">
+			<Panel id="ModalBox" class="modal-box" hittest="true">
+				<Panel class="modal-header">
+					<Label id="ModalTitle" class="modal-title" text="" />
+					<Button id="ModalCloseBtn" class="settings-close-btn">
+						<Label text="×" />
+					</Button>
+				</Panel>
+				<Panel id="ModalBody" class="modal-body" />
+				<Panel id="ModalFooter" class="modal-footer" />
+			</Panel>
+		</Panel>
+	</Panel>
+</root>

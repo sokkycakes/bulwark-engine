@@ -19,6 +19,7 @@ typedef struct image_s {
 	GLuint tex;
 	GLenum target;
 	int width, height;
+	int flags;    /* IMG_* flags used when uploaded */
 	bool alpha;   /* has transparent pixels */
 	bool missing; /* no file was found: the checker texture stands in */
 	struct image_s *next;
@@ -45,7 +46,7 @@ uint8_t *R_DecodeSVG(const uint8_t *data, size_t len, int *w, int *h);
 
 /* --- materials ----------------------------------------------------------- */
 
-enum { MP_DEFAULT, MP_WALL, MP_SKIN, MP_UNLIT, MP_SKY, MP_WATER };
+enum { MP_DEFAULT, MP_WALL, MP_SKIN, MP_UNLIT, MP_SKY, MP_WATER, MP_KILLER7, MP_KILLER7_BOSS, MP_KILLER7_CHALLENGER };
 
 enum { BLEND_OPAQUE, BLEND_ALPHA, BLEND_ADD, BLEND_FILTER, BLEND_CUSTOM };
 
@@ -57,6 +58,9 @@ typedef struct {
 	GLenum src, dst;
 	float color[4];  /* rgbGen/alphaGen const */
 	bool vertexcolor;
+	bool entitycolor;
+	bool unlit;
+	bool lighting;
 	float scroll[2], scale[2], rotate;
 	bool alphatest;
 } mstage_t;
@@ -64,13 +68,15 @@ typedef struct {
 typedef struct material_s {
 	char name[128];
 	int program;
-	image_t *diffuse, *normal, *fullbright, *specular;
+	image_t *diffuse, *normal, *fullbright, *specular, *upper, *lower;
 	mstage_t stages[MAT_MAX_STAGES];
 	int numstages;
 	int blend;            /* for the whole surface when drawn with a program */
 	GLenum src, dst;
 	bool alphatest;
 	bool twosided;
+	bool cullfront;       /* cull front faces (inverted shell / outline pass) */
+	bool use_mesh_diffuse;/* stage referenced $diffuse: keep each mesh's diffuse under forceshader */
 	bool nodraw;          /* caulk, clip, triggers... */
 	bool sky;
 	bool polygonoffset;
@@ -101,10 +107,12 @@ typedef struct {
 	GLuint prog;
 	GLint u_mvp, u_model, u_tex, u_lightmap, u_cube, u_color, u_lmscale, u_vieworg, u_light_ambient;
 	GLint u_light_dir, u_light_diffuse, u_tcmod, u_alphatest, u_fog, u_time, u_dlights, u_numdlights;
-	GLint u_dlightcolors, u_fullbright, u_usefullbright, u_outline, u_outline_z;
+	GLint u_dlightcolors, u_fullbright, u_usefullbright, u_upper, u_lower, u_uppercolor, u_lowercolor;
+	GLint u_k7_ramp, u_k7_grade, u_k7_keydir, u_k7_params, u_k7_colormod;
+	GLint u_outline, u_outline_z, u_sharp, u_fatness;
 } glprog_t;
 
-enum { PROG_2D, PROG_WORLD, PROG_MODEL, PROG_UNLIT, PROG_SKY, PROG_OUTLINE, PROG_OUTLINE2, PROG_COUNT };
+enum { PROG_2D, PROG_WORLD, PROG_MODEL, PROG_KILLER7, PROG_UNLIT, PROG_SKY, PROG_OUTLINE, PROG_OUTLINE2, PROG_2D_SHARP, PROG_COUNT };
 extern glprog_t r_progs[PROG_COUNT];
 bool R_InitPrograms(void);
 void R_ShutdownPrograms(void);
@@ -280,8 +288,11 @@ typedef struct {
 	float axis[3][3];
 	float scale;
 	float alpha;
+	float fatness;
 	float colormod[3];
 	float glowmod[3];
+	float uppercolor[3];
+	float lowercolor[3];
 	int frame, frame2;
 	float lerpfrac;
 	float frame1time, frame2time;
@@ -305,6 +316,7 @@ typedef struct {
 typedef struct rskin_s rskin_t;
 int R_SkinGeomset(const rskin_t *s, int group); /* the sub-model to draw, 0 by default */
 material_t *R_SkinReplace(const rskin_t *s, const char *surface);
+bool R_SkinColor(const rskin_t *s, bool lower, float *rgb);
 const rskin_t *R_EntitySkin(struct qcvm_s *vm, int ent);
 void R_ClearSkins(void);
 material_t *R_Q1TextureMaterial(const uint8_t *mt, size_t avail, int *w, int *h, bool hl);
@@ -506,6 +518,7 @@ void R_ReloadImage(const char *name);
 void R_ToolsMapLoaded(void);  /* skygroup overrides */
 
 extern cvar_t *r_lightmapscale, *r_fullbright, *r_drawentities, *r_drawworld, *r_novis, *r_clearcolor;
+extern cvar_t *r_killer7_ambient, *r_killer7_diffuse, *r_killer7_keylight, *r_killer7_keydir;
 extern cvar_t *gl_texturemode, *r_wireframe, *r_speeds;
 extern cvar_t *r_showclip, *r_debugview, *r_draw2d;
 void R_DrawClipBrushes(void);

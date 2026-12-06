@@ -2041,23 +2041,135 @@ static void set_model_lighting(const glprog_t *p, rentity_t *e)
 	}
 }
 
-static void bind_material(const glprog_t *p, material_t *mat, float alpha, bool translucent)
+static bool is_killer7_prog(int prog)
 {
-	GL_BindTexture(0, GL_TEXTURE_2D, mat->diffuse->tex);
-	if (mat->fullbright) {
-		GL_BindTexture(2, GL_TEXTURE_2D, mat->fullbright->tex);
-		qglUniform1f(p->u_usefullbright, 1);
+	return prog == MP_KILLER7 || prog == MP_KILLER7_BOSS || prog == MP_KILLER7_CHALLENGER;
+}
+
+static void setup_killer7(const glprog_t *p, const material_t *mat, const rentity_t *e)
+{
+	float amb = r_killer7_ambient ? r_killer7_ambient->value : 0.2f;
+	float dif = r_killer7_diffuse ? r_killer7_diffuse->value : 1.0f;
+	float keymode = r_killer7_keylight ? r_killer7_keylight->value : 1.0f;
+	float kd[3] = {-0.45f, 0.55f, 0.7f}, kw[3];
+	float len, pitch, offset, mode;
+	if (r_killer7_keydir)
+		sscanf(r_killer7_keydir->string, "%f %f %f", &kd[0], &kd[1], &kd[2]);
+	len = sqrtf(kd[0] * kd[0] + kd[1] * kd[1] + kd[2] * kd[2]);
+	if (len > 1e-6f)
+		kd[0] /= len, kd[1] /= len, kd[2] /= len;
+	if (keymode > 0.0f && keymode < 2.0f) {
+		/* camera space: +X right, +Y up, +Z toward viewer (-forward) */
+		for (int k = 0; k < 3; k++)
+			kw[k] = r_scene.right[k] * kd[0] + r_scene.up[k] * kd[1] - r_scene.forward[k] * kd[2];
+		len = sqrtf(kw[0] * kw[0] + kw[1] * kw[1] + kw[2] * kw[2]);
+		if (len > 1e-6f)
+			kw[0] /= len, kw[1] /= len, kw[2] /= len;
 	} else {
-		qglUniform1f(p->u_usefullbright, 0);
+		memcpy(kw, kd, sizeof(kw));
+	}
+	pitch = r_scene.forward[2];
+	offset = 0.5f + (pitch >= 0.0f ? 1.0f : -1.0f) * 0.5f * BW_MAX(fabsf(pitch) - 0.33f, 0.0f) / 0.67f;
+	mode = mat->program == MP_KILLER7_BOSS ? 1.0f : mat->program == MP_KILLER7_CHALLENGER ? 2.0f : 0.0f;
+	qglUniform4f(p->u_k7_keydir, kw[0], kw[1], kw[2], keymode);
+	qglUniform4f(p->u_k7_params, amb, dif, offset, mode);
+	qglUniform3f(p->u_k7_colormod, e->colormod[0], e->colormod[1], e->colormod[2]);
+	if (keymode <= 0.0f) {
+		float la[3], ld[3], ldir[3], c[3];
+		memcpy(c, e->origin, sizeof(c));
+		if (e->model)
+			for (int k = 0; k < 3; k++)
+				c[k] += (e->model->mins[k] + e->model->maxs[k]) * 0.5f;
+		R_LightPoint(c, la, ld, ldir);
+		qglUniform3f(p->u_light_ambient, la[0], la[1], la[2]);
+		qglUniform3f(p->u_light_diffuse, ld[0], ld[1], ld[2]);
+		qglUniform3f(p->u_light_dir, ldir[0], ldir[1], ldir[2]);
+	}
+	{
+		image_t *ramp = (mat->numstages > 1 && mat->stages[1].image) ? mat->stages[1].image : r_blackimage;
+		image_t *grade = (mat->numstages > 2 && mat->stages[2].image) ? mat->stages[2].image : r_blackimage;
+		GL_BindTexture(5, GL_TEXTURE_2D, ramp->tex);
+		GL_BindTexture(6, GL_TEXTURE_2D, grade->tex);
+	}
+}
+
+static void bind_material(const glprog_t *p, material_t *mat, material_t *mesh_mat, rentity_t *e, bool translucent,
+                          bool *lit_active)
+{
+	image_t *diff = (mat->use_mesh_diffuse && mesh_mat && mesh_mat->diffuse) ? mesh_mat->diffuse : mat->diffuse;
+	image_t *upper = (mat->use_mesh_diffuse && mesh_mat && mesh_mat->upper) ? mesh_mat->upper : mat->upper;
+	image_t *lower = (mat->use_mesh_diffuse && mesh_mat && mesh_mat->lower) ? mesh_mat->lower : mat->lower;
+	bool killer7 = p == &r_progs[PROG_KILLER7];
+	bool unlit = mat->program == MP_UNLIT;
+	GL_BindTexture(0, GL_TEXTURE_2D, diff->tex);
+	if (p->u_usefullbright >= 0) {
+		if (mat->fullbright && !unlit) {
+			GL_BindTexture(2, GL_TEXTURE_2D, mat->fullbright->tex);
+			qglUniform1f(p->u_usefullbright, 1);
+		} else {
+			qglUniform1f(p->u_usefullbright, 0);
+		}
+	}
+	if (p->u_uppercolor >= 0) {
+		if (upper) {
+			GL_BindTexture(3, GL_TEXTURE_2D, upper->tex);
+			qglUniform4f(p->u_uppercolor, e->uppercolor[0], e->uppercolor[1], e->uppercolor[2], 1.0f);
+		} else {
+			qglUniform4f(p->u_uppercolor, 0, 0, 0, 0);
+		}
+	}
+	if (p->u_lowercolor >= 0) {
+		if (lower) {
+			GL_BindTexture(4, GL_TEXTURE_2D, lower->tex);
+			qglUniform4f(p->u_lowercolor, e->lowercolor[0], e->lowercolor[1], e->lowercolor[2], 1.0f);
+		} else {
+			qglUniform4f(p->u_lowercolor, 0, 0, 0, 0);
+		}
+	}
+	if (killer7) {
+		setup_killer7(p, mat, e);
+		qglUniform4f(p->u_color, 1, 1, 1, e->alpha);
+	} else if (unlit) {
+		const float *sc = mat->numstages > 0 ? mat->stages[0].color : NULL;
+		float cr = e->colormod[0] * (sc ? sc[0] : 1.0f);
+		float cg = e->colormod[1] * (sc ? sc[1] : 1.0f);
+		float cb = e->colormod[2] * (sc ? sc[2] : 1.0f);
+		float ca = e->alpha * (sc ? sc[3] : 1.0f);
+		qglUniform3f(p->u_light_ambient, cr, cg, cb);
+		qglUniform3f(p->u_light_diffuse, 0, 0, 0);
+		qglUniform1i(p->u_numdlights, 0);
+		qglUniform4f(p->u_color, 1, 1, 1, ca);
+		*lit_active = false;
+	} else {
+		if (!*lit_active) {
+			set_model_lighting(p, e);
+			*lit_active = true;
+		}
+		qglUniform4f(p->u_color, 1, 1, 1, e->alpha);
 	}
 	qglUniform1f(p->u_alphatest, mat->alphatest ? 0.5f : 0.0f);
-	if (translucent)
-		GL_SetBlend(mat->blend == BLEND_OPAQUE ? BLEND_ALPHA : mat->blend, mat->src, mat->dst);
-	else
+	if (translucent) {
+		int b = mat->blend;
+		GLenum src = mat->src, dst = mat->dst;
+		if (b == BLEND_OPAQUE)
+			b = (e->renderflags & 8) ? BLEND_ADD : BLEND_ALPHA;
+		GL_SetBlend(b, src, dst);
+	} else {
 		GL_SetBlend(BLEND_OPAQUE, 0, 0);
+	}
 	GL_SetDepth(true, !translucent);
-	GL_SetCull(!mat->twosided);
-	(void)alpha;
+	if (mat->twosided) {
+		GL_SetCull(false);
+	} else {
+		GL_SetCull(true);
+		qglCullFace((mat->cullfront != e->mirrored) ? GL_FRONT : GL_BACK);
+	}
+	if (mat->polygonoffset) {
+		qglEnable(GL_POLYGON_OFFSET_FILL);
+		qglPolygonOffset(-1, -1);
+	} else {
+		qglDisable(GL_POLYGON_OFFSET_FILL);
+	}
 }
 
 /* true when a model is out of view: its box (the pose's for a skeletal
@@ -2083,6 +2195,22 @@ static bool model_offscreen(const float *mins, const float *maxs, const float *m
 			return true;
 	}
 	return false;
+}
+
+static material_t *iqm_mesh_material(const iqm_t *q, const rentity_t *e, int i, material_t **out_mesh_mat)
+{
+	material_t *mesh_mat = q->meshes[i].material;
+	if (q->famskins && e->skin > 0 && e->skin < q->numfamilies &&
+	    q->meshes[i].skinref >= 0 && q->meshes[i].skinref < q->numskinref)
+		mesh_mat = q->famskins[e->skin * q->numskinref + q->meshes[i].skinref]; /* a skin family */
+	if (e->customskin) {
+		material_t *r = R_SkinReplace(e->customskin, q->meshes[i].name);
+		if (r)
+			mesh_mat = r;
+	}
+	if (out_mesh_mat)
+		*out_mesh_mat = mesh_mat;
+	return e->forceshader ? e->forceshader : mesh_mat;
 }
 
 void R_DrawModelEntity(rentity_t *e, bool translucentpass)
@@ -2118,38 +2246,74 @@ void R_DrawModelEntity(rentity_t *e, bool translucentpass)
 		}
 		return;
 	}
-	if ((e->alpha < 1 || (e->renderflags & 8)) != translucentpass)
+	bool entity_trans = e->alpha < 1 || (e->renderflags & 8) ||
+	                    (e->forceshader && e->forceshader->blend != BLEND_OPAQUE);
+	if (m->type == MOD_ALIAS) {
+		alias_t *a = m->alias;
+		material_t *mesh_skin = a->numskins ? a->skins[e->skin >= 0 && e->skin < a->numskins ? e->skin : 0]
+		                                    : R_FindMaterial("$default", MATF_MODEL);
+		material_t *skin = e->forceshader ? e->forceshader : mesh_skin;
+		bool trans = entity_trans || (skin && skin->blend != BLEND_OPAQUE);
+		if (trans != translucentpass)
+			return;
+	} else if (m->type == MOD_IQM && m->iqm->vao) {
+		bool any = false;
+		for (int i = 0; i < m->iqm->nummeshes; i++) {
+			if (!m->iqm->meshes[i].numindexes || !mesh_shown(m->iqm, e, i))
+				continue;
+			material_t *mat = iqm_mesh_material(m->iqm, e, i, NULL);
+			if (!mat || mat->nodraw)
+				continue;
+			bool mtrans = entity_trans || mat->blend != BLEND_OPAQUE;
+			if (mtrans == translucentpass) {
+				any = true;
+				break;
+			}
+		}
+		if (!any)
+			return;
+	} else if (entity_trans != translucentpass) {
 		return;
+	}
 	bool skinned = m->type == MOD_IQM && m->iqm->vao && m->iqm->skel;
+	float fatpad = fabsf(e->fatness);
 	if (skinned) {
 		pose_iqm(m->iqm, e);
 		if (!viewmodel) {
 			float mins[3], maxs[3];
 			posed_bounds(m->iqm, mins, maxs);
+			for (int k = 0; k < 3; k++)
+				mins[k] -= fatpad, maxs[k] += fatpad;
 			if (model_offscreen(mins, maxs, mvp))
 				return;
 		}
-	} else if (!viewmodel && model_offscreen(m->mins, m->maxs, mvp))
-		return;
+	} else if (!viewmodel) {
+		float mins[3], maxs[3];
+		for (int k = 0; k < 3; k++)
+			mins[k] = m->mins[k] - fatpad, maxs[k] = m->maxs[k] + fatpad;
+		if (model_offscreen(mins, maxs, mvp))
+			return;
+	}
 	if (depthhack)
 		qglDepthRange(0, 0.3);
-	if (e->mirrored)
-		qglCullFace(GL_FRONT);
-	R_UseProgram(PROG_MODEL);
+	int progid = (e->forceshader && is_killer7_prog(e->forceshader->program)) ? PROG_KILLER7 : PROG_MODEL;
+	p = &r_progs[progid];
+	R_UseProgram(progid);
 	qglUniformMatrix4fv(p->u_mvp, 1, GL_FALSE, mvp);
 	qglUniformMatrix4fv(p->u_model, 1, GL_FALSE, model);
 	qglUniform4f(p->u_color, 1, 1, 1, e->alpha);
 	qglUniform3f(p->u_vieworg, r_scene.origin[0], r_scene.origin[1], r_scene.origin[2]);
 	qglUniform4f(p->u_fog, r_viewfog[0], r_viewfog[1], r_viewfog[2], r_viewfog[3]);
-	set_model_lighting(p, e);
+	if (p->u_fatness >= 0)
+		qglUniform1f(p->u_fatness, e->fatness);
+	bool lit_active = false;
 
 	if (m->type == MOD_ALIAS) {
 		alias_t *a = m->alias;
-		material_t *skin;
-		skin = e->forceshader ? e->forceshader
-		       : a->numskins ? a->skins[e->skin >= 0 && e->skin < a->numskins ? e->skin : 0]
-		                     : R_FindMaterial("$default", MATF_MODEL);
-		bind_material(p, skin, e->alpha, translucentpass);
+		material_t *mesh_skin = a->numskins ? a->skins[e->skin >= 0 && e->skin < a->numskins ? e->skin : 0]
+		                                    : R_FindMaterial("$default", MATF_MODEL);
+		material_t *skin = e->forceshader ? e->forceshader : mesh_skin;
+		bind_material(p, skin, mesh_skin, e, translucentpass, &lit_active);
 		draw_alias(e, a);
 	} else if (m->type == MOD_IQM && m->iqm->vao) {
 		iqm_t *q = m->iqm;
@@ -2164,20 +2328,16 @@ void R_DrawModelEntity(rentity_t *e, bool translucentpass)
 			skin_posed(q, e);
 		qglBindVertexArray(vao);
 		for (int i = 0; i < q->nummeshes; i++) {
-			material_t *mat = e->forceshader ? e->forceshader : q->meshes[i].material;
-			if (!mesh_shown(q, e, i))
+			material_t *mesh_mat = NULL;
+			if (!q->meshes[i].numindexes || !mesh_shown(q, e, i))
 				continue; /* another sub-model of this body part */
-			if (!e->forceshader && q->famskins && e->skin > 0 && e->skin < q->numfamilies &&
-			    q->meshes[i].skinref >= 0 && q->meshes[i].skinref < q->numskinref)
-				mat = q->famskins[e->skin * q->numskinref + q->meshes[i].skinref]; /* a skin family */
-			if (!e->forceshader && e->customskin) {
-				material_t *r = R_SkinReplace(e->customskin, q->meshes[i].name);
-				if (r)
-					mat = r;
-			}
-			if (!q->meshes[i].numindexes || mat->nodraw)
+			material_t *mat = iqm_mesh_material(q, e, i, &mesh_mat);
+			if (!mat || mat->nodraw)
 				continue;
-			bind_material(p, mat, e->alpha, translucentpass);
+			bool mtrans = entity_trans || mat->blend != BLEND_OPAQUE;
+			if (mtrans != translucentpass)
+				continue;
+			bind_material(p, mat, mesh_mat, e, translucentpass, &lit_active);
 			qglDrawElements(GL_TRIANGLES, q->meshes[i].numindexes, GL_UNSIGNED_INT,
 			                (void *)(sizeof(uint32_t) * (size_t)q->meshes[i].firstindex));
 		}
@@ -2187,10 +2347,12 @@ void R_DrawModelEntity(rentity_t *e, bool translucentpass)
 			XBGL_SkinBones(NULL, 0);
 #endif
 	}
+	if (p->u_fatness >= 0 && e->fatness != 0)
+		qglUniform1f(p->u_fatness, 0);
 	if (depthhack)
 		qglDepthRange(0, 1);
-	if (e->mirrored)
-		qglCullFace(GL_BACK);
+	qglDisable(GL_POLYGON_OFFSET_FILL);
+	qglCullFace(GL_BACK);
 	GL_SetCull(true);
 }
 

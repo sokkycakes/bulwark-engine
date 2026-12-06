@@ -19,10 +19,16 @@ var StilettoHud = (function ()
 		health: 100,
 		healthMax: 100,
 		healthVisualState: 'normal',
+		resource: 0,
+		resourceMax: 100,
 		resourceCount: 0,
 		resourceAtMax: false,
+		resourceType: 'ex',
+		hero: '',
 		abilityCharges: 3,
 		abilityChargeMax: 3,
+		abilityCooldown: 0,
+		abilityStored: 0,
 		reloadSeconds: 0,
 		speed: 0,
 		cooldowns: []
@@ -35,6 +41,7 @@ var StilettoHud = (function ()
 	var hpShakeOx = 0;
 	var hpShakeOy = 0;
 	var hpShakeFlashRed = false;
+	var hpLowPulseBucket = 0;
 	var prevHudHealth = null;
 	var lastTick = 0;
 
@@ -45,6 +52,8 @@ var StilettoHud = (function ()
 
 	function updateHpShake(now)
 	{
+		var phase = (Math.sin((now / 1000) * Math.PI * 2) + 1) * 0.5;
+		hpLowPulseBucket = Math.round(phase * 4);
 		if (!lastTick)
 			lastTick = now;
 		var dt = Math.min(0.1, (now - lastTick) / 1000);
@@ -125,7 +134,22 @@ var StilettoHud = (function ()
 		if (typeof data.speed === 'number') HudState.speed = data.speed;
 		if (data.scoreLeft != null) HudState.playerOne.score = data.scoreLeft;
 		if (data.scoreRight != null) HudState.playerTwo.score = data.scoreRight;
-		if (data.exLevel != null) HudState.resourceCount = data.exLevel;
+		if (typeof data.resource === 'number' && typeof data.resourceMax === 'number')
+		{
+			HudState.resourceType = data.groove === 0 ? 'drive' : (data.groove === 2 ? 'rage' : 'ex');
+			HudState.resourceMax = Math.max(1, data.resourceMax);
+			HudState.resource = Math.max(0, Math.min(HudState.resourceMax, data.resource));
+			HudState.resourceAtMax = data.resourceMax > 0 && HudState.resource >= HudState.resourceMax - 0.0001;
+			HudState.resourceCount = HudState.resourceAtMax ? 1 : 0;
+		}
+		else if (typeof data.exLevel === 'number')
+		{
+			var exMax = typeof data.exMax === 'number' && data.exMax > 0 ? data.exMax : 100;
+			HudState.resourceMax = exMax;
+			HudState.resource = Math.max(0, Math.min(exMax, data.exLevel));
+			HudState.resourceAtMax = HudState.resource >= exMax - 0.0001;
+			HudState.resourceCount = HudState.resourceAtMax ? 1 : 0;
+		}
 		if (data.reload != null) HudState.reloadSeconds = Math.max(0, Number(data.reload) || 0);
 		if (data.player1 != null) HudState.playerOne.name = data.player1;
 		if (data.player2 != null) HudState.playerTwo.name = data.player2;
@@ -135,17 +159,50 @@ var StilettoHud = (function ()
 		else HudState.healthVisualState = 'normal';
 	}
 
+	function applyArenaData(arena)
+	{
+		var spawnedHero = arena && arena.local && arena.local.spawnedHero;
+		if (typeof spawnedHero === 'string' && spawnedHero)
+		{
+			var nextHero = spawnedHero.toLowerCase().replace(/^hero_/, '');
+			if (HudState.hero !== nextHero)
+				HudState.abilityCooldown = 0;
+			HudState.hero = nextHero;
+			if (typeof arena.local.abilityCooldown === 'number')
+				HudState.abilityCooldown = Math.max(0, arena.local.abilityCooldown);
+			HudState.abilityStored = Math.max(0, Math.min(1, Number(arena.local.abilityStored) || 0));
+		}
+	}
+
 	// the engine may push the same object instead of being polled
 	window.WebCoreHud_Receive = function (data) { applyHudData(data); };
+	window.WebCoreHud_ReceiveArena = function (arena) { applyArenaData(arena); };
 
 	function refreshState()
 	{
 		applyHudData(queryHud());
 
-		var drive = cvarNum('webcore_hud_drive', -1);
-		var driveMax = Math.max(1, cvarNum('webcore_hud_drive_max', 1000));
-		if (drive >= 0)
-			HudState.resourceAtMax = drive >= driveMax;
+		var arenaRaw = fteQuery('getarena');
+		if (arenaRaw)
+		{
+			try { applyArenaData(JSON.parse(arenaRaw)); } catch (e) {}
+		}
+
+		var groove = cvarNum('webcore_hud_groove', -1);
+		if (groove >= 0)
+		{
+			var isDrive = Math.round(groove) === 0;
+			var resVal = cvarNum(isDrive ? 'webcore_hud_drive' : 'webcore_hud_ex', -1);
+			var resMax = cvarNum(isDrive ? 'webcore_hud_drive_max' : 'webcore_hud_ex_max', -1);
+			if (resVal >= 0 && resMax > 0)
+			{
+				HudState.resourceType = isDrive ? 'drive' : (Math.round(groove) === 2 ? 'rage' : 'ex');
+				HudState.resourceMax = resMax;
+				HudState.resource = Math.max(0, Math.min(resMax, resVal));
+				HudState.resourceAtMax = HudState.resource >= resMax - 0.0001;
+				HudState.resourceCount = HudState.resourceAtMax ? 1 : 0;
+			}
+		}
 
 		var clip = cvarNum('webcore_hud_clip', -1);
 		var reserve = cvarNum('webcore_hud_ammo_max', -1);
@@ -167,16 +224,21 @@ var StilettoHud = (function ()
 
 	// the file each pack entry was made from, if the pack is missing
 	var ASSET_FILES = {
-		hudring: 'hudring.png', timeIndicator: 'time_indicator.svg', hpFull: 'hp_vector.svg', hpLow: 'hpLow.png',
+		hudring: 'hudring.png', timeIndicator: 'time_indicator.svg', hpFull: 'hp_vector.svg', hpLow: 'heart_brokenv2.svg',
 		hpDead: 'hp_dead_vector.svg', exIndicator: 'ex_indicator.svg', abilityPip: 'abilitypip1.png',
-		union: 'union.svg', circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg'
+		abilityChargesGeneric: 'abilityChargesGeneric.svg',
+		union: 'union.svg', gaugeEmpty: 'gauge-empty.svg', gaugeFull: 'gauge-full.svg',
+		circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg'
 	};
 
 	function loadArt(panel)
 	{
 		var key = panel.GetAttributeString('data-asset', '');
 		if (key)
-			panel.SetImage(ASSETS[key] || 'file://{game}/data/web/hud/assets/' + ASSET_FILES[key]);
+		{
+			var packed = ASSETS[key] || ((key === 'gaugeEmpty' || key === 'gaugeFull') ? ASSETS.union : null);
+			panel.SetImage(packed || 'file://{game}/data/web/hud/assets/' + ASSET_FILES[key]);
+		}
 		var kids = panel.Children();
 		for (var i = 0; i < kids.length; i++)
 			loadArt(kids[i]);
@@ -247,8 +309,11 @@ var StilettoHud = (function ()
 		setClass(hud, 'hpLow', 'hp-low', state === 'low');
 		setClass(hud, 'hpDead', 'hp-dead', state === 'dead');
 		var full = state === 'normal' && Math.round(s.health) > 0 && Math.round(s.health) >= s.healthMax;
+		var pulse = state === 'low' && hpShakeTimer <= 0 ? hpLowPulseBucket : 0;
 		setClass(el.HpBox, 'hpRed', 'hp-red', hpShakeFlashRed);
 		setClass(el.HpBox, 'hpBlue', 'hp-blue', full && hpShakeTimer <= 0);
+		for (var pb = 1; pb <= 4; pb++)
+			setClass(el.HpBox, 'hpPulse' + pb, 'hp-pulse-' + pb, pulse === pb);
 		var shake = 'translate3d( ' + hpShakeOx.toFixed(1) + 'px, ' + hpShakeOy.toFixed(1) + 'px, 0px )';
 		if (shown.shake !== shake)
 		{
@@ -256,15 +321,41 @@ var StilettoHud = (function ()
 			el.HpBox.style.transform = shake;
 		}
 
+		var hideAmmo = s.hero === 'archstiletto' || s.hero === 'archstiletto_boss' || s.hero === 'juliet';
+		setClass(hud, 'hideAmmo', 'hide-ammo', hideAmmo);
+		setClass(hud, 'heroCollier', 'hero-collier', s.hero === 'collier');
+		setClass(hud, 'heroJuliet', 'hero-juliet', s.hero === 'juliet');
+
 		setText('Clip', Math.round(s.ammoCurrent) + '|');
 		setText('Reserve', String(Math.round(s.ammoMax)));
 		var pipCount = Math.min(s.abilityCharges, s.abilityChargeMax);
 		for (var i = 0; i < 3; i++)
 			setClass(el['Pip' + i], 'pip' + i, 'on', i < pipCount);
+
+		var tracksCd = s.hero === 'vagrant' || s.hero === 'archstiletto' || s.hero === 'archstiletto_boss';
+		var julietPct = s.hero === 'juliet' ? Math.round(s.abilityStored * 100) : -1;
+		var genericReady = (tracksCd && s.abilityCooldown <= 0) || (julietPct > 0);
+		var genericSpent = (tracksCd && s.abilityCooldown > 0) || (julietPct === 0);
+		setClass(el.AbilityGeneric, 'genReady', 'is-ready', genericReady);
+		setClass(el.AbilityGeneric, 'genSpent', 'is-spent', genericSpent);
+		if (julietPct >= 0)
+		{
+			setText('JulietStored', String(julietPct));
+			setClass(el.JulietStored, 'julEmpty', 'is-empty', julietPct <= 0);
+		}
+
 		setClass(hud, 'reloading', 'reloading', s.reloadSeconds > 0);
 		if (s.reloadSeconds > 0)
 			setText('Reload', s.reloadSeconds.toFixed(1));
 
+		var gaugeFrac = Math.max(0, Math.min(1, s.resource / Math.max(1, s.resourceMax)));
+		setClass(el.GaugeFillClip, 'gaugeEmpty', 'is-empty', gaugeFrac <= 0.0001);
+		var fillW = (482 * gaugeFrac).toFixed(1) + 'px';
+		if (shown.gaugeFillW !== fillW)
+		{
+			shown.gaugeFillW = fillW;
+			el.GaugeFillClip.style.width = fillW;
+		}
 		setText('ExCount', String(s.resourceCount));
 		setClass(hud, 'driveMax', 'drive-max', !!s.resourceAtMax);
 
@@ -292,9 +383,10 @@ var StilettoHud = (function ()
 
 	function init()
 	{
-		['Hud', 'HpBox', 'Speed', 'Timer', 'ScoreLeft', 'ScoreRight', 'NameLeft', 'NameRight', 'Clip', 'Reserve',
-			'Reload', 'ExCount', 'Pip0', 'Pip1', 'Pip2', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1',
-			'CdTime2', 'Stage', 'Left'].forEach(function (id) { el[id] = $('#' + id); });
+		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer', 'ScoreLeft', 'ScoreRight', 'NameLeft', 'NameRight',
+			'Clip', 'Reserve', 'Reload', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
+			'Left'].forEach(function (id) { el[id] = $('#' + id); });
 
 		loadArt(el.Hud);
 

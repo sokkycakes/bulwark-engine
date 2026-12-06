@@ -182,6 +182,13 @@ static int program_for(const char *name)
 	hash = strchr(base, '#'); /* permutation defines such as #MASK=0.5 */
 	if (hash)
 		*hash = 0;
+	if (!Str_ICmp(base, "killer7_skin")) {
+		if (hash && strstr(hash + 1, "ARCH_BOSS"))
+			return MP_KILLER7_BOSS;
+		if (hash && strstr(hash + 1, "CHALLENGER"))
+			return MP_KILLER7_CHALLENGER;
+		return MP_KILLER7;
+	}
 	if (!Str_ICmp(base, "defaultwall") || !Str_ICmp(base, "lightmapped") || !Str_ICmp(base, "terrain") ||
 	    !Str_ICmp(base, "lightmapped_reflect") || !Str_ICmp(base, "decal_reflectcube"))
 		return MP_WALL;
@@ -226,8 +233,27 @@ static void parse_stage(material_t *m, lexer_t *l, int flags)
 				st->lightmap = true;
 			else if (!Str_ICmp(img, "$whiteimage") || !Str_ICmp(img, "$whitetexture"))
 				st->image = r_whiteimage;
-			else if (img[0] && (img[0] != '$' || !Str_NICmp(img, "$rt:", 4)))
-				st->image = R_FindImage(img, image_flags(m, flags) | (!Str_ICmp(k, "clampmap") ? IMG_CLAMP : 0));
+			else if (!Str_ICmp(img, "$diffuse"))
+				m->use_mesh_diffuse = true;
+			else if (img[0]) {
+				int sflags = image_flags(m, flags) | (!Str_ICmp(k, "clampmap") ? IMG_CLAMP : 0);
+				while (img[0] == '$' && Str_NICmp(img, "$rt:", 4)) {
+					const char *colon = strchr(img, ':');
+					if (!colon)
+						break;
+					if (!Str_NICmp(img, "$nearest:", 9))
+						sflags |= IMG_NEAREST | IMG_NOMIP;
+					else if (!Str_NICmp(img, "$linear:", 8))
+						sflags = (sflags & ~IMG_NEAREST) | IMG_NOMIP;
+					else if (!Str_NICmp(img, "$nomip:", 7) || !Str_NICmp(img, "$nopicmip:", 10))
+						sflags |= IMG_NOMIP;
+					else if (!Str_NICmp(img, "$clamp:", 7))
+						sflags |= IMG_CLAMP;
+					img = colon + 1;
+				}
+				if (img[0] && (img[0] != '$' || !Str_NICmp(img, "$rt:", 4)))
+					st->image = R_FindImage(img, sflags);
+			}
 		} else if (!Str_ICmp(k, "blendFunc") && n > 0) {
 			if (!Str_ICmp(args[0], "add"))
 				st->blend = BLEND_ADD, st->src = GL_ONE, st->dst = GL_ONE;
@@ -250,8 +276,16 @@ static void parse_stage(material_t *m, lexer_t *l, int flags)
 				st->color[0] = (float)atof(args[1]);
 				st->color[1] = (float)atof(args[2]);
 				st->color[2] = (float)atof(args[3]);
+				st->unlit = true;
 			} else if (!Str_ICmp(args[0], "vertex") || !Str_ICmp(args[0], "exactVertex")) {
 				st->vertexcolor = true;
+			} else if (!Str_ICmp(args[0], "entity")) {
+				st->entitycolor = true;
+				st->unlit = true;
+			} else if (!Str_ICmp(args[0], "identity") || !Str_ICmp(args[0], "identityLighting")) {
+				st->unlit = true;
+			} else if (!Str_ICmp(args[0], "lightingDiffuse")) {
+				st->lighting = true;
 			}
 		} else if (!Str_ICmp(k, "alphaGen") && n > 1 && !Str_ICmp(args[0], "const")) {
 			st->color[3] = (float)atof(args[1]);
@@ -339,6 +373,10 @@ static void parse_body(material_t *m, lexer_t *l, int flags)
 			m->program = program_for(args[0]);
 		else if (!Str_ICmp(k, "diffusemap") && n > 0)
 			m->diffuse = R_FindImage(args[0], image_flags(m, flags));
+		else if (!Str_ICmp(k, "uppermap") && n > 0)
+			m->upper = R_FindImage(args[0], image_flags(m, flags));
+		else if (!Str_ICmp(k, "lowermap") && n > 0)
+			m->lower = R_FindImage(args[0], image_flags(m, flags));
 		else if (!Str_ICmp(k, "normalmap") && n > 0)
 			m->normal = R_FindImage(args[0], 0);
 		else if (!Str_ICmp(k, "specularmap") && n > 0)
@@ -357,8 +395,22 @@ static void parse_body(material_t *m, lexer_t *l, int flags)
 			if (args[0][0] && strcmp(args[0], "-"))
 				m->skybox = R_LoadCubemap(args[0]);
 		} else if (!Str_ICmp(k, "cull") && n > 0) {
-			if (!Str_ICmp(args[0], "none") || !Str_ICmp(args[0], "disable") || !Str_ICmp(args[0], "twosided"))
+			if (!Str_ICmp(args[0], "none") || !Str_ICmp(args[0], "disable") || !Str_ICmp(args[0], "twosided")) {
 				m->twosided = true;
+				m->cullfront = false;
+			} else if (!Str_ICmp(args[0], "front")) {
+				m->cullfront = true;
+				m->twosided = false;
+			} else if (!Str_ICmp(args[0], "back")) {
+				m->cullfront = false;
+				m->twosided = false;
+			}
+		} else if (!Str_ICmp(k, "sort") && n > 0) {
+			if (!Str_ICmp(args[0], "additive") && m->blend == BLEND_OPAQUE) {
+				m->blend = BLEND_CUSTOM;
+				m->src = GL_SRC_ALPHA;
+				m->dst = GL_ONE;
+			}
 		} else if (!Str_ICmp(k, "polygonOffset")) {
 			m->polygonoffset = true;
 		}
@@ -368,7 +420,7 @@ static void parse_body(material_t *m, lexer_t *l, int flags)
 /* fills in what the stages imply once parsing is done */
 static void finish(material_t *m, int flags)
 {
-	if (!m->diffuse)
+	if (!m->diffuse && !m->use_mesh_diffuse)
 		for (int i = 0; i < m->numstages; i++)
 			if (m->stages[i].image && !m->stages[i].lightmap) {
 				m->diffuse = m->stages[i].image;
@@ -382,6 +434,19 @@ static void finish(material_t *m, int flags)
 					m->alphatest = true;
 				break;
 			}
+	if (m->numstages > 0 && m->stages[0].blend != BLEND_OPAQUE && m->stages[0].blend != BLEND_FILTER) {
+		m->blend = m->stages[0].blend;
+		m->src = m->stages[0].src;
+		m->dst = m->stages[0].dst;
+	}
+	if (m->numstages > 0 && m->stages[0].alphatest)
+		m->alphatest = true;
+	/* unlit model/VFX materials (rgbGen entity/identity/const or additive without
+	 * lightingDiffuse) draw at full entity/stage color rather than map lightgrid */
+	if (m->fromfile && m->numstages > 0 && !m->stages[0].lightmap && !m->stages[0].lighting &&
+	    (m->stages[0].unlit || m->stages[0].blend == BLEND_ADD ||
+	     (m->stages[0].blend == BLEND_CUSTOM && m->stages[0].dst == GL_ONE)))
+		m->program = MP_UNLIT;
 	/* the classic two-stage lightmap * texture form: draw as one lightmapped surface */
 	if (m->numstages >= 1 && m->stages[0].lightmap && m->program == MP_DEFAULT)
 		m->program = MP_WALL;
@@ -541,12 +606,11 @@ static void add_script_file(const char *path, const char *searchpath, void *ctx)
 {
 	size_t len;
 	char *text = FS_LoadFile(path, &len);
-	lexer_t l;
+	lexer_t l = {text, "", false};
 	(void)ctx;
 	(void)searchpath;
 	if (!text)
 		return;
-	l.p = text;
 	while (next_token(&l)) {
 		char name[128];
 		const char *body;
@@ -580,7 +644,7 @@ static void add_script_file(const char *path, const char *searchpath, void *ctx)
 
 void R_InitMaterials(void)
 {
-	FS_List("scripts/NAME.shader", true, add_script_file, NULL);
+	FS_List("scripts/*.shader", true, add_script_file, NULL);
 }
 
 void R_ShutdownMaterials(void)

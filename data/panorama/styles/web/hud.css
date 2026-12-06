@@ -131,13 +131,26 @@ Label
 .mini-pip-1 { x: 825.2px; }
 .mini-pip-2 { x: 846.5px; }
 
-/* centre status: health icon, ammo, ability charges, reload */
+/* centre status: subdued group rotated -45.7 deg around (216, 244), matching app.js */
+.center-cluster
+{
+	x: 592px;
+	y: 360px;
+	width: 400px;
+	height: 360px;
+	overflow: noclip;
+	transform-origin: 54% 67.7778%;
+	transform: rotate( -45.7deg );
+	opacity: 0.34;
+}
+
 .hp
 {
-	x: 702px;
-	y: 600px;
+	x: 182px;
+	y: 240px;
 	width: 35px;
 	height: 35px;
+	overflow: noclip;
 }
 .hp Image
 {
@@ -150,37 +163,44 @@ Label
 .hp-dead .hp-dead-img
 {
 	visibility: visible;
-	x: -7.4px;
-	y: -8.9px;
-	width: 50.9px;
-	height: 50.9px;
+	x: -7.38px;
+	y: -8.87px;
+	width: 50.87px;
+	height: 50.87px;
 }
 /* fill tints: the outline stays black under a multiplying wash */
 .hp-blue Image { wash-color: #4d99ff; }
 .hp-red Image { wash-color: #ff0000; }
+.hp-pulse-1 Image { wash-color: #ffd0d0; }
+.hp-pulse-2 Image { wash-color: #ffa0a0; }
+.hp-pulse-3 Image { wash-color: #ff7070; }
+.hp-pulse-4 Image { wash-color: #ff4040; }
 
 .clip
 {
-	x: 694.5px;
-	y: 570px;
+	x: 174.5px;
+	y: 208.5px;
 	width: 160px;
 	height: 40px;
 	text-align: center;
-	font-size: 33px;
+	font-size: 33.3px;
 }
 .reserve
 {
-	x: 763px;
-	y: 575px;
+	x: 243px;
+	y: 214px;
 	width: 80px;
 	height: 20px;
 	text-align: center;
 	font-size: 16px;
 }
+.hide-ammo .clip,
+.hide-ammo .reserve { visibility: collapse; }
+
 .reload
 {
-	x: 747px;
-	y: 588px;
+	x: 227px;
+	y: 228px;
 	width: 80px;
 	height: 26px;
 	text-align: center;
@@ -191,17 +211,51 @@ Label
 }
 .reloading .reload { visibility: visible; }
 
+.collier-pips
+{
+	width: 100%;
+	height: 100%;
+	overflow: noclip;
+	visibility: collapse;
+}
+.hero-collier .collier-pips { visibility: visible; }
+
 .pip
 {
-	width: 17.4px;
-	height: 17.4px;
-	transform: rotate( -45deg );
+	width: 17.37px;
+	height: 17.37px;
 	opacity: 0.2;
 }
 .pip.on { opacity: 0.7; }
-.pip-0 { x: 661px; y: 574.8px; }
-.pip-1 { x: 656px; y: 594.3px; }
-.pip-2 { x: 674.6px; y: 587.5px; }
+.pip-0 { x: 140.98px; y: 214.83px; }
+.pip-1 { x: 136.03px; y: 234.37px; }
+.pip-2 { x: 154.59px; y: 227.56px; }
+
+.ability-generic
+{
+	x: 124px;
+	y: 216px;
+	width: 38.45px;
+	height: 38.45px;
+	opacity: 1.0;
+}
+.hero-collier .ability-generic { visibility: collapse; }
+.ability-generic.is-ready { opacity: 0.7; }
+.ability-generic.is-spent { opacity: 0.2; }
+
+.juliet-stored
+{
+	x: 40px;
+	y: 223.2px;
+	width: 80px;
+	height: 24px;
+	text-align: right;
+	font-size: 20px;
+	color: #ffffff;
+	visibility: collapse;
+}
+.hero-juliet .juliet-stored { visibility: visible; }
+.juliet-stored.is-empty { opacity: 0.25; }
 
 /* cooldown icons above the bottom edge */
 .cooldown
@@ -262,6 +316,24 @@ Label
 	height: 31.6px;
 }
 
+.gauge-clip
+{
+	x: 63px;
+	y: 921.7px;
+	width: 0px;
+	height: 31.6px;
+	overflow: clip;
+}
+.gauge-clip.is-empty { visibility: collapse; }
+
+.gauge-fill
+{
+	x: 0px;
+	y: 0px;
+	width: 482px;
+	height: 31.6px;
+}
+
 .ex-count
 {
 	x: 224px;
@@ -272,6 +344,8 @@ Label
 	font-size: 96px;
 	text-shadow: 0px 0px 4px 3 #00000080;
 }
+/* Hidden while using a single gauge (kept in DOM for future multi-stock gauges) */
+.ex-count.is-hidden { visibility: collapse; }
 .ex-max
 {
 	x: 407px;

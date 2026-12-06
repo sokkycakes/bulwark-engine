@@ -27,7 +27,7 @@ int r_vwidth = 640, r_vheight = 480;
 int r_pwidth = 640, r_pheight = 480;
 float r_2dscale = 1;
 
-static cvar_t *con_font, *scr_conheight, *scr_conalpha, *con_textsize;
+static cvar_t *con_font, *scr_conheight, *scr_conalpha, *con_textsize, *r_pixelated_sharp;
 
 /* --- batching ----------------------------------------------------------- */
 
@@ -159,8 +159,10 @@ static void apply_clip(void)
 		return;
 	if (clipping) {
 		float sx = (float)r_pwidth / r_vwidth, sy = (float)r_pheight / r_vheight;
-		int x = (int)floorf(clip[0] * sx), y = (int)floorf(clip[1] * sy);
-		int w = (int)ceilf(clip[2] * sx), h = (int)ceilf(clip[3] * sy);
+		int x = (int)floorf(clip[0] * sx + 1e-4f), y = (int)floorf(clip[1] * sy + 1e-4f);
+		int x2 = (int)ceilf((clip[0] + clip[2]) * sx - 1e-4f);
+		int y2 = (int)ceilf((clip[1] + clip[3]) * sy - 1e-4f);
+		int w = x2 - x, h = y2 - y;
 		qglEnable(GL_SCISSOR_TEST);
 		qglScissor(x, r_pheight - (y + h), w < 0 ? 0 : w, h < 0 ? 0 : h);
 	} else {
@@ -828,6 +830,8 @@ void R_InitDraw(void)
 	scr_conheight = Cvar_Get("scr_conheight", "0.5", CVAR_ARCHIVE, "Console height, as a fraction of the screen");
 	scr_conalpha = Cvar_Get("scr_conalpha", "0.85", CVAR_ARCHIVE, "Console background opacity");
 	con_textsize = Cvar_Get("con_textsize", "8", CVAR_ARCHIVE, "Console text height in virtual pixels");
+	r_pixelated_sharp = Cvar_Get("r_pixelated_sharp", "1", CVAR_ARCHIVE,
+	                             "1: sharp-bilinear (anti-aliased nearest) blit for pixelated 2D UI; 0: raw nearest-neighbor");
 	RG_Init();
 	BF_Init();
 	fonts[0].used = true;
@@ -942,10 +946,11 @@ void R_Set2DClip(float x, float y, float w, float h) { R_SetClip(x, y, w, h); }
 static GLuint px_fb, px_tex;
 static int px_w, px_h, px_savedpw, px_savedph;
 static GLint px_savedfb;
-static bool px_on;
+static bool px_on, px_linear;
 
 void R_BeginPixelated2D(int w, int h)
 {
+	bool want_linear;
 	if (px_on || !in2d || !R_Active() || w < 1 || h < 1)
 		return;
 	R_Flush2D();
@@ -953,15 +958,23 @@ void R_BeginPixelated2D(int w, int h)
 		qglGenFramebuffers(1, &px_fb);
 		qglGenTextures(1, &px_tex);
 	}
+	want_linear = r_pixelated_sharp && r_pixelated_sharp->ivalue;
 	GL_BindTexture(0, GL_TEXTURE_2D, px_tex);
 	if (w != px_w || h != px_h) {
+		GLenum filter = want_linear ? GL_LINEAR : GL_NEAREST;
 		qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
 		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		px_w = w;
 		px_h = h;
+		px_linear = want_linear;
+	} else if (want_linear != px_linear) {
+		GLenum filter = want_linear ? GL_LINEAR : GL_NEAREST;
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+		qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+		px_linear = want_linear;
 	}
 	qglGetIntegerv(GL_FRAMEBUFFER_BINDING, &px_savedfb);
 	qglBindFramebuffer(GL_FRAMEBUFFER, px_fb);
@@ -1001,9 +1014,30 @@ void R_EndPixelated2D(void)
 	clipping = false;
 	apply_clip();
 	/* premultiplied target; its rows run bottom up */
-	set_state(px_tex, BLEND_CUSTOM, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, NULL, 0);
-	quad(0, 0, (float)r_vwidth, (float)r_vheight, 0, 1, 1, 0, white);
-	R_Flush2D();
+	if (px_linear && r_progs[PROG_2D_SHARP].prog) {
+		static const uint16_t qidx[6] = {0, 1, 2, 0, 2, 3};
+		float m[16];
+		rvert_t qv[4] = {
+		    {{0, 0, 0}, {0, 1}, {0, 0}, {0, 0, 0}, {255, 255, 255, 255}},
+		    {{(float)r_vwidth, 0, 0}, {1, 1}, {0, 0}, {0, 0, 0}, {255, 255, 255, 255}},
+		    {{(float)r_vwidth, (float)r_vheight, 0}, {1, 0}, {0, 0}, {0, 0, 0}, {255, 255, 255, 255}},
+		    {{0, (float)r_vheight, 0}, {0, 0}, {0, 0}, {0, 0, 0}, {255, 255, 255, 255}},
+		};
+		Mat4_Ortho(m, 0, (float)r_vwidth, (float)r_vheight, 0, -1, 1);
+		R_UseProgram(PROG_2D_SHARP);
+		qglUniformMatrix4fv(r_progs[PROG_2D_SHARP].u_mvp, 1, GL_FALSE, m);
+		qglUniform4f(r_progs[PROG_2D_SHARP].u_tcmod, 0, 0, 1, 1);
+		qglUniform4f(r_progs[PROG_2D_SHARP].u_color, 1, 1, 1, 1);
+		qglUniform4f(r_progs[PROG_2D_SHARP].u_sharp, (float)px_w, (float)px_h,
+		             (float)r_pwidth / (float)px_w, (float)r_pheight / (float)px_h);
+		GL_BindTexture(0, GL_TEXTURE_2D, px_tex);
+		GL_SetBlend(BLEND_CUSTOM, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		R_StreamDraw(GL_TRIANGLES, qv, 4, qidx, 6);
+	} else {
+		set_state(px_tex, BLEND_CUSTOM, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, NULL, 0);
+		quad(0, 0, (float)r_vwidth, (float)r_vheight, 0, 1, 1, 0, white);
+		R_Flush2D();
+	}
 	cur_blend = -1;
 	clipping = wasclipping;
 	apply_clip();

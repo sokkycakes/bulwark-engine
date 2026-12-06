@@ -538,7 +538,7 @@ bool PanoramaInputController::update_pointer(
 
     // A slider thumb tracks the pointer while held, even once it leaves the rail
     // (WebKit SliderThumbElement drag), so a value can be dragged past the ends.
-    if (slider_drag_node_ != nullptr && down && update_slider_drag(design_x, design_y))
+    if (slider_drag_node_ != nullptr && down && update_slider_drag(design_x, design_y, runtime))
     {
         state_changed = true;
     }
@@ -607,7 +607,7 @@ bool PanoramaInputController::update_pointer(
             if (PanoramaNode* slider = ancestor_slider(hover_node_))
             {
                 close_open_dropdowns(root, nullptr);
-                begin_slider_drag(*slider, design_x, design_y);
+                begin_slider_drag(*slider, design_x, design_y, runtime);
                 return true;
             }
             // Dropdowns own the click: open the option menu, or pick an option. A click
@@ -811,13 +811,14 @@ void PanoramaInputController::end_scrollbar_drag()
     scrollbar_drag_grab_ = 0.0F;
 }
 
-void PanoramaInputController::begin_slider_drag(PanoramaNode& slider, float design_x, float design_y)
+void PanoramaInputController::begin_slider_drag(
+    PanoramaNode& slider, float design_x, float design_y, PanoramaRuntime* runtime)
 {
     slider_drag_node_ = &slider;
-    update_slider_drag(design_x, design_y);
+    update_slider_drag(design_x, design_y, runtime);
 }
 
-bool PanoramaInputController::update_slider_drag(float design_x, float /*design_y*/)
+bool PanoramaInputController::update_slider_drag(float design_x, float /*design_y*/, PanoramaRuntime* runtime)
 {
     PanoramaNode* slider = slider_drag_node_;
     if (slider == nullptr)
@@ -855,7 +856,16 @@ bool PanoramaInputController::update_slider_drag(float design_x, float /*design_
     // WebKit SliderThumbElement::setPositionFromPoint: the pointer maps to the
     // thumb CENTRE, clamped to the rail, then to a 0..1 fraction of the travel.
     const float position = std::clamp(design_x - track_x - thumb_width * 0.5F, 0.0F, travel);
-    return panorama_set_slider_fraction(*slider, position / travel);
+    if (!panorama_set_slider_fraction(*slider, position / travel))
+    {
+        return false;
+    }
+    if (runtime != nullptr)
+    {
+        PanoramaScopedNodeWatch watch({slider});
+        runtime->run_node_handler(*slider, "onvaluechanged");
+    }
+    return true;
 }
 
 std::vector<PanoramaNode*> panorama_collect_tab_order(PanoramaNode& root)

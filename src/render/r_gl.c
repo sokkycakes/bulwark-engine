@@ -265,6 +265,24 @@ static const char *fs_2d =
 	"out vec4 o_color;\n"
 	"void main() { vec4 c = texture(u_tex, v_tc) * v_color * u_color; if (c.a < u_alphatest) discard; o_color = c; }\n";
 
+/* sharp-bilinear (anti-aliased nearest-neighbor) 2D blit: keeps texel
+ * interiors sharp while blending only the 1-screen-pixel transition across
+ * texel boundaries at fractional scales (bit-exact nearest at integer scales).
+ * u_sharp = (tex_w, tex_h, dst_w / tex_w, dst_h / tex_h). */
+static const char *fs_2d_sharp =
+	"in vec2 v_tc; in vec4 v_color;\n"
+	"uniform sampler2D u_tex; uniform vec4 u_color; uniform vec4 u_sharp;\n"
+	"out vec4 o_color;\n"
+	"void main() {\n"
+	"  vec2 texSize = u_sharp.xy;\n"
+	"  vec2 scale = max(u_sharp.zw, vec2(1.0));\n"
+	"  vec2 p = v_tc * texSize - 0.5;\n"
+	"  vec2 f = fract(p);\n"
+	"  vec2 b = clamp((f - 0.5) * scale + 0.5, 0.0, 1.0);\n"
+	"  vec2 uv = (floor(p) + b + 0.5) / texSize;\n"
+	"  o_color = texture(u_tex, uv) * v_color * u_color;\n"
+	"}\n";
+
 /* world surfaces: diffuse times lightmap, plus dynamic lights */
 static const char *vs_world =
 	"layout(location=0) in vec3 a_pos;\n"
@@ -312,15 +330,19 @@ static const char *vs_model =
 	"layout(location=0) in vec3 a_pos;\n"
 	"layout(location=1) in vec2 a_tc;\n"
 	"layout(location=3) in vec3 a_normal;\n"
-	"uniform mat4 u_mvp; uniform mat4 u_model;\n"
+	"uniform mat4 u_mvp; uniform mat4 u_model; uniform float u_fatness;\n"
 	"out vec2 v_tc; out vec3 v_pos; out vec3 v_normal;\n"
 	"void main() {\n"
-	"  gl_Position = u_mvp * vec4(a_pos, 1.0); v_tc = a_tc;\n"
-	"  v_pos = (u_model * vec4(a_pos, 1.0)).xyz; v_normal = mat3(u_model) * a_normal;\n"
+	"  vec3 pos = a_pos;\n"
+	"  if (u_fatness != 0.0) { float nl = length(a_normal); if (nl > 1e-5) pos += (a_normal / nl) * u_fatness; }\n"
+	"  gl_Position = u_mvp * vec4(pos, 1.0); v_tc = a_tc;\n"
+	"  v_pos = (u_model * vec4(pos, 1.0)).xyz; v_normal = mat3(u_model) * a_normal;\n"
 	"}\n";
 static const char *fs_model =
 	"in vec2 v_tc; in vec3 v_pos; in vec3 v_normal;\n"
 	"uniform sampler2D u_tex; uniform sampler2D u_fullbright; uniform float u_usefullbright;\n"
+	"uniform sampler2D u_upper; uniform sampler2D u_lower;\n"
+	"uniform vec4 u_uppercolor; uniform vec4 u_lowercolor;\n"
 	"uniform vec4 u_color; uniform float u_alphatest;\n"
 	"uniform vec3 u_light_ambient; uniform vec3 u_light_diffuse; uniform vec3 u_light_dir;\n"
 	"uniform vec4 u_dlights[8]; uniform vec3 u_dlightcolors[8]; uniform int u_numdlights;\n"
@@ -329,6 +351,8 @@ static const char *fs_model =
 	"void main() {\n"
 	"  vec4 d = texture(u_tex, v_tc);\n"
 	"  if (d.a * u_color.a < u_alphatest) discard;\n"
+	"  if (u_uppercolor.a > 0.0) { vec4 uc = texture(u_upper, v_tc); d.rgb += uc.rgb * u_uppercolor.rgb * uc.a; }\n"
+	"  if (u_lowercolor.a > 0.0) { vec4 lc = texture(u_lower, v_tc); d.rgb += lc.rgb * u_lowercolor.rgb * lc.a; }\n"
 	"  vec3 n = normalize(v_normal);\n"
 	"  vec3 light = u_light_ambient + u_light_diffuse * max(dot(n, u_light_dir), 0.0);\n"
 	"  for (int i = 0; i < u_numdlights; i++) {\n"
@@ -340,6 +364,74 @@ static const char *fs_model =
 	"  if (u_usefullbright > 0.0) c += texture(u_fullbright, v_tc).rgb;\n"
 	"  if (u_fog.w > 0.0) { float z = u_fog.w * length(v_pos - u_vieworg); float f = clamp(exp(-z * z), 0.0, 1.0); c = mix(u_fog.rgb, c, f); }\n"
 	"  o_color = vec4(c, d.a) * u_color;\n"
+	"}\n";
+
+/* Killer7 cel-shaded character program (matches base/glsl/killer7_skin.glsl):
+ * vertex-lit RG ramp lookup into dan_toon.tga, screen-projected dan_gradation.tga,
+ * upper/lower player color layers, plus ARCH_BOSS red shadows & CHALLENGER grade. */
+static const char *vs_killer7 =
+	"layout(location=0) in vec3 a_pos;\n"
+	"layout(location=1) in vec2 a_tc;\n"
+	"layout(location=3) in vec3 a_normal;\n"
+	"uniform mat4 u_mvp; uniform mat4 u_model; uniform float u_fatness;\n"
+	"uniform vec4 u_k7_keydir; uniform vec4 u_k7_params;\n"
+	"uniform vec3 u_light_ambient; uniform vec3 u_light_diffuse; uniform vec3 u_light_dir;\n"
+	"out vec2 v_tc; out vec3 v_pos; out vec2 v_ramp_tc; out vec3 v_grade_tc;\n"
+	"void main() {\n"
+	"  vec3 pos = a_pos;\n"
+	"  if (u_fatness != 0.0) { float nl = length(a_normal); if (nl > 1e-5) pos += (a_normal / nl) * u_fatness; }\n"
+	"  gl_Position = u_mvp * vec4(pos, 1.0);\n"
+	"  v_tc = a_tc;\n"
+	"  v_pos = (u_model * vec4(pos, 1.0)).xyz;\n"
+	"  vec3 wn = normalize(mat3(u_model) * a_normal);\n"
+	"  vec3 lighting;\n"
+	"  if (u_k7_keydir.w > 0.0) {\n"
+	"    float ndotl = max(dot(wn, u_k7_keydir.xyz), 0.0);\n"
+	"    lighting = vec3(u_k7_params.x + u_k7_params.y * ndotl);\n"
+	"  } else {\n"
+	"    lighting = u_light_ambient * u_k7_params.x + u_light_diffuse * u_k7_params.y * max(dot(wn, u_light_dir), 0.0);\n"
+	"  }\n"
+	"  v_ramp_tc = clamp(lighting.rg, 0.0, 1.0);\n"
+	"  v_grade_tc = vec3(gl_Position.xy * 0.5 + vec2(0.5, u_k7_params.z) * gl_Position.w, gl_Position.w);\n"
+	"}\n";
+static const char *fs_killer7 =
+	"in vec2 v_tc; in vec3 v_pos; in vec2 v_ramp_tc; in vec3 v_grade_tc;\n"
+	"uniform sampler2D u_tex; uniform sampler2D u_upper; uniform sampler2D u_lower;\n"
+	"uniform sampler2D u_k7_ramp; uniform sampler2D u_k7_grade;\n"
+	"uniform vec4 u_uppercolor; uniform vec4 u_lowercolor;\n"
+	"uniform vec4 u_k7_params; uniform vec3 u_k7_colormod;\n"
+	"uniform vec4 u_color; uniform float u_alphatest;\n"
+	"uniform vec4 u_fog; uniform vec3 u_vieworg;\n"
+	"out vec4 o_color;\n"
+	"vec3 challenger_grade(vec3 color) {\n"
+	"  vec3 base = clamp(color, 0.0, 1.0);\n"
+	"  vec3 vivid = vec3(0.0, min(1.0, base.g / (2.0 * (1.0 - 193.0/255.0))), 1.0);\n"
+	"  base = mix(base, vivid, 0.10);\n"
+	"  float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));\n"
+	"  vec3 hue = vec3(0.0, 193.0/255.0, 1.0) * sat;\n"
+	"  vec3 lw = vec3(0.30, 0.59, 0.11);\n"
+	"  float lum = dot(base, lw);\n"
+	"  hue += vec3(lum - dot(hue, lw));\n"
+	"  float lo = min(hue.r, min(hue.g, hue.b));\n"
+	"  float hi = max(hue.r, max(hue.g, hue.b));\n"
+	"  if (lo < 0.0) hue = vec3(lum) + (hue - vec3(lum)) * lum / max(lum - lo, 0.00001);\n"
+	"  if (hi > 1.0) hue = vec3(lum) + (hue - vec3(lum)) * (1.0 - lum) / max(hi - lum, 0.00001);\n"
+	"  return mix(base, hue, 0.25);\n"
+	"}\n"
+	"void main() {\n"
+	"  vec4 base = texture(u_tex, v_tc);\n"
+	"  if (base.a * u_color.a < u_alphatest) discard;\n"
+	"  if (u_uppercolor.a > 0.0) { vec4 uc = texture(u_upper, v_tc); base.rgb += uc.rgb * u_uppercolor.rgb * uc.a; }\n"
+	"  if (u_lowercolor.a > 0.0) { vec4 lc = texture(u_lower, v_tc); base.rgb += lc.rgb * u_lowercolor.rgb * lc.a; }\n"
+	"  if (u_k7_params.w > 1.5) base.rgb = challenger_grade(base.rgb);\n"
+	"  vec4 grade = texture(u_k7_grade, v_grade_tc.xy / max(v_grade_tc.z, 0.0001));\n"
+	"  base.rgb = mix(base.rgb, grade.rgb, grade.a);\n"
+	"  vec4 ramp = texture(u_k7_ramp, v_ramp_tc);\n"
+	"  if (u_k7_params.w > 0.5 && u_k7_params.w < 1.5) ramp.rgb = vec3(0.5, 0.0, 0.0);\n"
+	"  base.rgb = mix(base.rgb, ramp.rgb, ramp.a);\n"
+	"  base.rgb *= u_k7_colormod;\n"
+	"  if (u_fog.w > 0.0) { float z = u_fog.w * length(v_pos - u_vieworg); float f = clamp(exp(-z * z), 0.0, 1.0); base.rgb = mix(u_fog.rgb, base.rgb, f); }\n"
+	"  o_color = vec4(base.rgb, base.a) * u_color;\n"
 	"}\n";
 
 /* outlines (RF_OUTLINE), in screen space. The mask: a model's coverage in
@@ -444,7 +536,9 @@ static bool build(glprog_t *p, const char *vs, const char *fs, const char *what)
 	U(u_mvp); U(u_model); U(u_tex); U(u_lightmap); U(u_cube); U(u_color); U(u_lmscale); U(u_vieworg);
 	U(u_light_ambient); U(u_light_dir); U(u_light_diffuse); U(u_tcmod); U(u_alphatest); U(u_fog); U(u_time);
 	U(u_dlights); U(u_numdlights); U(u_dlightcolors); U(u_fullbright); U(u_usefullbright);
-	U(u_outline); U(u_outline_z);
+	U(u_upper); U(u_lower); U(u_uppercolor); U(u_lowercolor);
+	U(u_k7_ramp); U(u_k7_grade); U(u_k7_keydir); U(u_k7_params); U(u_k7_colormod);
+	U(u_outline); U(u_outline_z); U(u_sharp); U(u_fatness);
 #undef U
 	qglUseProgram(p->prog);
 	if (p->u_tex >= 0)
@@ -455,6 +549,14 @@ static bool build(glprog_t *p, const char *vs, const char *fs, const char *what)
 		qglUniform1i(p->u_fullbright, 2);
 	if (p->u_cube >= 0)
 		qglUniform1i(p->u_cube, 3);
+	if (p->u_upper >= 0)
+		qglUniform1i(p->u_upper, 3);
+	if (p->u_lower >= 0)
+		qglUniform1i(p->u_lower, 4);
+	if (p->u_k7_ramp >= 0)
+		qglUniform1i(p->u_k7_ramp, 5);
+	if (p->u_k7_grade >= 0)
+		qglUniform1i(p->u_k7_grade, 6);
 	if (p->u_color >= 0)
 		qglUniform4f(p->u_color, 1, 1, 1, 1);
 	if (p->u_tcmod >= 0)
@@ -467,10 +569,12 @@ bool R_InitPrograms(void)
 	bool ok = build(&r_progs[PROG_2D], vs_2d, fs_2d, "2d");
 	ok &= build(&r_progs[PROG_WORLD], vs_world, fs_world, "world");
 	ok &= build(&r_progs[PROG_MODEL], vs_model, fs_model, "model");
+	ok &= build(&r_progs[PROG_KILLER7], vs_killer7, fs_killer7, "killer7");
 	ok &= build(&r_progs[PROG_UNLIT], vs_unlit, fs_2d, "unlit");
 	ok &= build(&r_progs[PROG_SKY], vs_sky, fs_sky, "sky");
 	ok &= build(&r_progs[PROG_OUTLINE], vs_outline, fs_outline, "outline");
 	ok &= build(&r_progs[PROG_OUTLINE2], vs_outline2, fs_outline2, "outline2");
+	ok &= build(&r_progs[PROG_2D_SHARP], vs_2d, fs_2d_sharp, "2d_sharp");
 	gs.prog = -1;
 	return ok;
 }
@@ -667,9 +771,9 @@ bool Mat4_Invert(float *out, const float *m)
 /* a program's GLSL, for r_dumpshaders */
 bool R_ProgramSource(int p, const char **name, const char **vs, const char **fs)
 {
-	static const char *const names[PROG_COUNT] = {"2d", "world", "model", "unlit", "sky", "outline", "outline2"};
-	const char *const v[PROG_COUNT] = {vs_2d, vs_world, vs_model, vs_unlit, vs_sky};
-	const char *const f[PROG_COUNT] = {fs_2d, fs_world, fs_model, fs_2d, fs_sky};
+	static const char *const names[PROG_COUNT] = {"2d", "world", "model", "unlit", "sky", "outline", "outline2", "2d_sharp"};
+	const char *const v[PROG_COUNT] = {vs_2d, vs_world, vs_model, vs_unlit, vs_sky, vs_outline, vs_outline2, vs_2d};
+	const char *const f[PROG_COUNT] = {fs_2d, fs_world, fs_model, fs_2d, fs_sky, fs_outline, fs_outline2, fs_2d_sharp};
 	if (p < 0 || p >= PROG_COUNT)
 		return false;
 	*name = names[p];

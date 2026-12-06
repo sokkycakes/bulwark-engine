@@ -162,9 +162,10 @@ private:
     bool update_scrollbar_drag(float design_x, float design_y);
     void end_scrollbar_drag();
     // Slider thumb drag (WebKit SliderThumbElement): maps the pointer to a 0..1
-    // fraction over the rail and writes it to the slider's `value` attribute.
-    void begin_slider_drag(PanoramaNode& slider, float design_x, float design_y);
-    bool update_slider_drag(float design_x, float design_y);
+    // fraction over the rail, writes it to the slider's `value` attribute, and
+    // fires `onvaluechanged` on the slider when the value changes.
+    void begin_slider_drag(PanoramaNode& slider, float design_x, float design_y, PanoramaRuntime* runtime);
+    bool update_slider_drag(float design_x, float design_y, PanoramaRuntime* runtime);
 
     PanoramaNode* hover_node_ = nullptr;
     PanoramaNode* focus_node_ = nullptr;

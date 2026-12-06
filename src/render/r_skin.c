@@ -28,6 +28,8 @@ struct rskin_s {
 		char surface[64];
 		material_t *mat;
 	} replace[SKIN_REPLACES];
+	bool has_upper, has_lower;
+	float upper[3], lower[3];
 };
 
 static rskin_t *skins[MAX_SKINS]; /* skin objects by number; 0 is none */
@@ -61,6 +63,46 @@ material_t *R_SkinReplace(const rskin_t *s, const char *surface)
 	return NULL;
 }
 
+bool R_SkinColor(const rskin_t *s, bool lower, float *rgb)
+{
+	if (!s)
+		return false;
+	if (lower ? !s->has_lower : !s->has_upper)
+		return false;
+	memcpy(rgb, lower ? s->lower : s->upper, sizeof(float) * 3);
+	return true;
+}
+
+static bool parse_skin_color(const char *s, float *rgb)
+{
+	static const unsigned int quake_rows[14] = {0x8b8b8b, 0x8f6f37, 0x8f8fd7, 0x6b6b0f, 0xc72323, 0xaf8f23, 0xd78f6b,
+	                                            0xcf87bf, 0xaf5fa3, 0xbfa787, 0x77af8f, 0xefe33b, 0x3f5fe3, 0xef8f0f};
+	unsigned int x, r, g, b;
+	char tail;
+	if (!s || !*s)
+		return false;
+	if (sscanf(s, "0x%x%c", &x, &tail) == 1 || sscanf(s, "0X%x%c", &x, &tail) == 1 || sscanf(s, "#%x%c", &x, &tail) == 1) {
+		rgb[0] = ((x >> 16) & 255) / 255.0f;
+		rgb[1] = ((x >> 8) & 255) / 255.0f;
+		rgb[2] = (x & 255) / 255.0f;
+		return true;
+	}
+	if (sscanf(s, "%u %u %u", &r, &g, &b) == 3) {
+		rgb[0] = BW_MIN(r, 255u) / 255.0f;
+		rgb[1] = BW_MIN(g, 255u) / 255.0f;
+		rgb[2] = BW_MIN(b, 255u) / 255.0f;
+		return true;
+	}
+	if (sscanf(s, "%u%c", &x, &tail) == 1) {
+		x = x < 14 ? quake_rows[x] : (x & 0xffffff);
+		rgb[0] = ((x >> 16) & 255) / 255.0f;
+		rgb[1] = ((x >> 8) & 255) / 255.0f;
+		rgb[2] = (x & 255) / 255.0f;
+		return true;
+	}
+	return false;
+}
+
 static void parse_skin(rskin_t *s, const char *text)
 {
 	char line[512];
@@ -79,6 +121,12 @@ static void parse_skin(rskin_t *s, const char *text)
 			int g = atoi(a);
 			if (g >= 0 && g < SKIN_GEOMSETS)
 				s->geomset[g] = atoi(b);
+		} else if (sscanf(line, " q1upper %127[^\r\n]", a) == 1) {
+			if (parse_skin_color(a, s->upper))
+				s->has_upper = true;
+		} else if (sscanf(line, " q1lower %127[^\r\n]", a) == 1) {
+			if (parse_skin_color(a, s->lower))
+				s->has_lower = true;
 		} else if (sscanf(line, " replace \"%127[^\"]\" \"%127[^\"]\"", a, b) == 2 ||
 		           sscanf(line, " replace %127s %127s", a, b) == 2) {
 			if (s->numreplace < SKIN_REPLACES) {
@@ -118,6 +166,14 @@ static int new_skin(const char *file, const char *data)
 				s->geomset[i] = extra.geomset[i];
 		for (int i = 0; i < extra.numreplace && s->numreplace < SKIN_REPLACES; i++)
 			s->replace[s->numreplace++] = extra.replace[i];
+		if (extra.has_upper) {
+			s->has_upper = true;
+			memcpy(s->upper, extra.upper, sizeof(s->upper));
+		}
+		if (extra.has_lower) {
+			s->has_lower = true;
+			memcpy(s->lower, extra.lower, sizeof(s->lower));
+		}
 	}
 	Mem_Free(filetext);
 	skins[n] = s;

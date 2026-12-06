@@ -317,15 +317,34 @@ static bool image_exists(const char *name)
 static void set_params(GLenum target, int flags)
 {
 	bool mip = !(flags & IMG_NOMIP);
-	bool nearest = (flags & IMG_NEAREST) || (gl_texturemode && !Str_ICmp(gl_texturemode->string, "nearest"));
-	qglTexParameteri(target, GL_TEXTURE_MIN_FILTER,
-	                 nearest ? GL_NEAREST : (mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
+	const char *mode = gl_texturemode ? gl_texturemode->string : "";
+	bool nearest = (flags & IMG_NEAREST) || !Str_ICmp(mode, "nearest") || !Str_NICmp(mode, "gl_nearest", 10);
+	bool bilinear = !Str_ICmp(mode, "gl_linear_mipmap_nearest");
+	GLint min_filter = nearest ? GL_NEAREST : (mip ? (bilinear ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR) : GL_LINEAR);
+	qglTexParameteri(target, GL_TEXTURE_MIN_FILTER, min_filter);
 	qglTexParameteri(target, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
 	qglTexParameteri(target, GL_TEXTURE_WRAP_S, (flags & IMG_CLAMP) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
 	qglTexParameteri(target, GL_TEXTURE_WRAP_T, (flags & IMG_CLAMP) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
 	if (mip)
 		qglTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY, 8.0f);
 	qglGetError(); /* anisotropy is optional */
+}
+
+void R_ApplyTextureMode(void)
+{
+	if (!R_Active())
+		return;
+	for (int h = 0; h < IMAGE_HASH; h++) {
+		for (image_t *img = images[h]; img; img = img->next) {
+			if (!img->tex || img->target != GL_TEXTURE_2D)
+				continue;
+			/* leave UI glyph atlases and 2D/clamp-nomip textures alone */
+			if (img->flags & (IMG_NOMIP | IMG_NEAREST))
+				continue;
+			GL_BindTexture(0, GL_TEXTURE_2D, img->tex);
+			set_params(GL_TEXTURE_2D, img->flags);
+		}
+	}
 }
 
 static image_t *new_image(const char *name)
@@ -342,6 +361,7 @@ static void upload(image_t *img, const uint8_t *rgba, int w, int h, int flags)
 {
 	img->width = w;
 	img->height = h;
+	img->flags = flags;
 	img->target = GL_TEXTURE_2D;
 	img->alpha = false;
 	for (int i = 0; i < w * h; i++)

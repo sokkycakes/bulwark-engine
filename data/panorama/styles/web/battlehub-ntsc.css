@@ -1,0 +1,314 @@
+/* NTSC Battle Hub UI test — 640x480 pixelated (bwdesignheight="480" bwpixelated="1").
+   Matches Figma frame "NTSC battle hub" (204:3) 1:1 with reusable 9-slice pixel panels. */
+
+.screen
+{
+	width: 100%;
+	height: 100%;
+	overflow: clip;
+}
+
+.ntsc-stage
+{
+	width: 640px;
+	height: 480px;
+	horizontal-align: center;
+	vertical-align: center;
+	overflow: clip;
+	background-color: transparent;
+}
+
+.ntsc-stage.show-backdrop
+{
+	background-color: #a4a4a433;
+}
+
+.hidden
+{
+	visibility: collapse;
+}
+
+/* ============================================================================
+   Reusable 9-Slice Pixel Panel (8px corners/edges for 640x480 @ 2x)
+   ============================================================================ */
+
+.ns-panel
+{
+	overflow: noclip;
+}
+
+.ns-bg
+{
+	width: 100%;
+	height: 100%;
+	flow-children: down;
+}
+
+.ns-row-top,
+.ns-row-bot
+{
+	width: 100%;
+	height: 8px;
+	flow-children: right;
+}
+
+.ns-row-mid
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	flow-children: right;
+}
+
+.ns-tl, .ns-tr, .ns-bl, .ns-br
+{
+	width: 8px;
+	height: 8px;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+}
+
+.ns-t, .ns-b
+{
+	width: fill-parent-flow( 1.0 );
+	height: 8px;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+}
+
+.ns-l, .ns-r
+{
+	width: 8px;
+	height: 100%;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+}
+
+.ns-c
+{
+	width: fill-parent-flow( 1.0 );
+	height: 100%;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+}
+
+.ns-tl { background-image: url("file://{images}/battlehub/ns-tl.png"); }
+.ns-t  { background-image: url("file://{images}/battlehub/ns-t.png"); }
+.ns-tr { background-image: url("file://{images}/battlehub/ns-tr.png"); }
+.ns-l  { background-image: url("file://{images}/battlehub/ns-l.png"); }
+.ns-c  { background-image: url("file://{images}/battlehub/ns-c.png"); }
+.ns-r  { background-image: url("file://{images}/battlehub/ns-r.png"); }
+.ns-bl { background-image: url("file://{images}/battlehub/ns-bl.png"); }
+.ns-b  { background-image: url("file://{images}/battlehub/ns-b.png"); }
+.ns-br { background-image: url("file://{images}/battlehub/ns-br.png"); }
+
+/* ============================================================================
+   Top-Left Font Scaling Test Dialog (Figma 206:174 / 206:175 / 206:176)
+   ============================================================================ */
+
+.font-test-box
+{
+	x: 48px;
+	y: 38px;
+	width: 248px;
+	height: 102px;
+}
+
+.font-test-text
+{
+	x: 12px;
+	y: 6px;
+	width: 230px;
+	height: 92px;
+	flow-children: down;
+	overflow: noclip;
+}
+
+.outline-line
+{
+	width: 100%;
+	height: 22px;
+	overflow: noclip;
+}
+
+.font-test-text.size-small .outline-line
+{
+	height: 12px;
+}
+
+.outline-line Label
+{
+	font-size: 16px;
+	letter-spacing: 0px;
+	white-space: nowrap;
+	color: #3d3d3d;
+}
+
+.font-test-text.size-small .outline-line Label
+{
+	font-size: 8px;
+	letter-spacing: 0px;
+}
+
+.outline-line.font-55 Label
+{
+	font-family: "standard 07_55";
+}
+
+.outline-line.font-57 Label
+{
+	font-family: "standard 07_57";
+}
+
+.outline-line .txt-fg
+{
+	color: #d0d0d0;
+}
+
+/* 2px outside stroke ring matching Figma strokeWeight: 2, #3D3D3D */
+.ring-tl { x: -2px; y: -2px; }
+.ring-t  { x:  0px; y: -2px; }
+.ring-tr { x:  2px; y: -2px; }
+.ring-l  { x: -2px; y:  0px; }
+.ring-r  { x:  2px; y:  0px; }
+.ring-bl { x: -2px; y:  2px; }
+.ring-b  { x:  0px; y:  2px; }
+.ring-br { x:  2px; y:  2px; }
+
+.font-test-text.size-small .ring-tl { x: -1px; y: -1px; }
+.font-test-text.size-small .ring-t  { x:  0px; y: -1px; }
+.font-test-text.size-small .ring-tr { x:  1px; y: -1px; }
+.font-test-text.size-small .ring-l  { x: -1px; y:  0px; }
+.font-test-text.size-small .ring-r  { x:  1px; y:  0px; }
+.font-test-text.size-small .ring-bl { x: -1px; y:  1px; }
+.font-test-text.size-small .ring-b  { x:  0px; y:  1px; }
+.font-test-text.size-small .ring-br { x:  1px; y:  1px; }
+
+/* ============================================================================
+   Bottom Dock & 3 Buttons (Figma 206:217, 206:228, 206:246, 206:256)
+   ============================================================================ */
+
+.bottom-dock
+{
+	x: 64px;
+	y: 382px;
+	width: 512px;
+	height: 180px;
+}
+
+.dock-btn-row
+{
+	x: 8px;
+	y: 6px;
+	width: 496px;
+	height: 40px;
+	flow-children: right;
+	overflow: noclip;
+}
+
+.dock-btn
+{
+	width: 86px;
+	height: 37px;
+	margin-right: 4px;
+}
+
+.dock-btn:hover
+{
+	brightness: 1.12;
+}
+
+.dock-btn:active,
+.dock-btn.is-active
+{
+	y: 1px;
+	brightness: 0.92;
+}
+
+/* ============================================================================
+   Optional NTSC Safe Area Overlay (640x480)
+   ============================================================================ */
+
+.safe-area
+{
+	width: 640px;
+	height: 480px;
+}
+
+.safe-90
+{
+	x: 32px;
+	y: 24px;
+	width: 576px;
+	height: 432px;
+	border: 1px solid #0088ccd9;
+}
+
+.safe-85
+{
+	x: 48px;
+	y: 36px;
+	width: 544px;
+	height: 408px;
+	border: 1px solid #d97706e5;
+}
+
+.safe-80
+{
+	x: 64px;
+	y: 48px;
+	width: 512px;
+	height: 384px;
+	border: 1px solid #e11d48d9;
+}
+
+.safe-lbl
+{
+	font-family: "Inter";
+	font-size: 8px;
+	white-space: nowrap;
+}
+
+.safe-lbl-90
+{
+	horizontal-align: right;
+	vertical-align: top;
+	margin-right: 4px;
+	margin-top: 2px;
+	color: #0088cce5;
+}
+
+.safe-lbl-85
+{
+	horizontal-align: right;
+	vertical-align: bottom;
+	margin-right: 4px;
+	margin-bottom: 2px;
+	color: #d97706f2;
+}
+
+.safe-lbl-80
+{
+	horizontal-align: left;
+	vertical-align: bottom;
+	margin-left: 4px;
+	margin-bottom: 2px;
+	color: #e11d48e5;
+}
+
+.safe-cross-h
+{
+	x: 312px;
+	y: 240px;
+	width: 16px;
+	height: 1px;
+	background-color: #0088cc73;
+}
+
+.safe-cross-v
+{
+	x: 320px;
+	y: 232px;
+	width: 1px;
+	height: 16px;
+	background-color: #0088cc73;
+}

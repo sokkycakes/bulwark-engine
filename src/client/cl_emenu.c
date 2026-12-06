@@ -1751,7 +1751,13 @@ static void open_page(const char *name)
 		}
 }
 
-static void Page_f(int argc, const char **argv) { open_page(argv[0]); }
+static void Page_f(int argc, const char **argv)
+{
+	(void)argc;
+	if (!Str_ICmp(argv[0], "menu_options") && WC_OpenSettings())
+		return;
+	open_page(argv[0]);
+}
 
 /* --- script menus ---------------------------------------------------------------------------- */
 

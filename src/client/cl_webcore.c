@@ -10,6 +10,7 @@
  * game's own files (pages, QC, configs, notes); no FTE source was read.
  * ISC licence, see LICENSE. */
 #include "client.h"
+#include "cl_settings.h"
 #include "console.h"
 #include "hub.h"
 #include "keys.h"
@@ -37,6 +38,7 @@ static struct {
 	bool starts_game; /* the command line starts a game: no title at start-up */
 	bool startup_done;
 	int menu;         /* the menu surface's view, 0 when closed */
+	int settings;     /* settings overlay view above wc.menu, 0 when closed */
 	route_t route;
 	char url[512];
 	char selector[16]; /* menu_webcore arena <selector> */
@@ -310,6 +312,33 @@ static void open_arena(const char *selector)
 		Cbuf_AddText(va("%s vgui\n", fallback)); /* the game's own selector */
 }
 
+static bool open_settings(bool force)
+{
+	if (!force && !menus_enabled())
+		return false;
+	if (wc.settings && UI_IsOpen(wc.settings))
+		return true;
+	int view = open_page("fte://data/web/settings/index.html", UI_INPUT);
+	if (!view)
+		return false;
+	wc.settings = view;
+	Con_SetActive(false);
+	return true;
+}
+
+bool WC_OpenSettings(void) { return open_settings(false); }
+
+void WC_CloseSettings(void)
+{
+	if (!wc.settings)
+		return;
+	Settings_OnClose();
+	UI_Close(wc.settings);
+	wc.settings = 0;
+}
+
+bool WC_SettingsOpen(void) { return wc.settings != 0; }
+
 static void MenuWebcore_f(int argc, const char **argv)
 {
 	const char *a = argc > 1 ? argv[1] : "";
@@ -330,6 +359,9 @@ static void MenuWebcore_f(int argc, const char **argv)
 		          ROUTE_SERVERS);
 	} else if (!Str_ICmp(a, "hub")) {
 		WC_OpenHubMenu(argc > 2 ? argv[2] : "quickplay", argc > 3 ? argv[3] : "");
+	} else if (!Str_ICmp(a, "settings") || !Str_ICmp(a, "fte://data/web/settings/index.html")) {
+		if (!open_settings(true))
+			Con_Printf("menu_webcore: can't open settings\n");
 	} else if (!Str_ICmp(a, "pause")) {
 		open_menu(webcore_pause_url->string, ROUTE_PAUSE);
 	} else if (!Str_ICmp(a, "arena")) {
@@ -386,12 +418,17 @@ static void MenuLobbyCreate_f(int argc, const char **argv)
 	Cbuf_AddText("lobby_create_lan\nmenu_webcore_lobby\n");
 }
 static void CloseMenu_f(int argc, const char **argv) { close_menu(); }
+static void CloseSettings_f(int argc, const char **argv) { WC_CloseSettings(); }
 
 static void PlugLoadWebcore(void) { wc.plugin = true; }
 
 /* togglemenu, when the game uses these menus; false leaves it to the others */
 bool WC_ToggleMenu(void)
 {
+	if (wc.settings) {
+		WC_CloseSettings();
+		return true;
+	}
 	if (!menus_enabled())
 		return false;
 	if (in_game()) {
@@ -406,12 +443,17 @@ bool WC_ToggleMenu(void)
 	return true;
 }
 
-bool WC_MenuOpen(void) { return wc.menu != 0; }
+bool WC_MenuOpen(void) { return wc.menu != 0 || wc.settings != 0; }
 
 /* keys while the surface is open; the console key and console come first
  * (IN_KeyEvent). In a game Esc reaches the page and then closes it. */
 bool WC_KeyEvent(int key, bool down, int unicode)
 {
+	if (wc.settings) {
+		if (Settings_KeyEvent(key, down, unicode))
+			return true;
+		return UI_KeyEvent(key, down, unicode);
+	}
 	if (!wc.menu)
 		return false;
 	if ((key == K_ESCAPE || key == K_GP_B) && down && in_game()) {
@@ -428,6 +470,11 @@ void WC_Frame(void)
 {
 	wc.frames++;
 	SF_Frame();
+	Settings_Frame();
+	if (wc.settings && !UI_IsOpen(wc.settings)) {
+		Settings_OnClose();
+		wc.settings = 0; /* closed with ui_close */
+	}
 	if (wc.menu && !UI_IsOpen(wc.menu)) {
 		wc.menu = 0; /* closed with ui_close */
 		wc.route = ROUTE_NONE;
@@ -661,7 +708,8 @@ const qc_builtin_t cl_webcore_builtins[] = {
 /* the console commands pages may run, exactly as written */
 static const char *const cbuf_allowed[] = {
 	"menu_options", "quit", "lobby_create_lan", "lobby_create_online", "menu_webcore_lobby", "menu_lobby_create",
-	"menu_webcore_title", "menu_webcore", "webcore_closemenu", "menu_hostmenu", "menu_changeteam", "menu_callvote",
+	"menu_webcore_title", "menu_webcore", "webcore_closemenu", "webcore_closesettings", "menu_webcore settings",
+	"in_paddefaults", "menu_hostmenu", "menu_changeteam", "menu_callvote",
 	"lobby_close", "disconnect", "menu_webcore online", "menu_webcore servers", "hub_enter", "hub_leave",
 	"hub_menu_toggle", "hub_menu_close", "hub_stand",
 	"ready", "map_restart", "togglemenu", "menu_maps", "menu_newmulti", NULL};
@@ -750,6 +798,8 @@ static void q_gethud(strbuf_t *out)
 		{"scoreLeft", "webcore_hud_score_left", true}, {"scoreRight", "webcore_hud_score_right", true},
 		{"player1", "webcore_hud_player1", false},   {"player2", "webcore_hud_player2", false},
 		{"reload", "webcore_hud_reload", true},      {"exLevel", "webcore_hud_ex", true},
+		{"exMax", "webcore_hud_ex_max", true},       {"drive", "webcore_hud_drive", true},
+		{"driveMax", "webcore_hud_drive_max", true}, {"groove", "webcore_hud_groove", true},
 	};
 	bool first = true;
 	if (cl.state != ca_active)
@@ -771,6 +821,19 @@ static void q_gethud(strbuf_t *out)
 				else if ((unsigned char)*s >= 0x20)
 					SB_Append(out, s, 1);
 			SB_AppendStr(out, "\"");
+		}
+	}
+	/* Unified groove gauge resource/resourceMax matching Nuclide's app.js
+	 * (groove 0 = Drive, 1 = EX, 2 = Rage). */
+	{
+		cvar_t *cg = Cvar_Find("webcore_hud_groove");
+		int groove = cg ? atoi(cg->string) : 1;
+		cvar_t *cr = Cvar_Find(groove == 0 ? "webcore_hud_drive" : "webcore_hud_ex");
+		cvar_t *cm = Cvar_Find(groove == 0 ? "webcore_hud_drive_max" : "webcore_hud_ex_max");
+		if (cr && cm) {
+			SB_Printf(out, "%s\"resource\":%g,\"resourceMax\":%g", first ? "" : ",",
+			          atof(cr->string), atof(cm->string));
+			first = false;
 		}
 	}
 	SB_AppendStr(out, "}");
@@ -980,6 +1043,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_lobby_join(req + 11, out);
 	else if (!strncmp(req, "sb_", 3) && CL_ServerBrowserQuery(req, out))
 		;
+	else if (!strncmp(req, "settings_", 9) && Settings_Query(req, out))
+		;
 	else if (!strcmp(req, "takedisconnect"))
 		q_takedisconnect(out);
 	else if (!strcmp(req, "arenaselector"))
@@ -1062,7 +1127,9 @@ void WC_Init(void)
 	Cmd_AddD("menu_lobby_create", MenuLobbyCreate_f, "Create a LAN lobby and show it");
 	Cmd_AddD("_webcore_backdrop", WebcoreBackdrop_f, "Start the title backdrop map, if nothing else started meanwhile");
 	Cmd_AddD("webcore_closemenu", CloseMenu_f, "Close the HTML menu page");
+	Cmd_AddD("webcore_closesettings", CloseSettings_f, "Close the HTML settings overlay");
 	Cmd_AddD("webcore_query", WebcoreQuery_f, "webcore_query \"<request>\": print the bridge's reply to a page request");
+	Settings_Init();
 	SF_Init();
 	UI_SetQueryHandler(query);
 	R_SetPicHook(pic_hook);

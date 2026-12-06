@@ -1,6 +1,7 @@
 /* Bulwark engine - key bindings, movement buttons, mouse look and usercmd
  * generation. ISC licence, see LICENSE. */
 #include "client.h"
+#include "cl_settings.h"
 #include "console.h"
 #include "keys.h"
 #include "../common/cmd.h"
@@ -415,7 +416,7 @@ void IN_KeyEvent(int key, bool down, int unicode)
 		Con_ChatKey(key, unicode);
 		return;
 	}
-	if (key == '`' || key == '~') {
+	if ((key == '`' || key == '~') && !Settings_IsCapturing()) {
 		if (down)
 			Con_ToggleConsole();
 		return;

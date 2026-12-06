@@ -1040,6 +1040,14 @@ static void bi_tokenize(qcvm_t *vm)
 			break;
 		if (p[0] == '/' && p[1] == '/')
 			break;
+		if (p[0] == '/' && p[1] == '*') {
+			p += 2;
+			while (*p && !(p[0] == '*' && p[1] == '/'))
+				p++;
+			if (*p)
+				p += 2;
+			continue;
+		}
 		start = p;
 		if (p[0] == '\\' && p[1] == '"') {
 			size_t len = strlen(p);
@@ -1109,6 +1117,14 @@ static void bi_tokenize_console(qcvm_t *vm)
 		if (p[0] == '/' && p[1] == '/') {
 			while (*p && *p != '\n')
 				p++;
+			continue;
+		}
+		if (p[0] == '/' && p[1] == '*') {
+			p += 2;
+			while (*p && !(p[0] == '*' && p[1] == '/'))
+				p++;
+			if (*p)
+				p += 2;
 			continue;
 		}
 		start = p;

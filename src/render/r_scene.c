@@ -28,7 +28,7 @@ static struct {
 	qcvm_t *vm;
 	int modelindex, origin, angles, frame, frame2, lerpfrac, frame1time, frame2time, skin, scale, alpha;
 	int colormod, glowmod, renderflags, effects, drawmask, predraw, forceshader, entnum, drawflags;
-	int skeletonindex, outlinecolor, mins, maxs;
+	int skeletonindex, outlinecolor, mins, maxs, fatness, colormap;
 } EF;
 
 static void lookup_fields(qcvm_t *vm)
@@ -40,7 +40,7 @@ static void lookup_fields(qcvm_t *vm)
 	FLD(modelindex); FLD(origin); FLD(angles); FLD(frame); FLD(frame2); FLD(lerpfrac); FLD(frame1time);
 	FLD(frame2time); FLD(skin); FLD(scale); FLD(alpha); FLD(colormod); FLD(glowmod); FLD(renderflags);
 	FLD(effects); FLD(drawmask); FLD(predraw); FLD(forceshader); FLD(entnum); FLD(drawflags);
-	FLD(skeletonindex); FLD(outlinecolor); FLD(mins); FLD(maxs);
+	FLD(skeletonindex); FLD(outlinecolor); FLD(mins); FLD(maxs); FLD(fatness); FLD(colormap);
 #undef FLD
 }
 
@@ -260,7 +260,68 @@ rentity_t *R_AllocEntity(void)
 	e->scale = 1;
 	e->alpha = 1;
 	e->colormod[0] = e->colormod[1] = e->colormod[2] = 1;
+	e->uppercolor[0] = e->uppercolor[1] = e->uppercolor[2] = 1;
+	e->lowercolor[0] = e->lowercolor[1] = e->lowercolor[2] = 1;
 	return e;
+}
+
+static bool parse_player_color(const char *s, float *rgb)
+{
+	static const unsigned int quake_rows[14] = {0x8b8b8b, 0x8f6f37, 0x8f8fd7, 0x6b6b0f, 0xc72323, 0xaf8f23, 0xd78f6b,
+	                                            0xcf87bf, 0xaf5fa3, 0xbfa787, 0x77af8f, 0xefe33b, 0x3f5fe3, 0xef8f0f};
+	unsigned int x, r, g, b;
+	char tail;
+	if (!s || !*s)
+		return false;
+	if (sscanf(s, "0x%x%c", &x, &tail) == 1 || sscanf(s, "0X%x%c", &x, &tail) == 1 || sscanf(s, "#%x%c", &x, &tail) == 1) {
+		rgb[0] = ((x >> 16) & 255) / 255.0f;
+		rgb[1] = ((x >> 8) & 255) / 255.0f;
+		rgb[2] = (x & 255) / 255.0f;
+		return true;
+	}
+	if (sscanf(s, "%u %u %u", &r, &g, &b) == 3) {
+		rgb[0] = BW_MIN(r, 255u) / 255.0f;
+		rgb[1] = BW_MIN(g, 255u) / 255.0f;
+		rgb[2] = BW_MIN(b, 255u) / 255.0f;
+		return true;
+	}
+	if (sscanf(s, "%u%c", &x, &tail) == 1) {
+		x = x < 14 ? quake_rows[x] : (x & 0xffffff);
+		rgb[0] = ((x >> 16) & 255) / 255.0f;
+		rgb[1] = ((x >> 8) & 255) / 255.0f;
+		rgb[2] = (x & 255) / 255.0f;
+		return true;
+	}
+	return false;
+}
+
+static void resolve_player_colors(rentity_t *e, int colormap)
+{
+	int slot = -1;
+	if (colormap >= 1 && colormap <= cl.maxclients)
+		slot = colormap - 1;
+	else if (colormap >= 1024) {
+		char buf[16];
+		snprintf(buf, sizeof(buf), "%d", ((colormap - 1024) >> 4) & 15);
+		parse_player_color(buf, e->uppercolor);
+		snprintf(buf, sizeof(buf), "%d", (colormap - 1024) & 15);
+		parse_player_color(buf, e->lowercolor);
+	} else if (e->entnum >= 1 && e->entnum <= cl.maxclients) {
+		slot = e->entnum - 1;
+	}
+	if (slot >= 0) {
+		char buf[64];
+		const char *tc = CL_PlayerKey(slot, "topcolor", buf, sizeof(buf));
+		if (tc && *tc)
+			parse_player_color(tc, e->uppercolor);
+		const char *bc = CL_PlayerKey(slot, "bottomcolor", buf, sizeof(buf));
+		if (bc && *bc)
+			parse_player_color(bc, e->lowercolor);
+	}
+	if (e->customskin) {
+		R_SkinColor(e->customskin, false, e->uppercolor);
+		R_SkinColor(e->customskin, true, e->lowercolor);
+	}
 }
 
 static float efloat(qcvm_t *vm, int e, int ofs, float def) { return ofs < 0 ? def : QC_EFloat(vm, e, ofs); }
@@ -356,6 +417,7 @@ void R_AddEntityFromQC(qcvm_t *vm, int ent)
 	e->alpha = efloat(vm, ent, EF.alpha, 1);
 	if (e->alpha == 0)
 		e->alpha = 1;
+	e->fatness = efloat(vm, ent, EF.fatness, 0);
 	if (EF.colormod >= 0) {
 		memcpy(e->colormod, &f[EF.colormod], sizeof(float) * 3);
 		if (!e->colormod[0] && !e->colormod[1] && !e->colormod[2])
@@ -376,6 +438,7 @@ void R_AddEntityFromQC(qcvm_t *vm, int ent)
 	}
 	e->effects = (int)efloat(vm, ent, EF.effects, 0);
 	e->entnum = (int)efloat(vm, ent, EF.entnum, 0);
+	resolve_player_colors(e, (int)efloat(vm, ent, EF.colormap, 0));
 	if (vm == cl.csqc) {
 		float fr = (float)e->frame;
 		if (CSQC_LerpEntity(e->entnum, ent, e->origin, e->angles, &fr, &e->frame1time))
