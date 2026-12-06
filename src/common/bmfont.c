@@ -697,6 +697,8 @@ static float pixel_grid(const stbtt_fontinfo *info, int *upem)
 		*upem = unitsperem;
 	if (unitsperem <= 0)
 		return 0;
+	int chamfer_tol = BW_MAX(2, unitsperem / 100);
+	int axis_tol = BW_MAX(1, unitsperem / 200);
 	for (int cp = 33; cp < 127; cp++) {
 		stbtt_vertex *v;
 		int gi = stbtt_FindGlyphIndex(info, cp), n, adv, lsb;
@@ -708,10 +710,28 @@ static float pixel_grid(const stbtt_fontinfo *info, int *upem)
 		if (ncoords < GRID_MAX_COORDS)
 			coords[ncoords++] = adv;
 		for (int i = 0; i < n; i++) {
-			if (v[i].type == STBTT_vcurve || v[i].type == STBTT_vcubic ||
-			    (v[i].type == STBTT_vline && i > 0 && v[i].x != v[i - 1].x && v[i].y != v[i - 1].y)) {
+			if (v[i].type == STBTT_vcubic) {
 				STBTT_free(v, NULL);
-				return 0; /* a curve or a diagonal */
+				return 0; /* a cubic curve */
+			}
+			if (v[i].type == STBTT_vcurve) {
+				/* Allow flat horizontal/vertical degenerate curves (common in Flash pixel TTFs). */
+				bool flat_h = i > 0 && abs(v[i].y - v[i - 1].y) <= axis_tol && abs(v[i].cy - v[i].y) <= axis_tol;
+				bool flat_v = i > 0 && abs(v[i].x - v[i - 1].x) <= axis_tol && abs(v[i].cx - v[i].x) <= axis_tol;
+				if (!flat_h && !flat_v) {
+					STBTT_free(v, NULL);
+					return 0; /* a real curve */
+				}
+			}
+			if (v[i].type == STBTT_vline && i > 0) {
+				int dx = abs(v[i].x - v[i - 1].x);
+				int dy = abs(v[i].y - v[i - 1].y);
+				/* Allow exact H/V, tiny Flash anti-fill corner chamfers, or <=0.5% em axis jitter. */
+				bool ok = (dx <= axis_tol || dy <= axis_tol) || (dx <= chamfer_tol && dy <= chamfer_tol);
+				if (!ok) {
+					STBTT_free(v, NULL);
+					return 0; /* a diagonal */
+				}
 			}
 			grid = gcd(grid, v[i].x);
 			grid = gcd(grid, v[i].y);
@@ -729,13 +749,14 @@ static float pixel_grid(const stbtt_fontinfo *info, int *upem)
 	if (grid > 0 && grid * 64 >= unitsperem)
 		return (float)unitsperem / (float)grid;
 	for (int p = 4; p <= 64 && !ppem; p++) {
-		float unit = (float)unitsperem / (float)p, slack = BW_MAX(1.01f, unit * 0.025f);
-		bool fits = true;
-		for (int i = 0; i < ncoords && fits; i++) {
+		float unit = (float)unitsperem / (float)p, slack = BW_MAX(1.01f, unit * 0.05f);
+		int outliers = 0, max_outliers = ncoords / 50; /* allow <=2% hand-edited glyph typos (e.g. hooge '=') */
+		for (int i = 0; i < ncoords && outliers <= max_outliers; i++) {
 			float k = roundf((float)coords[i] / unit);
-			fits = fabsf((float)coords[i] - k * unit) <= slack;
+			if (fabsf((float)coords[i] - k * unit) > slack)
+				outliers++;
 		}
-		if (fits)
+		if (outliers <= max_outliers)
 			ppem = (float)p;
 	}
 	return ppem;

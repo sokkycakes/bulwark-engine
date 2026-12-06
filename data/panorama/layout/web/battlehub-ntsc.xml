@@ -1,8 +1,12 @@
 <!--
-	NTSC Battle Hub UI test (Figma frame "NTSC battle hub" 204:3, 640x480).
-	Laid out at 480 design lines pixelated (bwdesignheight="480" bwpixelated="1")
-	so the 2x 9-slice pixel-art panels and 16px pixel fonts stay razor-sharp.
-	Open in-engine via: exec panorama/battlehub-ntsc.cfg
+	NTSC Battle Hub / Online Hub UI mockup (Figma frame "NTSC battle hub" 204:3).
+	Authored at 512x384 (bwdesignheight="384" bwpixelated="1", exact 0.8x of 640x480)
+	so Figma's 10/20/30px pixel fonts and 1.25/2.5px strokes map 1:1 onto the exact
+	8/16/24px 1-bit pixel grid and 1/2px integer strokes, then sharp-bilinear blit
+	via PROG_2D_SHARP to any window resolution (480p, 720p, 1080p, 4K) with exact
+	proportional scaling.
+	Auto-opens as a HUD overlay in hub_lounge, or open manually via:
+	  exec panorama/battlehub-ntsc.cfg
 -->
 <root>
 	<styles>
@@ -12,79 +16,65 @@
 		<include src="file://{resources}/scripts/web/battlehub-ntsc.js" />
 	</scripts>
 
-	<Panel id="BattleHubScreen" class="screen" bwdesignheight="480" bwpixelated="1">
-		<Panel id="NtscStage" class="ntsc-stage">
-			<!-- Top-left 9-slice dialog window (Figma Group 10 / 206:175: 48, 38, 248x102) -->
-			<Panel id="FontTestBox" class="ns-panel font-test-box">
-				<Panel class="ns-bg" hittest="false">
-					<Panel class="ns-row-top" hittest="false">
-						<Panel class="ns-tl" hittest="false" />
-						<Panel class="ns-t" hittest="false" />
-						<Panel class="ns-tr" hittest="false" />
-					</Panel>
-					<Panel class="ns-row-mid" hittest="false">
-						<Panel class="ns-l" hittest="false" />
-						<Panel class="ns-c" hittest="false" />
-						<Panel class="ns-r" hittest="false" />
-					</Panel>
-					<Panel class="ns-row-bot" hittest="false">
-						<Panel class="ns-bl" hittest="false" />
-						<Panel class="ns-b" hittest="false" />
-						<Panel class="ns-br" hittest="false" />
-					</Panel>
-				</Panel>
+	<Panel id="BattleHubScreen" class="screen" bwdesignheight="384" bwpixelated="1" hittest="false">
+		<Panel id="NtscStage" class="ntsc-stage" hittest="false">
 
-				<!-- Text block at (+12, +6) inside panel (Figma 206:176: 60, 44) -->
-				<Panel id="FontTestText" class="font-test-text" hittest="false" />
+			<!-- Top-right Lobby Region pill (Figma 207:371: 420,16 205x43 @0.8x = 336,13 164x34) -->
+			<Panel id="LobbyPill" class="lobby-pill" hittest="false">
+				<Panel id="LobbyText" class="lobby-text" hittest="false" />
 			</Panel>
 
-			<!-- Bottom centered 9-slice dock (Figma 206:217: 64, 382, 512x180, clipped at y=480) -->
-			<Panel id="BottomDock" class="ns-panel bottom-dock">
-				<Panel class="ns-bg" hittest="false">
-					<Panel class="ns-row-top" hittest="false">
-						<Panel class="ns-tl" hittest="false" />
-						<Panel class="ns-t" hittest="false" />
-						<Panel class="ns-tr" hittest="false" />
-					</Panel>
-					<Panel class="ns-row-mid" hittest="false">
-						<Panel class="ns-l" hittest="false" />
-						<Panel class="ns-c" hittest="false" />
-						<Panel class="ns-r" hittest="false" />
-					</Panel>
-					<Panel class="ns-row-bot" hittest="false">
-						<Panel class="ns-bl" hittest="false" />
-						<Panel class="ns-b" hittest="false" />
-						<Panel class="ns-br" hittest="false" />
-					</Panel>
-				</Panel>
+			<!-- Top-right Clock (Figma 209:233: 545,56 81x38 @0.8x) -->
+			<Panel id="HubClock" class="hub-clock" hittest="false" />
 
-				<!-- 3 x 9-slice buttons inside dock (Figma 206:228, 206:246, 206:256: 86x37, gap 4px) -->
-				<Panel class="dock-btn-row">
-					<Button id="DockBtn0" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(0)">
-						<Panel class="ns-bg" hittest="false">
-							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
-							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
-							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
-						</Panel>
-					</Button>
-					<Button id="DockBtn1" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(1)">
-						<Panel class="ns-bg" hittest="false">
-							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
-							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
-							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
-						</Panel>
-					</Button>
-					<Button id="DockBtn2" class="ns-panel dock-btn" onactivate="BattleHubUI.Click(2)">
-						<Panel class="ns-bg" hittest="false">
-							<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
-							<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
-							<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
-						</Panel>
-					</Button>
-				</Panel>
+			<!-- Bottom-left Chat Feed (Figma Group 23: radial-masked border, NO fill background) -->
+			<Panel id="ChatBox" class="chat-box" hittest="false">
+				<Panel id="ChatLines" class="chat-lines" hittest="false" />
 			</Panel>
 
-			<!-- Toggleable NTSC Safe Area overlay (click Button 1 or ui_post <view> toggle_safe) -->
+			<!-- Bottom-left Dark Dock with 3 glossy 9-slice buttons (Figma Group 14 @0.8x) -->
+			<Panel id="BottomDock" class="bottom-dock" hittest="false">
+				<!-- Button 0: Duel Seats (Figma 206:228: stage x=48 -> dock x=37 @0.8x = 30) -->
+				<Button id="DockBtn0" class="ns-panel dock-btn dock-btn-0" onactivate="BattleHubUI.Click(0)">
+					<Panel class="ns-bg" hittest="false">
+						<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+						<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+						<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+					</Panel>
+					<Panel class="dock-icon icon-duel-seats" hittest="false" />
+					<Panel id="DockLbl0" class="dock-label" hittest="false" />
+				</Button>
+
+				<!-- Button 1: Chat (Figma 206:246: stage x=132 -> dock x=121 @0.8x = 97) -->
+				<Button id="DockBtn1" class="ns-panel dock-btn dock-btn-1" onactivate="BattleHubUI.Click(1)">
+					<Panel class="ns-bg" hittest="false">
+						<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+						<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+						<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+					</Panel>
+					<Panel class="dock-icon icon-chat" hittest="false" />
+					<Panel id="DockLbl1" class="dock-label" hittest="false" />
+				</Button>
+
+				<!-- Button 2: Matchmaking (Figma 206:256: stage x=216 -> dock x=205 @0.8x = 164) -->
+				<Button id="DockBtn2" class="ns-panel dock-btn dock-btn-2" onactivate="BattleHubUI.Click(2)">
+					<Panel class="ns-bg" hittest="false">
+						<Panel class="ns-row-top" hittest="false"><Panel class="ns-tl" /><Panel class="ns-t" /><Panel class="ns-tr" /></Panel>
+						<Panel class="ns-row-mid" hittest="false"><Panel class="ns-l" /><Panel class="ns-c" /><Panel class="ns-r" /></Panel>
+						<Panel class="ns-row-bot" hittest="false"><Panel class="ns-bl" /><Panel class="ns-b" /><Panel class="ns-br" /></Panel>
+					</Panel>
+					<Panel class="dock-icon icon-matchmaking" hittest="false" />
+					<Panel id="DockLbl2" class="dock-label" hittest="false" />
+				</Button>
+			</Panel>
+
+			<!-- Bottom-right Quick Play stepped pill & status (Figma 209:226..209:232 @0.8x) -->
+			<Panel id="QuickPlayPill" class="quickplay-pill" hittest="false" />
+			<Panel id="QuickPlayHeader" class="quickplay-header" hittest="false" />
+			<Panel id="QuickPlayTimer" class="quickplay-timer" hittest="false" />
+			<Panel id="QuickPlayStatus" class="quickplay-status" hittest="false" />
+
+			<!-- Toggleable NTSC Safe Area overlay (ui_post <view> toggle_safe) -->
 			<Panel id="SafeArea" class="safe-area hidden" hittest="false">
 				<Panel class="safe-90" hittest="false">
 					<Label class="safe-lbl safe-lbl-90" text="90% ACTION SAFE" hittest="false" />

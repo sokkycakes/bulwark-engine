@@ -16,6 +16,7 @@
 #include "../net/live.h"
 #include "../net/stdb.h"
 #include "../server/sv_local.h"
+#include "../ui/ui.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -85,6 +86,10 @@ static struct {
 	char seated_station[32];
 	int seated_seat;
 	double seated_changed_at;
+
+	/* Online Hub HUD overlay (layout/web/battlehub-ntsc.xml) */
+	int hud_view;
+	bool hud_fonts_loaded;
 
 	/* Remote avatar interpolation pool */
 	interp_av_t av[STDB_MAX_AVATARS];
@@ -252,6 +257,10 @@ void Hub_Leave(void)
 		STDB_CallReducer("hub_leave", "[]");
 	STDB_SetRoomSub(0);
 	hub_clear_local_seat(false);
+	if (H.hud_view) {
+		UI_Close(H.hud_view);
+		H.hud_view = 0;
+	}
 	H.state = HUB_OFF;
 	H.return_to_hub = false;
 	H.joined_stdb = false;
@@ -518,6 +527,19 @@ void Hub_Frame(double dt)
 	bool active = Hub_Active();
 	Cvar_SetDirect(H.cv_active, active ? "1" : "0");
 	Cvar_SetDirect(H.cv_online, (active && STDB_Registered()) ? "1" : "0");
+
+	if (active && !H.hud_view) {
+		if (!H.hud_fonts_loaded) {
+			UI_AddFont("standard 07_55", "panorama/fonts-battlehub/standard_07_55.ttf", 400);
+			UI_AddFont("standard 07_57", "panorama/fonts-battlehub/standard_07_57.ttf", 400);
+			UI_AddFont("hooge 05_57", "panorama/fonts-battlehub/hooge_05_57.ttf", 400);
+			H.hud_fonts_loaded = true;
+		}
+		H.hud_view = UI_Open("layout/web/battlehub-ntsc.xml", 0);
+	} else if (!active && H.hud_view) {
+		UI_Close(H.hud_view);
+		H.hud_view = 0;
+	}
 
 	if (!active)
 		return;
