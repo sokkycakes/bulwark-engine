@@ -41,12 +41,6 @@
 				<Panel class="sc-emote"><Image class="sc-ico-sm" src="file://{images}/hub-icons/send.svg" hittest="false" /></Panel>
 			</Panel>
 			<Panel id="Shortcuts" class="sc-shortcuts" />
-			<Panel class="sc-right">
-				<Panel id="Online" class="sc-online">
-					<Panel class="dot is-online" hittest="false" />
-					<Label class="sc-online-lbl" text="4 CLUBMATES  ·  23 HERE" hittest="false" />
-				</Panel>
-			</Panel>
 		</Panel>
 	</Panel>
 </root>
