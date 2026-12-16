@@ -1119,14 +1119,24 @@ static void SV_Map_f(int argc, const char **argv)
 		Con_Printf("usage: map <name>\n");
 		return;
 	}
-	if (!SV_MapExists(argv[1])) {
-		Con_Printf("Can't find \"maps/%s.bsp\"\n", argv[1]);
+	/* FTE playtest presets include .ftew. The world loader and the
+	 * game both expect a map stem and append their own extensions. */
+	const char *name = argv[1];
+	char stem[sizeof(sv.mapname)];
+	size_t len = strlen(name);
+	if (len > 5 && len - 5 < sizeof(stem) && !Str_ICmp(name + len - 5, ".ftew")) {
+		memcpy(stem, name, len - 5);
+		stem[len - 5] = 0;
+		name = stem;
+	}
+	if (!SV_MapExists(name)) {
+		Con_Printf("Can't find \"maps/%s.bsp\"\n", name);
 		return;
 	}
 	/* a fresh map starts everyone's spawn parms over */
 	for (int i = 0; i < svs.maxclients; i++)
 		svs.clients[i].have_parms = false;
-	SV_SpawnServer(argv[1]);
+	SV_SpawnServer(name);
 }
 
 static void SV_Changelevel_f(int argc, const char **argv)
