@@ -1037,12 +1037,12 @@
 	height: 38px;
 	background-color: #2a2a2a;
 	border: 1px solid #7a7a7a;
-	font-size: 14px;
-	color: #e6e6e6;
-	text-align: center;
-	padding-top: 11px;
 }
 .sc-sc.is-on .sc-sc-ico { background-color: #c4c4c4; color: #1b1b1b; border: 1px solid #f0f0f0; }
+.sc-ico-img { width: 24px; height: 24px; horizontal-align: center; vertical-align: center; wash-color: #e6e6e6; }
+.sc-sc.is-on .sc-ico-img { wash-color: #1b1b1b; }
+.sc-ico-time { font-family: "standard_07_57"; font-size: 14px; color: #ffffff; horizontal-align: center; vertical-align: center; }
+.sc-ico-sm { width: 20px; height: 20px; vertical-align: center; wash-color: #c8c8c8; }
 .sc-sc.is-search .sc-sc-ico { border: 2px solid #e03a52; background-color: #3a1a20; }
 .sc-sc-lbl { width: 100%; y: 48px; font-size: 9px; color: #a8a8a8; text-align: center; }
 .sc-sc.is-on .sc-sc-lbl { color: #ffffff; }

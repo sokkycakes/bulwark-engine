@@ -1,4 +1,5 @@
 <!--
+	Toolbar icons: Lucide (ISC), images/hub-icons/.
 	Stiletto Online Hub — layout mockup F: social-app / MMO style toolbar and
 	lobby chat for the 3D lounge. A bottom bar with the chat input, shortcut
 	buttons with badges and pop-up menus, and party / online status; the lobby
@@ -29,14 +30,15 @@
 			<Panel class="sc-input">
 				<Panel class="sc-chan"><Label id="ChanLbl" class="sc-chan-lbl" text="LOUNGE" hittest="false" /></Panel>
 				<Label id="InputText" class="sc-input-text" text="Say something in Lounge #2..." hittest="false" />
-				<Panel class="sc-emote"><Label class="sc-chan-lbl" text=": )" hittest="false" /></Panel>
+				<Panel class="sc-emote"><Image class="sc-ico-sm" src="file://{images}/hub-icons/emotes.svg" hittest="false" /></Panel>
+				<Panel class="sc-emote"><Image class="sc-ico-sm" src="file://{images}/hub-icons/send.svg" hittest="false" /></Panel>
 			</Panel>
 			<Panel id="Shortcuts" class="sc-shortcuts" />
 			<Panel class="sc-right">
 				<Panel id="QueuePill" class="sc-queue hidden">
 					<Panel class="dot is-search" hittest="false" />
 					<Label class="sc-queue-lbl" text="CASUAL DUEL  0:42" hittest="false" />
-					<Label class="sc-queue-x" text="X" hittest="false" />
+					<Image class="sc-ico-sm sc-queue-x" src="file://{images}/hub-icons/close.svg" hittest="false" />
 				</Panel>
 				<Panel id="PartyHeads" class="sc-heads" />
 				<Panel id="Online" class="sc-online">

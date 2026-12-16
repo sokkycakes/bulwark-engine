@@ -728,16 +728,16 @@ var HubAlt = ( function ()
 	// =================================================================================
 
 	var SHORTCUTS = [
-		{ ico: "1V1", lbl: "DUEL", id: "quickplay" },
-		{ ico: "CAB", lbl: "CABINETS", id: "cabinets" },
-		{ ico: "SRV", lbl: "SERVERS", id: "servers" },
-		{ ico: "ROOM", lbl: "PRIVATE", id: "private", sep: true },
-		{ ico: "CLUB", lbl: "CLUB", id: "clubs", badge: "3" },
-		{ ico: "PRTY", lbl: "PARTY", id: "party", badge: "1" },
-		{ ico: "CARD", lbl: "CARD", id: "card", sep: true },
-		{ ico: "GG", lbl: "EMOTES", id: "emotes" },
-		{ ico: "WARP", lbl: "WARP", id: "warp" },
-		{ ico: "MENU", lbl: "MENU", id: "menu" }
+		{ ico: "1V1", lbl: "DUEL", id: "quickplay", icon: "duel" },
+		{ ico: "CAB", lbl: "CABINETS", id: "cabinets", icon: "cabinets" },
+		{ ico: "SRV", lbl: "SERVERS", id: "servers", icon: "servers" },
+		{ ico: "ROOM", lbl: "PRIVATE", id: "private", sep: true, icon: "private" },
+		{ ico: "CLUB", lbl: "CLUB", id: "clubs", badge: "3", icon: "club" },
+		{ ico: "PRTY", lbl: "PARTY", id: "party", badge: "1", icon: "party" },
+		{ ico: "CARD", lbl: "CARD", id: "card", sep: true, icon: "card" },
+		{ ico: "GG", lbl: "EMOTES", id: "emotes", icon: "emotes" },
+		{ ico: "WARP", lbl: "WARP", id: "warp", icon: "warp" },
+		{ ico: "MENU", lbl: "MENU", id: "menu", icon: "menu" }
 	];
 	var CHATLOG = [
 		[ "21:58", "", "", "Welcome to Lounge #2 (NA-West).", true ],
@@ -762,7 +762,11 @@ var HubAlt = ( function ()
 			var p = $.CreatePanel( "Button", sc, "", { class: "sc-sc" + ( b.sep ? " is-sep" : "" ) + ( on ? " is-on" : "" ) + ( searching && b.id === "quickplay" ? " is-search" : "" ), hittest: "true" } );
 			xs.push( x + 2 );
 			x += 88 + ( b.sep ? 20 : 0 );
-			mk( "Label", p, "sc-sc-ico", searching && b.id === "quickplay" ? "0:42" : b.ico );
+			var ib = mk( "Panel", p, "sc-sc-ico" );
+			if ( searching && b.id === "quickplay" )
+				mk( "Label", ib, "sc-ico-time", "0:42" );
+			else
+				$.CreatePanel( "Image", ib, "", { class: "sc-ico-img", src: "file://{images}/hub-icons/" + b.icon + ".svg", hittest: "false" } );
 			mk( "Label", p, "sc-sc-lbl", b.lbl );
 			if ( b.badge )
 				mk( "Label", p, "sc-badge", b.badge );
