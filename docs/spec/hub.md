@@ -34,8 +34,18 @@ match packet relaying.
 
 ## World Zones & 2D Quick Menu
 
-The translucent slide-out **2D Quick Menu** (`Tab` / `Menu`) exposes every
-online activity alongside walking up to physical stations in `hub_lounge`:
+The **Hub Menu** (`Tab` / `View`, `layout/web/hub-menu.xml`) is a toolbar along
+the bottom of the lounge with a pop-up per button (Duel, Cabinets, Servers,
+Private, Club, Chat, Card, Emotes, Warp, Menu), a chat panel with d-pad quick
+chat, and an on-screen keyboard for text. One layout serves every input: the
+d-pad or arrows move, `A`/`Enter` opens or acts, `X`/`Y` do a row's other
+actions, `B`/`Esc` back out one step (the engine passes them to the page on
+this route, and the page closes itself from the bare toolbar), `LB`/`RB`
+(`Q`/`E`) step between buttons or chat channels; the mouse hovers and clicks
+the same buttons. Prompts follow the last device (Xelu pad or keyboard glyphs).
+`?tab=` from walk-ups opens the matching pop-up (`cabinet&arg=cab_03`,
+`inspect&arg=<relay id>`, `servers`, `clubs`, ...). It exposes every online
+activity alongside walking up to physical stations in `hub_lounge`:
 
 1. **Quick Play**: Queue matchmaking playlists (`duel`, etc.) over SpacetimeDB;
    completed sets report via `set_report` and update Fighter Cards (`card`).
