@@ -1068,6 +1068,7 @@
 	border: 1px solid #e03a52;
 	margin-right: 18px;
 }
+.sc-queue-float { align: right bottom; margin-right: 24px; margin-bottom: 92px; vertical-align: bottom; }
 .sc-queue-lbl { font-size: 14px; color: #ffffff; vertical-align: center; margin-right: 14px; }
 .sc-queue-x { font-size: 14px; color: #c8c8c8; vertical-align: center; }
 .sc-heads { height: 100%; flow-children: right; margin-right: 16px; }

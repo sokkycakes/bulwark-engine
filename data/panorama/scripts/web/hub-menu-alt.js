@@ -772,15 +772,7 @@ var HubAlt = ( function ()
 				mk( "Label", p, "sc-badge", b.badge );
 		} );
 
-		var heads = $( "#PartyHeads" );
-		clear( heads );
-		[ [ "H", false ], [ "G", false ], [ "+", true ] ].forEach( function ( h )
-		{
-			var c = mk( "Panel", heads, "sc-head" + ( h[ 1 ] ? " is-open" : "" ) );
-			mk( "Label", c, "", h[ 0 ] );
-		} );
 		$( "#QueuePill" ).SetHasClass( "hidden", !searching );
-		$( "#Online" ).SetHasClass( "hidden", searching );
 
 		var chat = $( "#Chat" );
 		chat.SetHasClass( "is-open", chatOpen );

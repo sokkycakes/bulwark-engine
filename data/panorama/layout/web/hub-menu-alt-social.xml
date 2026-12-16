@@ -25,6 +25,13 @@
 		<!-- pop-up menu from a shortcut button -->
 		<Panel id="Pop" class="sc-pop hidden" />
 
+		<!-- queue status, floating above the bar -->
+		<Panel id="QueuePill" class="sc-queue sc-queue-float hidden">
+			<Panel class="dot is-search" hittest="false" />
+			<Label class="sc-queue-lbl" text="CASUAL DUEL  0:42" hittest="false" />
+			<Image class="sc-ico-sm sc-queue-x" src="file://{images}/hub-icons/close.svg" hittest="false" />
+		</Panel>
+
 		<!-- bottom bar -->
 		<Panel class="sc-bar">
 			<Panel class="sc-input">
@@ -35,12 +42,6 @@
 			</Panel>
 			<Panel id="Shortcuts" class="sc-shortcuts" />
 			<Panel class="sc-right">
-				<Panel id="QueuePill" class="sc-queue hidden">
-					<Panel class="dot is-search" hittest="false" />
-					<Label class="sc-queue-lbl" text="CASUAL DUEL  0:42" hittest="false" />
-					<Image class="sc-ico-sm sc-queue-x" src="file://{images}/hub-icons/close.svg" hittest="false" />
-				</Panel>
-				<Panel id="PartyHeads" class="sc-heads" />
 				<Panel id="Online" class="sc-online">
 					<Panel class="dot is-online" hittest="false" />
 					<Label class="sc-online-lbl" text="4 CLUBMATES  ·  23 HERE" hittest="false" />
