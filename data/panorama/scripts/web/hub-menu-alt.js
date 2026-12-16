@@ -11,6 +11,7 @@
 //   dock:   "dock", "dock-cabinets", "wheel"
 //   mmo:    "mmo", "mmo-search"
 //   social: "social", "social-open"
+//   pad:    "pad-walk", "pad", "pad-menu", "pad-chat"
 
 var HubAlt = ( function ()
 {
@@ -20,6 +21,7 @@ var HubAlt = ( function ()
 	var isDock = root.BHasClass( "alt-dock" );
 	var isMmo = root.BHasClass( "alt-mmo" );
 	var isSocial = root.BHasClass( "alt-social" );
+	var isPad = root.BHasClass( "alt-pad" );
 
 	// --- sample data ---------------------------------------------------------------
 
@@ -832,6 +834,159 @@ var HubAlt = ( function ()
 	}
 
 	// =================================================================================
+	// G. F for a controller
+	// =================================================================================
+
+	var PAD = "file://{images}/hub-icons/pad/";
+	var padState = "pad";
+	var padFocus = 0;
+
+	function glyph( parent, name, cls )
+	{
+		return $.CreatePanel( "Image", parent, "", { class: cls || "pd-g", src: PAD + name + ".png", hittest: "false" } );
+	}
+	function hint( parent, g, text )
+	{
+		var h = mk( "Panel", parent, "pd-hint" );
+		glyph( h, g );
+		mk( "Label", h, "pd-hint-lbl", text );
+		return h;
+	}
+	function hints( parent, list )
+	{
+		clear( parent );
+		list.forEach( function ( h ) { hint( parent, h[ 0 ], h[ 1 ] ); } );
+	}
+
+	function renderPad()
+	{
+		var walk = padState === "pad-walk";
+		var chat = padState === "pad-chat";
+		var menu = padState === "pad-menu";
+
+		// toolbar
+		var bar = $( "#Bar" );
+		bar.SetHasClass( "is-hidden", walk );
+		var left = $( "#BarLeft" );
+		clear( left );
+		hint( left, "view", "CHAT" );
+		mk( "Label", left, "pd-chan", "  LOUNGE #2" );
+
+		var strip = $( "#Strip" );
+		clear( strip );
+		glyph( strip, "lb" );
+		var xs = [], x = 398 + 60;
+		SHORTCUTS.forEach( function ( b, i )
+		{
+			var f = !chat && i === padFocus;
+			var p = mk( "Panel", strip, "pd-sc" + ( b.sep ? " is-sep" : "" ) + ( f ? " is-focus" : "" ) + ( chat ? " is-dim" : "" ) );
+			xs.push( x );
+			x += 96 + ( b.sep ? 20 : 0 );
+			if ( searching && b.id === "quickplay" )
+				mk( "Label", p, "sc-ico-time", "0:42" );
+			else
+				$.CreatePanel( "Image", p, "", { class: "sc-ico-img", src: "file://{images}/hub-icons/" + b.icon + ".svg", hittest: "false" } );
+			mk( "Label", p, "pd-sc-lbl", b.lbl );
+			if ( b.badge )
+				mk( "Label", p, "sc-badge", b.badge );
+		} );
+		glyph( strip, "rb" );
+
+		hints( $( "#BarHints" ), chat ? [ [ "b", "CLOSE CHAT" ] ] :
+			menu ? [ [ "b", "BACK" ] ] :
+			[ [ "a", searching && padFocus === 0 ? "QUEUE" : "OPEN" ], [ "b", "CLOSE" ] ] );
+
+		// walking: only prompts
+		var w = $( "#Walk" );
+		w.SetHasClass( "is-on", walk );
+		clear( w );
+		if ( walk )
+		{
+			var wi = mk( "Panel", w, "pd-walk-in" );
+			hint( wi, "lb", "HUB MENU" );
+			hint( wi, "view", "CHAT" );
+			hint( wi, "dpad", "QUICK CHAT" );
+			hint( wi, "a", "TALK / SIT" );
+		}
+
+		var q = $( "#QueuePill" );
+		q.SetHasClass( "hidden", !searching );
+		q.SetHasClass( "is-walk", walk );
+
+		// chat
+		var c = $( "#Chat" );
+		c.SetHasClass( "is-open", chat );
+		c.SetHasClass( "is-walk", walk );
+		var tabs = $( "#ChatTabs" );
+		clear( tabs );
+		if ( chat )
+		{
+			glyph( tabs, "lb" );
+			[ [ "LOUNGE", "is-on" ], [ "CLUB  3", "is-unread" ], [ "PARTY", "" ], [ "WHISPER  1", "is-unread" ] ].forEach( function ( t )
+			{
+				mk( "Label", tabs, "pd-tab " + t[ 1 ], t[ 0 ] );
+			} );
+			glyph( tabs, "rb" );
+		}
+		var log = $( "#ChatLog" );
+		clear( log );
+		var lines = chat ? CHATLOG.slice( -7 ) : CHATLOG.slice( -4 );
+		lines.forEach( function ( l, i )
+		{
+			var r = mk( "Panel", log, "sc-line" + ( !chat && i < 2 ? " is-old" : "" ) );
+			if ( chat )
+				mk( "Label", r, "sc-time", l[ 0 ] );
+			if ( l[ 1 ] )
+				mk( "Label", r, "sc-who " + l[ 2 ], l[ 1 ] );
+			mk( "Label", r, "sc-msg" + ( l[ 4 ] ? " is-sys" : "" ), l[ 3 ] );
+		} );
+
+		var qk = $( "#Quick" );
+		clear( qk );
+		if ( chat )
+		{
+			mk( "Label", qk, "pd-quick-head", "QUICK CHAT" );
+			glyph( qk, "dpad", "pd-quick-dpad" );
+			[ [ "GG!", 262, 12, true ], [ "ANOTHER SET?", 344, 80 ], [ "ON MY WAY", 246, 146 ], [ "NICE ONE", 104, 80 ] ].forEach( function ( o )
+			{
+				var p = mk( "Panel", qk, "pd-quick-opt" + ( o[ 3 ] ? " is-focus" : "" ) );
+				mk( "Label", p, "pd-quick-lbl", o[ 0 ] );
+				p.style.transform = "translate3d( " + o[ 1 ] + "px, " + o[ 2 ] + "px, 0px )";
+			} );
+		}
+		hints( $( "#ChatHints" ), chat ? [ [ "a", "SEND" ], [ "y", "KEYBOARD" ], [ "x", "EMOTE" ], [ "lstick", "SCROLL" ] ] : [] );
+
+		// pop-up menu
+		var pop = $( "#Pop" );
+		pop.SetHasClass( "hidden", !menu );
+		clear( pop );
+		if ( menu )
+		{
+			mk( "Label", pop, "sc-pop-head", "[SOCAL] NIGHT OWLS  ·  4 ONLINE" );
+			[ [ "Lune", "Cabinet #2", "L" ], [ "Kaz", "Cabinet #1", "K" ], [ "Mira", "Cabinet #1", "M" ], [ "Pell", "Sparring Pit", "P" ] ].forEach( function ( m, i )
+			{
+				var r = mk( "Panel", pop, "sc-pop-row" + ( i === 0 ? " is-focus" : "" ) );
+				var h = mk( "Panel", r, "sc-head" );
+				mk( "Label", h, "", m[ 2 ] );
+				mk( "Label", r, "sc-pop-name", m[ 0 ] );
+				mk( "Label", r, "sc-pop-where", m[ 1 ] );
+			} );
+			mk( "Panel", pop, "row-sep" );
+			[ "CLUB CHAT  ·  3 NEW", "CLUB BOARD", "NEARBY CLUBS" ].forEach( function ( t )
+			{
+				var r = mk( "Panel", pop, "sc-pop-row" );
+				mk( "Label", r, "sc-pop-name", t );
+			} );
+			var ft = mk( "Panel", pop, "pd-pop-foot" );
+			hint( ft, "a", "WARP" );
+			hint( ft, "x", "MESSAGE" );
+			hint( ft, "y", "PROFILE" );
+			var bx = xs[ padFocus ] + 48 - 210;
+			pop.style.transform = "translate3d( " + bx + "px, 404px, 0px )";
+		}
+	}
+
+	// =================================================================================
 
 	function setFocus( i )
 	{
@@ -847,6 +1002,14 @@ var HubAlt = ( function ()
 			TABS.forEach( function ( t, i ) { if ( t.id === state ) tabIdx = i; } );
 			tileFocus = 0;
 			buildTabs();
+			return;
+		}
+		if ( isPad )
+		{
+			padState = state || "pad";
+			padFocus = padState === "pad-menu" ? 4 : 0;
+			searching = true;
+			renderPad();
 			return;
 		}
 		if ( isSocial )
@@ -899,6 +1062,13 @@ var HubAlt = ( function ()
 	{
 		if ( !e || !e.down ) return;
 		var k = e.key;
+		if ( isPad )
+		{
+			var n = SHORTCUTS.length;
+			if ( padState === "pad" && k === "ArrowLeft" ) { padFocus = ( padFocus + n - 1 ) % n; renderPad(); }
+			else if ( padState === "pad" && k === "ArrowRight" ) { padFocus = ( padFocus + 1 ) % n; renderPad(); }
+			return;
+		}
 		if ( isTabs )
 		{
 			var nt = TABS[ tabIdx ].tiles.length;
@@ -951,6 +1121,8 @@ var HubAlt = ( function ()
 		renderDock();
 	else if ( isMmo )
 		renderMmo();
+	else if ( isPad )
+		renderPad();
 	else if ( isSocial )
 		renderSocial();
 	else
