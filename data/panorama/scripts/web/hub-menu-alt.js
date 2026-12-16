@@ -9,6 +9,7 @@
 //   roster: "list", "roster", "search"
 //   tabs:   "play", "social", "servers", "card"
 //   dock:   "dock", "dock-cabinets", "wheel"
+//   mmo:    "mmo", "mmo-search"
 
 var HubAlt = ( function ()
 {
@@ -16,6 +17,7 @@ var HubAlt = ( function ()
 	var isColumn = root.BHasClass( "alt-column" );
 	var isTabs = root.BHasClass( "alt-tabs" );
 	var isDock = root.BHasClass( "alt-dock" );
+	var isMmo = root.BHasClass( "alt-mmo" );
 
 	// --- sample data ---------------------------------------------------------------
 
@@ -591,6 +593,135 @@ var HubAlt = ( function ()
 	}
 
 	// =================================================================================
+	// E. MMO-style in-world HUD
+	// =================================================================================
+
+	var HOTBAR = [
+		{ key: "1", ico: "QP", name: "Duel", id: "quickplay" },
+		{ key: "2", ico: "CAB", name: "Cabinet", id: "cabinets" },
+		{ key: "3", ico: "SRV", name: "Servers", id: "servers" },
+		{ key: "4", ico: "ROOM", name: "Private", id: "private", gap: true },
+		{ key: "5", ico: "GG", name: "GGs!" },
+		{ key: "6", ico: "1V1?", name: "Duel?" },
+		{ key: "7", ico: "WAVE", name: "Emote", gap: true },
+		{ key: "8", ico: "PIT", name: "Spar" },
+		{ key: "9", ico: "WARP", name: "Warp" },
+		{ key: "0", ico: "CARD", name: "Card", id: "card" }
+	];
+	var MICRO = [ [ "CARD", false ], [ "CLUB", true ], [ "PRTY", false ], [ "SRV", false ], [ "MAP", false ], [ "OPT", false ] ];
+	// minimap rooms on a 300 x 300 map: x, y, w, h, label
+	var ROOMS = [
+		[ 105, 105, 90, 90, "PLAZA" ], [ 20, 20, 130, 70, "CABINETS", true ], [ 160, 20, 120, 70, "SERVERS" ],
+		[ 205, 110, 75, 90, "PIT" ], [ 20, 110, 70, 90, "CLUBS" ], [ 105, 215, 90, 65, "GATE" ]
+	];
+	var PIPS = [ [ 92, 62, "is-me" ], [ 112, 48, "is-club" ], [ 60, 40, "is-club" ], [ 72, 70, "" ], [ 120, 150, "is-party" ],
+		[ 230, 150, "is-club" ], [ 150, 140, "" ], [ 200, 50, "" ], [ 240, 60, "" ], [ 45, 150, "" ], [ 160, 240, "" ] ];
+	var CHAT = [
+		[ "is-sys", "Welcome to Lounge #2 (NA-West). 23 fighters here." ],
+		[ "", "Kaz: anyone up for FT3 after this?" ],
+		[ "is-club", "[Club] Lune: at cab 2 if anyone wants a set" ],
+		[ "", "Mira: gg kaz" ],
+		[ "is-party", "[Party] Guesty: ready when you are" ],
+		[ "", "Ash: is the 2v2 queue out yet?" ],
+		[ "is-sys", "Pell entered the Sparring Pit." ]
+	];
+
+	function box( parent, cls, x, y, w, h )
+	{
+		var b = mk( "Panel", parent, cls );
+		if ( w ) b.style.width = w + "px";
+		if ( h ) b.style.height = h + "px";
+		b.style.transform = "translate3d( " + x + "px, " + y + "px, 0px )";
+		return b;
+	}
+
+	function renderMmo()
+	{
+		var hb = $( "#Hotbar" );
+		clear( hb );
+		var slotX = [], x = 600 + 1 + 6;
+		HOTBAR.forEach( function ( h, i )
+		{
+			var on = !searching && i === 1;
+			var sl = $.CreatePanel( "Button", hb, "", { class: "mm-slot" + ( h.gap ? " is-gap" : "" ) + ( on ? " is-on" : "" ) + ( searching && i === 0 ? " is-active" : "" ), hittest: "true" } );
+			slotX.push( x );
+			x += 64 + ( h.gap ? 18 : 6 );
+			if ( searching && i === 0 )
+			{
+				var cd = mk( "Panel", sl, "mm-slot-cd" );
+				mk( "Label", cd, "", "0:42" );
+			}
+			else
+				mk( "Label", sl, "mm-slot-ico", h.ico );
+			mk( "Label", sl, "mm-key", h.key );
+			mk( "Label", sl, "mm-slot-name", h.name );
+		} );
+
+		var mc = $( "#Micro" );
+		clear( mc );
+		MICRO.forEach( function ( m )
+		{
+			var b = mk( "Panel", mc, "mm-micro-btn" + ( m[ 1 ] ? " is-alert" : "" ) );
+			mk( "Label", b, "", m[ 0 ] );
+		} );
+
+		var mp = $( "#Minimap" );
+		clear( mp );
+		ROOMS.forEach( function ( r )
+		{
+			var b = box( mp, "mm-room" + ( r[ 5 ] ? " is-here" : "" ), r[ 0 ], r[ 1 ], r[ 2 ], r[ 3 ] );
+			mk( "Label", b, "mm-map-lbl", r[ 4 ] );
+		} );
+		PIPS.forEach( function ( p ) { box( mp, "mm-pip " + p[ 2 ], p[ 0 ], p[ 1 ] ); } );
+
+		var tr = $( "#Tracker" );
+		clear( tr );
+		function trk( hot, head, lines )
+		{
+			var t = mk( "Panel", tr, "mm-trk" + ( hot ? " is-hot" : "" ) );
+			mk( "Label", t, "mm-trk-head", head );
+			lines.forEach( function ( l ) { mk( "Label", t, "mm-trk-line", l ); } );
+		}
+		if ( searching )
+			trk( true, "QUEUE  ·  CASUAL DUEL  0:42", [ "Est. wait 1:10  ·  14 searching", "Party of 2 stays together  ·  Esc to cancel" ] );
+		else
+			trk( false, "QUEUE  ·  NOT SEARCHING", [ "Press 1 for Casual Duel  ·  est. 0:40" ] );
+		trk( !searching, "CABINET ROW  ·  3 OF 8 FREE", [ "#2  Lune waiting for a challenger", "#1  Kaz vs Mira  ·  Game 2" ] );
+		trk( false, "CLUB  ·  [SOCAL] NIGHT OWLS", [ "4 online  ·  3 new messages" ] );
+
+		var ch = $( "#ChatLines" );
+		clear( ch );
+		CHAT.forEach( function ( c ) { mk( "Label", ch, "mm-chat-line " + c[ 0 ], c[ 1 ] ); } );
+		if ( searching )
+			mk( "Label", ch, "mm-chat-line is-sys", "Searching for Casual Duel. You can keep sparring." );
+
+		$( "#DayFill" ).style.width = "66%";
+
+		// tooltip over the hovered / active hotbar slot
+		var old = $( "#MmTip" );
+		if ( old ) old.DeleteAsync( 0 );
+		var ti = searching ? 0 : 1;
+		var tip = $.CreatePanel( "Panel", root, "MmTip", { class: "mm-tip", hittest: "false" } );
+		var tx = Math.max( 600, slotX[ ti ] + 32 - 150 );
+		tip.style.transform = "translate3d( " + tx + "px, " + ( searching ? 730 : 730 ) + "px, 0px )";
+		if ( searching )
+		{
+			mk( "Label", tip, "mm-tip-title", "CASUAL DUEL" );
+			mk( "Label", tip, "mm-tip-line", "Searching  0:42  ·  est. 1:10" );
+			mk( "Label", tip, "mm-tip-line", "1v1  ·  first to 2  ·  blind pick" );
+			mk( "Label", tip, "mm-tip-line", "Press 1 again to cancel" );
+		}
+		else
+		{
+			mk( "Label", tip, "mm-tip-title", "DUEL CABINET" );
+			mk( "Label", tip, "mm-tip-line", "Walk to the nearest free cabinet (#3)" );
+			mk( "Label", tip, "mm-tip-line", "Unrecorded set  ·  FT2  ·  rematch loop" );
+			mk( "Label", tip, "mm-tip-line", "3 of 8 free" );
+		}
+		$( "#GuestState" ).text = searching ? "IN QUEUE" : "READY";
+	}
+
+	// =================================================================================
 
 	function setFocus( i )
 	{
@@ -606,6 +737,12 @@ var HubAlt = ( function ()
 			TABS.forEach( function ( t, i ) { if ( t.id === state ) tabIdx = i; } );
 			tileFocus = 0;
 			buildTabs();
+			return;
+		}
+		if ( isMmo )
+		{
+			searching = state === "mmo-search";
+			renderMmo();
 			return;
 		}
 		if ( isDock )
@@ -695,6 +832,8 @@ var HubAlt = ( function ()
 		buildTabs();
 	else if ( isDock )
 		renderDock();
+	else if ( isMmo )
+		renderMmo();
 	else
 		buildRoster();
 

@@ -757,3 +757,222 @@
 .wh-title { font-size: 48px; color: #ffffff; horizontal-align: center; }
 .wh-val { font-size: 20px; color: #c8c8c8; horizontal-align: center; margin-top: 4px; }
 .wh-help { width: 100%; font-size: 18px; color: #9a9a9a; text-align: center; margin-top: 14px; }
+
+/* =====================================================================
+   E. MMO-style in-world HUD (hotbar dock) for the 3D lounge
+   ===================================================================== */
+
+.mm-name, .mm-zone-name, .mm-plate-name { font-family: "Trade Gothic Next LT Pro BdCn"; }
+.mm-tag, .mm-lead, .mm-group-head, .mm-portrait Label, .mm-invite, .mm-plate-tag, .mm-plate-sub,
+.mm-chat-tab, .mm-key, .mm-slot-ico, .mm-xp-text, .mm-trk-head, .mm-map-lbl, .mm-micro-btn Label, .mm-slot-cd
+{
+	font-family: "standard_07_57";
+}
+
+.mm-frames { x: 32px; y: 32px; width: 420px; flow-children: down; }
+.mm-unit
+{
+	width: 100%;
+	height: 96px;
+	padding: 8px;
+	flow-children: right;
+	background-color: #141414d8;
+	border: 1px solid #5a5a5a;
+	margin-bottom: 6px;
+}
+.mm-me { border-top: 3px solid #e03a52; }
+.mm-small { height: 74px; width: 340px; }
+.mm-empty { background-color: #14141480; border: 1px dashed #5a5a5a; }
+.mm-portrait
+{
+	width: 78px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3c3c3c ), to( #242424 ) );
+	border: 1px solid #7a7a7a;
+	margin-right: 10px;
+}
+.mm-small .mm-portrait { width: 44px; }
+.mm-portrait Label { font-size: 9px; color: #808080; horizontal-align: center; vertical-align: center; }
+.mm-unit-body { width: fill-parent-flow( 1.0 ); flow-children: down; }
+.mm-unit-top { width: 100%; flow-children: right; }
+.mm-name { font-size: 30px; color: #ffffff; margin-right: 10px; }
+.mm-small .mm-name { font-size: 24px; }
+.mm-tag { font-size: 14px; color: #a8a8a8; vertical-align: center; margin-right: 8px; }
+.mm-lead { font-size: 14px; color: #1b1b1b; background-color: #b8b8b8; padding: 1px 6px; vertical-align: center; }
+.mm-unit-sub { font-size: 17px; color: #a8a8a8; margin-top: 3px; }
+.mm-bar { width: 100%; height: 8px; background-color: #2e2e2e; border: 1px solid #4a4a4a; margin-top: 4px; }
+.mm-fill { height: 100%; background-color: #b8b8b8; }
+.mm-fill-sets { width: 66%; }
+.mm-group-head { font-size: 14px; color: #9a9a9a; margin: 6px 0px 4px 2px; }
+.mm-invite { font-size: 14px; color: #7c7c7c; vertical-align: center; margin-left: 10px; }
+
+.mm-target
+{
+	x: 730px;
+	y: 32px;
+	width: 460px;
+	height: 128px;
+	padding: 8px;
+	flow-children: right;
+	background-color: #141414d8;
+	border: 1px solid #8a8a8a;
+}
+.mm-target-acts { flow-children: right; margin-top: 8px; }
+.mm-target .chip { height: 28px; padding: 0px 8px; }
+
+.mm-plate
+{
+	x: 1200px;
+	y: 470px;
+	width: 220px;
+	flow-children: down;
+}
+.mm-plate-tag { font-size: 14px; color: #c8c8c8; horizontal-align: center; }
+.mm-plate-name { font-size: 34px; color: #ffffff; horizontal-align: center; }
+.mm-plate-sub { font-size: 14px; color: #1b1b1b; background-color: #b8b8b8e8; padding: 1px 6px; horizontal-align: center; }
+.mm-prompt
+{
+	x: 650px;
+	y: 640px;
+	width: 620px;
+	height: 48px;
+	padding: 0px 16px;
+	flow-children: right;
+	background-color: #141414c8;
+	border: 1px solid #6a6a6a;
+}
+.mm-prompt-text { font-size: 21px; color: #efefef; vertical-align: center; }
+
+.mm-right { x: 1588px; y: 32px; width: 300px; flow-children: down; }
+.mm-zone { width: 100%; flow-children: down; margin-bottom: 6px; }
+.mm-zone-name { font-size: 30px; color: #ffffff; horizontal-align: right; }
+.mm-zone-sub { font-size: 16px; color: #a8a8a8; horizontal-align: right; }
+.mm-map
+{
+	width: 300px;
+	height: 300px;
+	background-color: #1a1a1ae0;
+	border: 2px solid #8a8a8a;
+}
+.mm-room
+{
+	x: 0px;
+	y: 0px;
+	background-color: #2e2e2e;
+	border: 1px solid #5e5e5e;
+}
+.mm-room.is-here { background-color: #444444; border: 1px solid #c8c8c8; }
+.mm-map-lbl { font-size: 9px; color: #9a9a9a; horizontal-align: center; vertical-align: center; }
+.mm-pip { x: 0px; y: 0px; width: 8px; height: 8px; background-color: #9a9a9a; }
+.mm-pip.is-me { width: 12px; height: 12px; background-color: #ffffff; border: 2px solid #e03a52; }
+.mm-pip.is-club { background-color: #8fd18f; }
+.mm-pip.is-party { background-color: #e6c35c; }
+
+.mm-tracker { width: 100%; flow-children: down; margin-top: 14px; }
+.mm-trk
+{
+	width: 100%;
+	padding: 8px 10px;
+	margin-bottom: 6px;
+	flow-children: down;
+	background-color: #141414c8;
+	border-left: 3px solid #6a6a6a;
+}
+.mm-trk.is-hot { border-left: 3px solid #e03a52; background-color: #1c1c1ce0; }
+.mm-trk-head { width: 100%; font-size: 14px; color: #e6e6e6; }
+.mm-trk-line { width: 100%; font-size: 17px; color: #a8a8a8; margin-top: 2px; }
+.mm-trk.is-hot .mm-trk-line { color: #efefef; }
+
+.mm-chat
+{
+	x: 32px;
+	y: 742px;
+	width: 540px;
+	height: 300px;
+	flow-children: down;
+	background-color: #141414b8;
+	border: 1px solid #4a4a4a;
+}
+.mm-chat-tabs { width: 100%; height: 30px; flow-children: right; background-color: #0e0e0ed8; }
+.mm-chat-tab { font-size: 14px; color: #8a8a8a; padding: 7px 12px 0px 12px; height: 100%; }
+.mm-chat-tab.is-on { color: #1b1b1b; background-color: #b8b8b8; }
+.mm-chat-lines { width: 100%; height: fill-parent-flow( 1.0 ); padding: 8px 10px; flow-children: down; }
+.mm-chat-line { width: 100%; font-size: 18px; color: #dcdcdc; margin-bottom: 3px; }
+.mm-chat-line.is-club { color: #8fd18f; }
+.mm-chat-line.is-party { color: #e6c35c; }
+.mm-chat-line.is-sys { color: #9a9a9a; }
+.mm-chat-in { width: 100%; height: 34px; padding: 0px 10px; background-color: #0e0e0ed8; border-top: 1px solid #4a4a4a; }
+.mm-chat-hint { font-size: 16px; color: #7c7c7c; vertical-align: center; }
+
+.mm-dock { x: 600px; y: 930px; width: 720px; flow-children: down; }
+.mm-xp { width: 100%; height: 16px; background-color: #141414e0; border: 1px solid #5a5a5a; margin-bottom: 6px; }
+.mm-xp-fill { width: 66%; height: 100%; background-color: #5e5e5e; }
+.mm-xp-text { font-size: 9px; color: #e6e6e6; horizontal-align: center; vertical-align: center; }
+.mm-hotbar
+{
+	width: 100%;
+	height: 84px;
+	padding: 6px;
+	flow-children: right;
+	background-color: #141414e8;
+	border: 1px solid #7a7a7a;
+}
+.mm-slot
+{
+	width: 64px;
+	height: 70px;
+	margin-right: 6px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3a3a3a ), to( #262626 ) );
+	border: 1px solid #6a6a6a;
+}
+.mm-slot.is-gap { margin-right: 18px; }
+.mm-slot.is-on { background-color: gradient( linear, 0% 0%, 0% 100%, from( #d0d0d0 ), to( #a4a4a4 ) ); border: 1px solid #f0f0f0; }
+.mm-slot.is-active { border: 2px solid #e03a52; }
+.mm-slot-ico { font-size: 14px; color: #e6e6e6; horizontal-align: center; vertical-align: center; }
+.mm-slot.is-on .mm-slot-ico { color: #1b1b1b; }
+.mm-key { font-size: 9px; color: #c8c8c8; x: 4px; y: 3px; }
+.mm-slot.is-on .mm-key { color: #2e2e2e; }
+.mm-slot-name { font-size: 12px; color: #a8a8a8; horizontal-align: center; vertical-align: bottom; margin-bottom: 3px; }
+.mm-slot.is-on .mm-slot-name { color: #2e2e2e; }
+.mm-slot-cd
+{
+	width: 100%;
+	height: 100%;
+	background-color: #e03a5240;
+}
+.mm-slot-cd Label { font-size: 14px; color: #ffffff; horizontal-align: center; vertical-align: center; font-family: "standard_07_57"; }
+.mm-tip
+{
+	x: 0px;
+	y: 0px;
+	width: 300px;
+	padding: 10px 12px;
+	flow-children: down;
+	background-color: #141414f2;
+	border: 1px solid #8a8a8a;
+	border-top: 3px solid #e03a52;
+}
+.mm-tip-title { font-family: "Trade Gothic Next LT Pro BdCn"; font-size: 28px; color: #ffffff; }
+.mm-tip-line { width: 100%; font-size: 16px; color: #a8a8a8; }
+
+.mm-micro
+{
+	x: 1588px;
+	y: 1006px;
+	width: 300px;
+	height: 44px;
+	padding: 4px;
+	flow-children: right;
+	background-color: #141414e0;
+	border: 1px solid #5a5a5a;
+}
+.mm-micro-btn
+{
+	width: 44px;
+	height: 34px;
+	margin-right: 5px;
+	background-color: #2a2a2a;
+	border: 1px solid #6a6a6a;
+}
+.mm-micro-btn Label { font-size: 9px; color: #d4d4d4; horizontal-align: center; vertical-align: center; }
+.mm-micro-btn.is-alert { border: 1px solid #e03a52; }
