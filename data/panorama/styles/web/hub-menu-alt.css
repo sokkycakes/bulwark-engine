@@ -1,0 +1,524 @@
+/* Stiletto Online Hub — alternate layout mockups (hub-menu-alt-column.xml,
+   hub-menu-alt-roster.xml). Same type and palette as hub-menu.css: Trade
+   Gothic titles and body, standard_07_57 pixel labels and controls, matte
+   charcoal greys with a #878787/#b8b8b8 highlight and dark text on it. */
+
+.alt-root
+{
+	width: 100%;
+	height: 100%;
+	font-family: "Trade Gothic Bold";
+	color: #efefef;
+	overflow: noclip;
+}
+.hidden { visibility: collapse; }
+
+.kicker, .row-lbl, .fly-tab-text, .fly-item-lbl, .glyph Label, .legend-text,
+.det-lbl, .rs-head-text, .rs-head-count, .rs-row-val, .rs-art-sub, .stat-lbl,
+.chip-lbl, .rs-queue-title, .tag
+{
+	font-family: "standard_07_57";
+}
+
+.kicker { font-size: 14px; color: #9a9a9a; }
+
+.dot
+{
+	width: 8px;
+	height: 8px;
+	background-color: #6a6a6a;
+	vertical-align: center;
+	margin-right: 10px;
+}
+.dot.is-online { background-color: #dcdcdc; }
+.dot.is-search { background-color: #e03a52; }
+
+/* button legend (pad glyphs drawn as rings) */
+.legend
+{
+	flow-children: right;
+	height: 30px;
+}
+.glyph
+{
+	min-width: 26px;
+	height: 26px;
+	padding: 0px 5px;
+	border: 2px solid #bdbdbd;
+	border-radius: 13px;
+	vertical-align: center;
+	margin-right: 8px;
+}
+.glyph Label
+{
+	font-size: 14px;
+	color: #e6e6e6;
+	horizontal-align: center;
+	vertical-align: center;
+}
+.legend-text
+{
+	font-size: 14px;
+	color: #d4d4d4;
+	vertical-align: center;
+	margin-right: 26px;
+}
+
+.form-row { height: 28px; flow-children: right; }
+.form-cell
+{
+	width: 26px;
+	height: 26px;
+	margin-right: 4px;
+	border: 1px solid #6a6a6a;
+}
+.form-cell.W { background-color: #878787; border: 1px solid #c8c8c8; }
+.form-cell.L { background-color: #262626; border: 1px solid #555555; }
+.form-cell Label
+{
+	font-size: 16px;
+	color: #efefef;
+	horizontal-align: center;
+	vertical-align: center;
+}
+.form-cell.W Label { color: #1b1b1b; }
+
+.search-ribbon
+{
+	align: right bottom;
+	margin-right: 40px;
+	margin-bottom: 40px;
+	padding: 10px 16px;
+	background-color: #2b2b2bec;
+	border: 1px solid #848484;
+	flow-children: right;
+}
+.ribbon-dot { width: 8px; height: 8px; background-color: #e03a52; vertical-align: center; margin-right: 10px; }
+.ribbon-text { font-size: 18px; color: #efefef; vertical-align: center; }
+
+/* =====================================================================
+   A. ODST column with flyouts
+   ===================================================================== */
+
+/* darkens only the left of the diorama; the right stays clear */
+.col-scrim
+{
+	width: 1180px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #141414f0 ), color-stop( 0.45, #141414c8 ), to( #14141400 ) );
+}
+
+.col
+{
+	x: 120px;
+	y: 0px;
+	width: 520px;
+	height: 100%;
+	padding: 84px 0px 48px 0px;
+	background-color: #2e2e2ee6;
+	border-left: 1px solid #5a5a5a;
+	border-right: 1px solid #5a5a5a;
+	flow-children: down;
+}
+.col > .kicker { margin-left: 24px; }
+.col-title
+{
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 60px;
+	color: #f2f2f2;
+	margin-left: 22px;
+	margin-top: 2px;
+}
+.status-line
+{
+	width: 100%;
+	height: 34px;
+	flow-children: right;
+	padding-left: 24px;
+	border-bottom: 1px solid #5a5a5a;
+	margin-bottom: 10px;
+}
+.status-text { font-size: 18px; color: #a8a8a8; vertical-align: center; }
+
+.col-rows { width: 100%; flow-children: down; }
+.row
+{
+	width: 100%;
+	height: 44px;
+	padding: 0px 24px;
+	flow-children: right;
+	background-color: #00000001;
+}
+.row-lbl
+{
+	font-size: 14px;
+	color: #b4b4b4;
+	vertical-align: center;
+	margin-right: 10px;
+}
+.row-val
+{
+	font-size: 21px;
+	color: #efefef;
+	vertical-align: center;
+}
+.row.is-dim .row-val { color: #8a8a8a; }
+.row.is-focus { background-color: #b8b8b8; }
+.row.is-focus .row-lbl { color: #1b1b1b; }
+.row.is-focus .row-val { color: #1b1b1b; }
+.row.is-search .row-val { color: #ffffff; }
+.row-sep
+{
+	width: 100%;
+	height: 1px;
+	margin: 6px 0px;
+	background-color: #555555;
+}
+
+.col-status
+{
+	width: 100%;
+	height: 112px;
+	flow-children: down;
+	padding: 14px 24px 12px 24px;
+	border-top: 1px solid #5a5a5a;
+	border-bottom: 1px solid #5a5a5a;
+	margin-top: 8px;
+}
+.col-state { font-size: 21px; color: #dcdcdc; }
+.col-help { width: 100%; font-size: 18px; color: #a0a0a0; margin-top: 4px; }
+
+.col-preview
+{
+	width: 100%;
+	height: fill-parent-flow( 1.0 );
+	flow-children: right;
+	padding: 18px 24px;
+}
+.mini-card
+{
+	width: 270px;
+	height: 150px;
+	padding: 12px 14px;
+	background-color: #262626;
+	border: 1px solid #6a6a6a;
+	border-top: 3px solid #e03a52;
+	flow-children: down;
+	margin-right: 14px;
+}
+.mini-name { font-family: "Trade Gothic Next LT Pro BdCn"; font-size: 32px; color: #ffffff; }
+.mini-stats { flow-children: right; margin-bottom: 8px; }
+.mini-stat { font-size: 17px; color: #b4b4b4; margin-right: 16px; }
+.mini-party
+{
+	width: fill-parent-flow( 1.0 );
+	height: 150px;
+	padding: 12px 14px;
+	background-color: #262626;
+	border: 1px solid #5a5a5a;
+	flow-children: down;
+}
+.mini-member { font-size: 21px; color: #efefef; margin-top: 8px; }
+.mini-open { font-size: 19px; color: #7c7c7c; margin-top: 4px; }
+
+.col > .legend { margin-left: 24px; }
+
+/* flyout: tab | block | dark column (ODST 231 : 276 : 276 at 1152 wide) */
+.fly
+{
+	x: 120px;
+	width: 1452px;
+	height: 520px;
+	flow-children: right;
+}
+.fly-tab
+{
+	width: 520px;
+	height: 44px;
+	background-color: #d2d2d2;
+	border-bottom: 1px solid #f0f0f0;
+	padding: 0px 24px;
+}
+.fly-tab-text
+{
+	font-size: 14px;
+	color: #1b1b1b;
+	vertical-align: center;
+}
+.fly-block
+{
+	width: 466px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #c4c4c4fa ), color-stop( 0.6, #a9a9a9fa ), to( #8c8c8cf4 ) );
+	border-right: 1px solid #ececec;
+	flow-children: down;
+}
+.fly-list { width: 100%; flow-children: down; }
+.fly-item
+{
+	width: 100%;
+	height: 44px;
+	padding: 0px 18px;
+	flow-children: right;
+	background-color: #00000001;
+}
+.fly-item-lbl
+{
+	width: fill-parent-flow( 1.0 );
+	font-size: 14px;
+	color: #1b1b1b;
+	vertical-align: center;
+}
+.fly-item-val
+{
+	font-size: 18px;
+	color: #3a3a3a;
+	vertical-align: center;
+}
+.fly-item.is-focus { background-color: #1b1b1b; }
+.fly-item.is-focus .fly-item-lbl { color: #ffffff; }
+.fly-item.is-focus .fly-item-val { color: #d8d8d8; }
+.fly-item.is-dim .fly-item-lbl { color: #6a6a6a; }
+.fly-item.is-dim .fly-item-val { color: #6a6a6a; }
+.fly-rule { width: 100%; height: 1px; background-color: #ececec; margin-top: 4px; }
+.fly-desc
+{
+	width: 100%;
+	padding: 14px 18px;
+	font-size: 20px;
+	color: #1f1f1f;
+}
+.fly-detail
+{
+	width: 466px;
+	height: 100%;
+	background-color: #161616f6;
+	border: 1px solid #484848;
+	padding: 22px 24px;
+	flow-children: down;
+}
+.det-title { font-family: "Trade Gothic Next LT Pro BdCn"; font-size: 40px; color: #f2f2f2; }
+.det-sub { width: 100%; font-size: 18px; color: #a8a8a8; margin-bottom: 14px; }
+.det-line
+{
+	width: 100%;
+	height: 34px;
+	flow-children: right;
+	border-bottom: 1px solid #333333;
+}
+.det-lbl { width: fill-parent-flow( 1.0 ); font-size: 14px; color: #909090; vertical-align: center; }
+.det-val { font-size: 19px; color: #efefef; vertical-align: center; }
+.det-actions { width: 100%; flow-children: right; margin-top: 18px; }
+.chip
+{
+	height: 34px;
+	padding: 0px 12px;
+	margin-right: 6px;
+	background-color: #292929;
+	border: 1px solid #6e6e6e;
+}
+.chip.is-on { background-color: #878787; border: 1px solid #c0c0c0; }
+.chip-lbl { font-size: 14px; color: #efefef; vertical-align: center; }
+.chip.is-on .chip-lbl { color: #1b1b1b; }
+.seat
+{
+	width: 100%;
+	height: 52px;
+	flow-children: right;
+	padding: 0px 12px;
+	margin-top: 6px;
+	background-color: #262626;
+	border: 1px solid #555555;
+}
+.seat.is-open { background-color: #00000000; border: 1px dashed #555555; }
+.seat-name { width: fill-parent-flow( 1.0 ); font-size: 21px; color: #efefef; vertical-align: center; }
+.seat.is-open .seat-name { color: #7c7c7c; }
+.tag { font-size: 14px; color: #9a9a9a; vertical-align: center; margin-right: 10px; }
+
+/* =====================================================================
+   B. Reach roster split
+   ===================================================================== */
+
+.rs-scrim
+{
+	width: 100%;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #181818f2 ), color-stop( 0.5, #1c1c1cdc ), to( #181818f0 ) );
+}
+
+/* Reach: 1152 canvas centred in 1280x720 -> x1.5 at 1080p */
+.rs-left
+{
+	x: 312px;
+	y: 60px;
+	width: 660px;
+	height: 920px;
+	flow-children: down;
+	transition-property: opacity, transform;
+	transition-duration: 0.2s;
+	transform: translateX( 0px );
+}
+.rs-left.is-away { opacity: 0; transform: translateX( -60px ); }
+.rs-art
+{
+	width: 646px;
+	height: 248px;
+	background-color: gradient( linear, 0% 0%, 100% 100%, from( #3a3a3a ), to( #262626 ) );
+	border: 1px solid #9a9a9a;
+	flow-children: down;
+	padding: 0px 22px 18px 22px;
+}
+.rs-art-text
+{
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 30px;
+	color: #d8d8d8;
+	margin-top: 150px;
+}
+.rs-art-sub { font-size: 14px; color: #8c8c8c; }
+.rs-art-bar { width: 646px; height: 12px; background-color: #5a5a5a; }
+.rs-title
+{
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 76px;
+	color: #f2f2f2;
+	margin-top: 12px;
+	margin-left: 6px;
+}
+.rs-sub { font-size: 20px; color: #a8a8a8; margin-left: 8px; margin-bottom: 40px; }
+.rs-state { font-size: 22px; color: #efefef; margin-left: 8px; margin-bottom: 10px; }
+.rs-rows
+{
+	width: 660px;
+	flow-children: down;
+	border-top: 1px solid #5a5a5a;
+	padding-top: 2px;
+}
+.rs-row
+{
+	width: 100%;
+	height: 42px;
+	padding: 0px 12px;
+	flow-children: right;
+	background-color: #00000001;
+}
+.rs-row-lbl
+{
+	width: fill-parent-flow( 1.0 );
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 26px;
+	color: #c8c8c8;
+	vertical-align: center;
+}
+.rs-row-val { font-size: 14px; color: #a8a8a8; vertical-align: center; }
+.rs-row.is-focus { background-color: #b8b8b8; }
+.rs-row.is-focus .rs-row-lbl { color: #1b1b1b; }
+.rs-row.is-focus .rs-row-val { color: #262626; }
+.rs-row.is-search .rs-row-val { color: #ff6a7e; }
+.rs-row.is-focus.is-search .rs-row-val { color: #a01c30; }
+.rs-help { width: 646px; font-size: 20px; color: #a8a8a8; margin-top: 16px; margin-left: 8px; }
+
+.rs-right
+{
+	x: 1200px;
+	y: 52px;
+	width: 486px;
+	height: 900px;
+	flow-children: down;
+	transition-property: transform;
+	transition-duration: 0.2s;
+	transform: translateX( 0px );
+}
+.rs-right.is-slid { transform: translateX( -700px ); }
+.rs-head
+{
+	width: 100%;
+	height: 40px;
+	padding: 0px 14px 0px 50px;
+	background-color: #0e0e0ef0;
+	flow-children: right;
+}
+.rs-head-gap { margin-top: 30px; }
+.rs-head-text { width: fill-parent-flow( 1.0 ); font-size: 14px; color: #e6e6e6; vertical-align: center; }
+.rs-head-count { font-size: 14px; color: #e6e6e6; vertical-align: center; }
+.rs-list
+{
+	width: 100%;
+	flow-children: down;
+	padding-left: 44px;
+	border-left: 6px solid #00000000;
+}
+.rs-list.is-focus { border-left: 6px solid #b8b8b8; }
+.rs-pl
+{
+	width: 100%;
+	height: 42px;
+	margin-top: 3px;
+	padding: 0px 8px;
+	flow-children: right;
+	background-color: #3a3a3a;
+	border: 1px solid #4a4a4a;
+}
+.rs-pl.is-open { background-color: #00000000; border: 1px dashed #5a5a5a; }
+.rs-pl.is-focus { background-color: #c4c4c4; border: 1px solid #e0e0e0; }
+.rs-ico
+{
+	width: 30px;
+	height: 30px;
+	vertical-align: center;
+	background-color: #262626;
+	border: 1px solid #6a6a6a;
+	margin-right: 12px;
+}
+.rs-ico Label { font-size: 9px; color: #9a9a9a; horizontal-align: center; vertical-align: center; font-family: "standard_07_57"; }
+.rs-pl-name { width: fill-parent-flow( 1.0 ); font-size: 22px; color: #efefef; vertical-align: center; }
+.rs-pl.is-open .rs-pl-name { color: #7c7c7c; font-size: 19px; margin-left: 42px; }
+.rs-pl.is-focus .rs-pl-name { color: #1b1b1b; }
+.rs-pl-where { font-size: 16px; color: #9e9e9e; vertical-align: center; margin-right: 6px; }
+.rs-pl.is-focus .rs-pl-where { color: #3a3a3a; }
+
+.rs-queue
+{
+	width: 100%;
+	margin-left: 50px;
+	width: 436px;
+	padding: 14px 16px;
+	margin-top: 3px;
+	background-color: #262626;
+	border: 1px solid #4a4a4a;
+	flow-children: down;
+}
+.rs-queue.is-search { border: 1px solid #a8a8a8; background-color: #2e2e2e; }
+.rs-queue-top { width: 100%; height: 30px; flow-children: right; }
+.rs-queue-title { width: fill-parent-flow( 1.0 ); font-size: 14px; color: #e6e6e6; vertical-align: center; }
+.rs-queue-time { font-family: "Trade Gothic Next LT Pro BdCn"; font-size: 30px; color: #ffffff; vertical-align: center; }
+.rs-bar { width: 100%; height: 6px; background-color: #3c3c3c; margin-top: 8px; }
+.rs-bar-fill { width: 0%; height: 100%; background-color: #b8b8b8; }
+.rs-queue-sub { width: 100%; font-size: 18px; color: #a0a0a0; margin-top: 8px; }
+
+.rs-detail
+{
+	x: 1080px;
+	y: 52px;
+	width: 680px;
+	height: 860px;
+	flow-children: down;
+}
+.rs-det-name { font-family: "Trade Gothic Next LT Pro BdCn"; font-size: 60px; color: #f2f2f2; }
+.rs-det-meta { font-size: 20px; color: #a8a8a8; margin-bottom: 18px; }
+.rs-det-body { width: 100%; flow-children: right; }
+.rs-det-stats { width: 300px; flow-children: down; }
+.stat { width: 100%; flow-children: down; margin-bottom: 14px; }
+.stat-lbl { font-size: 14px; color: #909090; }
+.stat-num { font-size: 26px; color: #efefef; margin-top: 2px; }
+.rs-avatar
+{
+	width: 330px;
+	height: 660px;
+	margin-left: 30px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #2c2c2c ), to( #202020 ) );
+	border: 1px solid #8a8a8a;
+}
+.rs-avatar Label { horizontal-align: center; vertical-align: center; }
+
+.rs-legend { x: 312px; y: 990px; }
