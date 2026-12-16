@@ -10,6 +10,7 @@
 //   tabs:   "play", "social", "servers", "card"
 //   dock:   "dock", "dock-cabinets", "wheel"
 //   mmo:    "mmo", "mmo-search"
+//   social: "social", "social-open"
 
 var HubAlt = ( function ()
 {
@@ -18,6 +19,7 @@ var HubAlt = ( function ()
 	var isTabs = root.BHasClass( "alt-tabs" );
 	var isDock = root.BHasClass( "alt-dock" );
 	var isMmo = root.BHasClass( "alt-mmo" );
+	var isSocial = root.BHasClass( "alt-social" );
 
 	// --- sample data ---------------------------------------------------------------
 
@@ -722,6 +724,118 @@ var HubAlt = ( function ()
 	}
 
 	// =================================================================================
+	// F. social-app / MMO toolbar + lobby chat
+	// =================================================================================
+
+	var SHORTCUTS = [
+		{ ico: "1V1", lbl: "DUEL", id: "quickplay" },
+		{ ico: "CAB", lbl: "CABINETS", id: "cabinets" },
+		{ ico: "SRV", lbl: "SERVERS", id: "servers" },
+		{ ico: "ROOM", lbl: "PRIVATE", id: "private", sep: true },
+		{ ico: "CLUB", lbl: "CLUB", id: "clubs", badge: "3" },
+		{ ico: "PRTY", lbl: "PARTY", id: "party", badge: "1" },
+		{ ico: "CARD", lbl: "CARD", id: "card", sep: true },
+		{ ico: "GG", lbl: "EMOTES", id: "emotes" },
+		{ ico: "WARP", lbl: "WARP", id: "warp" },
+		{ ico: "MENU", lbl: "MENU", id: "menu" }
+	];
+	var CHATLOG = [
+		[ "21:58", "", "", "Welcome to Lounge #2 (NA-West).", true ],
+		[ "21:59", "Kaz", "", "anyone up for FT3 after this?" ],
+		[ "22:00", "Lune", "is-club", "at cab 2 if anyone wants a set", false, "CABINET #2" ],
+		[ "22:01", "Mira", "", "gg kaz" ],
+		[ "22:02", "Guesty", "is-party", "ready when you are" ],
+		[ "22:03", "Ash", "", "is the 2v2 queue out yet?" ],
+		[ "22:04", "Hosty", "is-me", "soon, testing it tonight" ],
+		[ "22:05", "", "", "Pell entered the Sparring Pit.", true ]
+	];
+	var chatOpen = false;
+
+	function renderSocial()
+	{
+		var sc = $( "#Shortcuts" );
+		clear( sc );
+		var xs = [], x = 24 + 520 + 24;
+		SHORTCUTS.forEach( function ( b, i )
+		{
+			var on = chatOpen && b.id === "clubs";
+			var p = $.CreatePanel( "Button", sc, "", { class: "sc-sc" + ( b.sep ? " is-sep" : "" ) + ( on ? " is-on" : "" ) + ( searching && b.id === "quickplay" ? " is-search" : "" ), hittest: "true" } );
+			xs.push( x + 2 );
+			x += 88 + ( b.sep ? 20 : 0 );
+			mk( "Label", p, "sc-sc-ico", searching && b.id === "quickplay" ? "0:42" : b.ico );
+			mk( "Label", p, "sc-sc-lbl", b.lbl );
+			if ( b.badge )
+				mk( "Label", p, "sc-badge", b.badge );
+		} );
+
+		var heads = $( "#PartyHeads" );
+		clear( heads );
+		[ [ "H", false ], [ "G", false ], [ "+", true ] ].forEach( function ( h )
+		{
+			var c = mk( "Panel", heads, "sc-head" + ( h[ 1 ] ? " is-open" : "" ) );
+			mk( "Label", c, "", h[ 0 ] );
+		} );
+		$( "#QueuePill" ).SetHasClass( "hidden", !searching );
+		$( "#Online" ).SetHasClass( "hidden", searching );
+
+		var chat = $( "#Chat" );
+		chat.SetHasClass( "is-open", chatOpen );
+		var tabs = $( "#ChatTabs" );
+		clear( tabs );
+		[ [ "LOUNGE", "is-on" ], [ "CLUB  3", "is-unread" ], [ "PARTY", "" ], [ "WHISPERS  1", "is-unread" ], [ "SYSTEM", "" ] ].forEach( function ( t )
+		{
+			mk( "Label", tabs, "sc-tab " + t[ 1 ], t[ 0 ] );
+		} );
+		var log = $( "#ChatLog" );
+		clear( log );
+		var lines = chatOpen ? CHATLOG : CHATLOG.slice( -5 );
+		lines.forEach( function ( l, i )
+		{
+			var r = mk( "Panel", log, "sc-line" + ( !chatOpen && i < 2 ? " is-old" : "" ) );
+			mk( "Label", r, "sc-time", chatOpen ? l[ 0 ] : "" );
+			if ( l[ 1 ] )
+				mk( "Label", r, "sc-who " + l[ 2 ], l[ 1 ] );
+			mk( "Label", r, "sc-msg" + ( l[ 4 ] ? " is-sys" : "" ), l[ 3 ] );
+			if ( l[ 5 ] && chatOpen )
+				mk( "Label", r, "sc-chip", "WARP  " + l[ 5 ] );
+		} );
+		if ( searching )
+		{
+			var r = mk( "Panel", log, "sc-line" );
+			mk( "Label", r, "sc-time", chatOpen ? "22:06" : "" );
+			mk( "Label", r, "sc-msg is-sys", "Searching for Casual Duel. Chat and spar while you wait." );
+		}
+		$( "#InputText" ).text = chatOpen ? "gg, warping to cab 2|" : "Say something in Lounge #2...  (Enter)";
+		$( "#InputText" ).SetHasClass( "is-typing", chatOpen );
+
+		var pop = $( "#Pop" );
+		pop.SetHasClass( "hidden", !chatOpen );
+		clear( pop );
+		if ( chatOpen )
+		{
+			mk( "Label", pop, "sc-pop-head", "[SOCAL] NIGHT OWLS  ·  4 ONLINE" );
+			[ [ "Lune", "Cabinet #2", "L" ], [ "Kaz", "Cabinet #1", "K" ], [ "Mira", "Cabinet #1", "M" ], [ "Pell", "Sparring Pit", "P" ] ].forEach( function ( m, i )
+			{
+				var r = mk( "Panel", pop, "sc-pop-row" + ( i === 0 ? " is-focus" : "" ) );
+				var h = mk( "Panel", r, "sc-head" );
+				mk( "Label", h, "", m[ 2 ] );
+				mk( "Label", r, "sc-pop-name", m[ 0 ] );
+				mk( "Label", r, "sc-pop-where", m[ 1 ] );
+				if ( i === 0 )
+					mk( "Label", r, "sc-pop-act", "WARP" );
+			} );
+			mk( "Panel", pop, "row-sep" );
+			[ "CLUB CHAT  ·  3 NEW", "CLUB BOARD", "NEARBY CLUBS" ].forEach( function ( t )
+			{
+				var r = mk( "Panel", pop, "sc-pop-row" );
+				mk( "Label", r, "sc-pop-name", t );
+			} );
+			var bx = xs[ 4 ] + 42 - 170;
+			pop.style.transform = "translate3d( " + bx + "px, 640px, 0px )";
+		}
+	}
+
+	// =================================================================================
 
 	function setFocus( i )
 	{
@@ -737,6 +851,13 @@ var HubAlt = ( function ()
 			TABS.forEach( function ( t, i ) { if ( t.id === state ) tabIdx = i; } );
 			tileFocus = 0;
 			buildTabs();
+			return;
+		}
+		if ( isSocial )
+		{
+			chatOpen = state === "social-open";
+			searching = chatOpen;
+			renderSocial();
 			return;
 		}
 		if ( isMmo )
@@ -834,6 +955,8 @@ var HubAlt = ( function ()
 		renderDock();
 	else if ( isMmo )
 		renderMmo();
+	else if ( isSocial )
+		renderSocial();
 	else
 		buildRoster();
 
