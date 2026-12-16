@@ -61,7 +61,6 @@
 				<Label class="sec-head" text="MATCHMAKING" hittest="false" />
 				<Button id="BtnCasualDuel" class="cta" onactivate="HubMenu.ToggleQueue()">
 					<Label id="CasualTitle" class="cta-title" text="CASUAL DUEL (1v1)" hittest="false" />
-					<Label id="CasualDesc" class="cta-desc" text="First to 2 · Blind hero pick · Recorded on Fighter Card · Spar while searching" hittest="false" />
 				</Button>
 				<Panel class="row-actions">
 					<Button id="BtnAfterSet" class="btn btn-wide" onactivate="HubMenu.ToggleAfter()">
