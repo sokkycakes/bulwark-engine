@@ -492,6 +492,26 @@
 	margin-bottom: 3px;
 }
 
+.mode-flyout
+{
+	x: 680px;
+	y: 210px;
+	width: 390px;
+	max-height: 560px;
+	padding: 16px;
+	background-color: #333333fa;
+	border: 1px solid #848484;
+	flow-children: down;
+}
+.mode-heading
+{
+	width: 100%;
+	flow-children: right;
+	margin-bottom: 12px;
+}
+.mode-heading .sec-head { width: fill-parent-flow( 1.0 ); vertical-align: center; margin-bottom: 0px; }
+.mode-list { width: 100%; flow-children: down; overflow: squish scroll; }
+
 .search-ribbon
 {
 	align: right bottom;

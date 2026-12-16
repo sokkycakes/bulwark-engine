@@ -63,8 +63,8 @@
 					<Label id="CasualTitle" class="cta-title" text="CASUAL DUEL (1v1)" hittest="false" />
 				</Button>
 				<Panel class="row-actions">
-					<Button id="BtnAfterSet" class="btn btn-wide" onactivate="HubMenu.ToggleAfter()">
-						<Label id="AfterLabel" text="After Set: Auto-Search in Hub" hittest="false" />
+					<Button id="BtnModes" class="btn btn-wide" onactivate="HubMenu.ToggleModes()">
+						<Label text="MORE MODES  &gt;" hittest="false" />
 					</Button>
 					<Button class="btn" onactivate="HubMenu.Warp('sparring')">
 						<Label text="SPARRING PIT" hittest="false" />
@@ -247,6 +247,16 @@
 				</Panel>
 			</Panel>
 
+		</Panel>
+
+		<Panel id="ModeFlyout" class="mode-flyout hidden">
+			<Panel class="mode-heading">
+				<Label class="sec-head" text="MATCHMAKING MODES" hittest="false" />
+				<Button class="btn btn-sm" onactivate="HubMenu.ToggleModes()">
+					<Label text="CLOSE" hittest="false" />
+				</Button>
+			</Panel>
+			<Panel id="ModeList" class="mode-list" />
 		</Panel>
 
 		<!-- Floating Search Ribbon (bottom-right while searching) -->

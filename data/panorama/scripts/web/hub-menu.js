@@ -21,6 +21,7 @@ var HubMenu = ( function ()
 	var flowData = null;
 	var srvData = null;
 	var searchStart = 0;
+	var modesOpen = false;
 	var askedCard = 0;
 	var askedInspectCard = 0;
 	var lastCabKey = "", lastSrvKey = "", lastClubKey = "", lastHubKey = "", lastChatKey = "", lastCardKey = "";
@@ -78,6 +79,7 @@ var HubMenu = ( function ()
 
 	function setTab( tab, arg )
 	{
+		setModesOpen( false );
 		activeTab = tab || "quickplay";
 		if ( typeof arg === "string" )
 			contextArg = arg;
@@ -119,13 +121,25 @@ var HubMenu = ( function ()
 
 	function toggleQueue()
 	{
+		setModesOpen( false );
 		if ( searching() )
 		{
 			q( "flow:cancel" );
 			sound( SND_BACK );
 			return;
 		}
-		var r = json( q( "flow:queue:duel" ), { ok: false } );
+		queueMode( "duel" );
+	}
+
+	function queueMode( id )
+	{
+		setModesOpen( false );
+		if ( searching() )
+		{
+			flashNotice( "Cancel your current search before choosing another mode.", 3 );
+			return;
+		}
+		var r = json( q( "flow:queue:" + id ), { ok: false } );
 		sound( r.ok ? SND_OK : SND_BACK );
 		if ( !r.ok )
 			flashNotice( "Online matchmaking is not connected in this build.", 4 );
@@ -137,11 +151,52 @@ var HubMenu = ( function ()
 		sound( SND_BACK );
 	}
 
-	function toggleAfter()
+	function playlists()
 	{
-		var cur = ( flowData && flowData.after ) || "search";
-		q( "flow:after:" + ( cur === "search" ? "menu" : "search" ) );
+		var all = live().playlists || [];
+		if ( !all.length )
+			return [ { id: "2v2", name: "2v2", players: 4 } ];
+		return all.filter( function ( p )
+		{
+			return ( !p.game || p.game === "stiletto" ) && /^[A-Za-z0-9_-]{1,31}$/.test( p.id );
+		} );
+	}
+
+	function modeName( id )
+	{
+		if ( id === "duel" ) return "CASUAL DUEL";
+		var modes = playlists();
+		for ( var i = 0; i < modes.length; i++ )
+			if ( modes[i].id === id ) return String( modes[i].name || id ).toUpperCase();
+		return String( id ).toUpperCase();
+	}
+
+	function setModesOpen( open )
+	{
+		modesOpen = open;
+		show( "#ModeFlyout", open );
+		$( "#BtnModes" ).SetHasClass( "is-on", open );
+		if ( !open ) return;
+		var list = $( "#ModeList" );
+		list.RemoveAndDeleteChildren();
+		var others = playlists().filter( function ( p ) { return p.id !== "duel"; } );
+		if ( !others.length )
+			$.CreatePanel( "Label", list, "", { class: "empty-note", text: "No other queues available." } );
+		others.forEach( function ( p )
+		{
+			var row = $.CreatePanel( "Button", list, "", { class: "cta" } );
+			$.CreatePanel( "Label", row, "", { class: "cta-title", text: modeName( p.id ), hittest: "false" } );
+			var desc = p.description || ( p.id === "2v2" ? "Two teams of two" : "" );
+			if ( desc )
+				$.CreatePanel( "Label", row, "", { class: "cta-desc", text: desc, hittest: "false" } );
+			row.SetPanelEvent( "onactivate", function () { queueMode( p.id ); } );
+		} );
+	}
+
+	function toggleModes()
+	{
 		sound( SND_NAV );
+		setModesOpen( !modesOpen );
 	}
 
 	function warp( zone )
@@ -317,13 +372,12 @@ var HubMenu = ( function ()
 		if ( isQ && !searchStart ) searchStart = Date.now();
 		if ( !isQ ) searchStart = 0;
 		$( "#BtnCasualDuel" ).SetHasClass( "is-searching", isQ );
-		$( "#CasualTitle" ).text = isQ ? "SEARCHING FOR DUEL... (CLICK TO CANCEL)" : "CASUAL DUEL (1v1)";
-		$( "#AfterLabel" ).text = ( flowData && flowData.after === "search" )
-			? "After Set: Auto-Search in Hub" : "After Set: Return to Hub";
+		var mode = isQ ? modeName( live().queue.playlist || "duel" ) : "";
+		$( "#CasualTitle" ).text = isQ ? "SEARCHING " + mode + " (CLICK TO CANCEL)" : "CASUAL DUEL (1v1)";
 
 		show( "#SearchRibbon", isQ );
 		if ( isQ )
-			$( "#RibbonText" ).text = "SEARCHING CASUAL DUEL · " + fmtTime( ( Date.now() - searchStart ) / 1000 );
+			$( "#RibbonText" ).text = "SEARCHING " + mode + " · " + fmtTime( ( Date.now() - searchStart ) / 1000 );
 
 		var found = !!( flowData && flowData.match_age < 10 && !flowData.setgame && live().match );
 		show( "#Found", found );
@@ -760,7 +814,7 @@ var HubMenu = ( function ()
 		Close: close,
 		ToggleQueue: toggleQueue,
 		CancelQueue: cancelQueue,
-		ToggleAfter: toggleAfter,
+		ToggleModes: toggleModes,
 		Warp: warp,
 		Sit: sit,
 		Stand: stand,
