@@ -453,6 +453,8 @@ bool WC_ToggleMenu(void)
 	if (in_game()) {
 		if (wc.menu)
 			close_menu();
+		else if (Hub_Active())
+			WC_OpenHubMenu("quickplay", "");
 		else
 			open_menu(webcore_pause_url->string, ROUTE_PAUSE);
 		return true;
@@ -475,7 +477,7 @@ bool WC_KeyEvent(int key, bool down, int unicode)
 	}
 	if (!wc.menu)
 		return false;
-	if ((key == K_ESCAPE || key == K_GP_B) && down && in_game()) {
+	if ((key == K_ESCAPE || key == K_GP_B || (key == K_GP_MENU && wc.route == ROUTE_HUB)) && down && in_game()) {
 		UI_KeyEvent(key, down, unicode);
 		close_menu();
 		return true;

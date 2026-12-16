@@ -11,7 +11,7 @@
 	overflow: noclip;
 }
 .sec-head, .row-title, .box-title, .card-kicker, .found-title,
-.close-btn Label, .tab Label, .btn Label, .cta-title, .warp-btn Label, .chip Label
+.close-btn Label, .tab Label, .btn Label, .cta-desc, .warp-btn Label, .chip Label
 {
 	font-family: "standard_07_57";
 }
@@ -182,12 +182,13 @@
 .cta.is-searching { background-color: #878787; border: 1px solid #d0d0d0; }
 .cta-title
 {
-	font-size: 22px;
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 26px;
 	color: #f2f2f2;
 }
 .cta-desc
 {
-	font-size: 17px;
+	font-size: 14px;
 	color: #a6a6a6;
 	margin-top: 3px;
 }
@@ -346,15 +347,10 @@
 	font-size: 17px;
 	color: #efefef;
 }
+.text-in #PlaceholderText { color: #939393; }
+.text-in.HasInput #PlaceholderText { visibility: collapse; }
 .in-tag { width: 104px; }
 .in-grow { width: fill-parent-flow( 1.0 ); }
-
-.hint-body
-{
-	font-size: 17px;
-	color: #9c9c9c;
-	margin-top: 6px;
-}
 
 .card-box
 {
@@ -494,13 +490,6 @@
 	font-size: 17px;
 	color: #dcdcdc;
 	margin-bottom: 3px;
-}
-
-.footer-hint
-{
-	font-size: 16px;
-	color: #8e8e8e;
-	margin-top: 8px;
 }
 
 .search-ribbon

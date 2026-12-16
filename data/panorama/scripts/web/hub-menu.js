@@ -302,6 +302,9 @@ var HubMenu = ( function ()
 	function renderHeader()
 	{
 		var online = !!( hub && hub.connected );
+		show( "#HeaderMeta", online || ( hub && hub.sparring ) );
+		show( "#StatusDot", online );
+		show( "#RoomPill", online );
 		$( "#StatusDot" ).SetHasClass( "is-online", online );
 		var rname = ( hub && hub.room_name ) || "Online Hub";
 		var rtt = ( hub && hub.rtt > 0 ) ? ( " · " + hub.rtt + "ms" ) : "";

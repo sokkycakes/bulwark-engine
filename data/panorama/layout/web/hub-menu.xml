@@ -21,10 +21,10 @@
 				<Panel class="header-top">
 					<Label class="title" text="ONLINE HUB" hittest="false" />
 					<Button class="close-btn" onactivate="HubMenu.Close()">
-						<Label text="CLOSE [TAB]" hittest="false" />
+						<Label text="CLOSE" hittest="false" />
 					</Button>
 				</Panel>
-				<Panel class="header-meta" hittest="false">
+				<Panel id="HeaderMeta" class="header-meta hidden" hittest="false">
 					<Panel id="StatusDot" class="status-dot" hittest="false" />
 					<Label id="RoomPill" class="room-pill" text="Connecting..." hittest="false" />
 					<Label id="SparPill" class="spar-pill hidden" text="SPARRING PIT" hittest="false" />
@@ -115,12 +115,11 @@
 
 				<Label class="sec-head" text="JOIN BY ROOM CODE OR IP ADDRESS" hittest="false" />
 				<Panel class="input-row">
-					<TextEntry id="PrivateTarget" class="text-in" placeholder="ABCD12 or 127.0.0.1:27501" maxchars="64" oninputsubmit="HubMenu.JoinPrivate()" />
+					<TextEntry id="PrivateTarget" class="text-in in-grow" placeholder="ABCD12 or 127.0.0.1:27501" maxchars="64" oninputsubmit="HubMenu.JoinPrivate()" />
 					<Button class="btn btn-accent" onactivate="HubMenu.JoinPrivate()">
 						<Label text="JOIN" hittest="false" />
 					</Button>
 				</Panel>
-				<Label class="hint-body" text="Closing a Private Room returns you directly to your Hub shard." hittest="false" />
 			</Panel>
 
 			<!-- Tab 3: Proximity Clubs -->
@@ -249,7 +248,6 @@
 				</Panel>
 			</Panel>
 
-			<Label class="footer-hint" text="[TAB / ESC] Close Drawer  ·  [Q / E] Orbit Camera in Hub  ·  [F] Interact" hittest="false" />
 		</Panel>
 
 		<!-- Floating Search Ribbon (bottom-right while searching) -->
