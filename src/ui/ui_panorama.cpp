@@ -293,7 +293,9 @@ struct ExtraFace {
 };
 std::vector<ExtraFace> extra_faces;
 float mouse_x, mouse_y;
-bool mouse_down;
+/* A click can close its view on press (Hub Sit), before the release
+ * reaches the UI. Never replay that press as a drag in a new view. */
+int mouse_press_view;
 cvar_t *ui_designheight;
 cvar_t *ui_pixelated;
 /* time spent in UI_Frame and UI_Draw, for ui_stats */
@@ -1338,13 +1340,16 @@ static void post_key(View *v, const char *name, int key, bool down)
 
 bool UI_KeyEvent(int key, bool down, int unicode)
 {
+	if (key == K_MOUSE1 && !down)
+		mouse_press_view = 0;
 	View *v = input_view();
 	if (!v)
 		return false;
 	float s = to_layout(v);
 	if (key == K_MOUSE1) {
-		mouse_down = down;
-		v->pv.update_pointer(mouse_x * s, mouse_y * s, mouse_down);
+		if (down)
+			mouse_press_view = v->num;
+		v->pv.update_pointer(mouse_x * s, mouse_y * s, down);
 		post_key(v, "", key, down);
 		return true;
 	}
@@ -1380,7 +1385,7 @@ void UI_MouseMove(float x, float y)
 	mouse_y = y;
 	if (View *v = input_view()) {
 		float s = to_layout(v);
-		v->pv.update_pointer(x * s, y * s, mouse_down);
+		v->pv.update_pointer(x * s, y * s, mouse_press_view == v->num);
 	}
 }
 
