@@ -33,8 +33,14 @@ the following console settings.
     set live_server ""
     hub_enter na-west
 
-For Maincloud use https://maincloud.spacetimedb.com and a libcurl build
-with WebSocket support. Run live_status and stdb_status to check registration.
+For Maincloud use https://maincloud.spacetimedb.com. wss:// runs the
+engine's own WebSocket code over a TLS stream from libcurl
+(CURLOPT_CONNECT_ONLY), so any libcurl works, including ones built without
+WebSocket support such as Ubuntu 24.04's. Run live_status and stdb_status to
+check registration. The SpacetimeDB identity is kept per server
+(stdb_identity.txt for Maincloud, stdb_identity_<host>.txt otherwise), and
+two engines sharing a user folder share it, so give a second engine on the
+same machine its own -userdir.
 
 An empty live_server selects the SpacetimeDB transport. The module assigns
 a player ID and delivers datagrams through the recipient's my_packets view.
@@ -48,6 +54,22 @@ and a fresh local database. Start the following processes about 300 ms apart.
 
     stdbtest host /tmp/st-host "" http://127.0.0.1:3000 stiletto-live
     stdbtest guest /tmp/st-guest "" http://127.0.0.1:3000 stiletto-live
+
+To check real engines, `tests/live/stdb_game.sh build <url> <db>` (needs
+FTEQCC) runs a dedicated host and a headless client that are matched on
+duel through the module and play over it. `stdbbench` measures round trips:
+two copies paired by a room-code file on one machine, or with `queue` on two
+machines, send probes to each other's game port through SpacetimeDB (or
+through a bwlive-server when one is given) and print loss and RTT
+percentiles.
+
+Measured 2026-12-16 on one machine (local SpacetimeDB 2.19 standalone built
+from source, 60 packets/s of 1200 bytes each way): median round trip 2.9 ms
+(p95 4.5) through SpacetimeDB, 0.6 ms (p95 1.2) direct UDP after punching,
+0.7 ms (p95 1.4) through bwlive-server's relay, no loss on any. That is the
+module's own cost; over the internet each packet also crosses to the
+database and back out, so expect about twice the one-way time to the
+database on top of it.
 
 For the optional UDP path, run bwlive-server --relay-only on a reachable
 machine and set live_server to its host and port. The engine will use UDP
