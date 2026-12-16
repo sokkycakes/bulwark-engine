@@ -184,7 +184,7 @@ static void pause_key(uin_view_t *v, int action, int key, bool repeat)
 			return;
 		r = uin_fly_key(&p->fly, action == UIN_A_START ? UIN_A_BACK : action);
 		if (r == UIN_FLY_PICKED && p->fly.focus == 0)
-			uin_cmd("lobby_close\ndisconnect\nwebcore_closemenu\n"); /* pause-menu/index.html's Leave Game, in its order */
+			uin_cmd("webcore_leavegame\n");
 		if (r != UIN_FLY_NONE)
 			p->confirm = false;
 		return;

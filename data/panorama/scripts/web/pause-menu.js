@@ -1,5 +1,5 @@
 // Pause menu (port of data/web/pause-menu/app.js). Every item is an
-// allowlisted cbuf: command; Leave Game sends three, in order.
+// allowlisted cbuf: command.
 var PauseMenu = (function ()
 {
 	var COMMANDS = [
@@ -8,7 +8,7 @@ var PauseMenu = (function ()
 		[ "menu_changeteam" ],
 		[ "menu_callvote" ],
 		[ "menu_options" ],
-		[ "lobby_close", "disconnect", "webcore_closemenu" ]
+		[ "webcore_leavegame" ]
 	];
 	var stage = $( "#Stage" );
 	var selected = 0;

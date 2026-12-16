@@ -114,6 +114,7 @@ var TitleMenu = (function ()
 		if ( index === selected )
 			return;
 		selected = index;
+		$( "#HubMode" ).SetHasClass( "is-selected", selected === 0 );
 		for ( var i = 0; i < COUNT; i++ )
 		{
 			$( "#Item" + i ).SetHasClass( "is-selected", i === selected );
@@ -275,13 +276,31 @@ var TitleMenu = (function ()
 			joinAddr( code );
 	}
 
+	var world = q( "cvar:hub_world" ) !== "0";
+	function renderHubMode()
+	{
+		$( "#HubModeLabel" ).text = world ? "< 3D World >" : "< Classic >";
+	}
+	renderHubMode();
+
+	function toggleHub()
+	{
+		if ( transitioning || joinOpen || !cbuf( world ? "hub_world 0" : "hub_world 1" ) )
+			return;
+		dropFocus();
+		select( 0, false );
+		world = !world;
+		renderHubMode();
+		localsound( SND_NAV );
+	}
+
 	function activate()
 	{
 		if ( transitioning || joinOpen )
 			return;
 		if ( selected === 0 )
 		{
-			leaveTitle( "hub_enter" );
+			leaveTitle( world ? "hub_enter" : "menu_webcore online" );
 			return;
 		}
 		if ( selected === 1 )
@@ -452,6 +471,8 @@ var TitleMenu = (function ()
 			select( selected - 1 );
 		else if ( key === "ArrowDown" || key === "s" || key === "S" )
 			select( selected + 1 );
+		else if ( selected === 0 && ( key === "ArrowLeft" || key === "ArrowRight" || key === "a" || key === "d" ) )
+			toggleHub();
 		else if ( key === "Enter" || key === " " )
 			activate();
 		else if ( key === "WheelDown" )
@@ -468,6 +489,7 @@ var TitleMenu = (function ()
 	} );
 
 	return {
+		ToggleHub: toggleHub,
 		Hover: function ( i ) { if ( !joinOpen && !transitioning ) select( i ); },
 		Click: function ( i )
 		{

@@ -408,6 +408,25 @@ void WC_OpenPage(const char *url)
 	Str_Copy(wc.page_pending, url, sizeof(wc.page_pending));
 }
 
+/* Explicit Leave Game cancels the suspended 3D hub as well as the lobby.
+ * Live sets have their own forfeit and return destination. */
+static void LeaveGame_f(int argc, const char **argv)
+{
+	bool live_set = SF_SetGame();
+	if (!live_set) {
+		if (Hub_WantReturn() || Hub_Active())
+			Hub_Leave();
+		wc.page_pending[0] = 0;
+	}
+	Cmd_ExecuteString("lobby_close");
+	Cmd_ExecuteString("disconnect");
+	close_menu();
+	if (!live_set) {
+		wc.title_pending = true;
+		Con_SetActive(false);
+	}
+}
+
 static void MenuWebcoreTitle_f(int argc, const char **argv) { open_title(); }
 static void MenuWebcoreLobby_f(int argc, const char **argv)
 {
@@ -711,6 +730,7 @@ static const char *const cbuf_allowed[] = {
 	"menu_webcore_title", "menu_webcore", "webcore_closemenu", "webcore_closesettings", "menu_webcore settings",
 	"in_paddefaults", "menu_hostmenu", "menu_changeteam", "menu_callvote",
 	"lobby_close", "disconnect", "menu_webcore online", "menu_webcore servers", "hub_enter", "hub_leave",
+	"webcore_leavegame", "hub_world 0", "hub_world 1",
 	"hub_menu_toggle", "hub_menu_close", "hub_stand",
 	"ready", "map_restart", "togglemenu", "menu_maps", "menu_newmulti", NULL};
 
@@ -1126,6 +1146,8 @@ void WC_Init(void)
 	Cmd_AddD("menu_webcore_lobby", MenuWebcoreLobby_f, "Open the lobby page");
 	Cmd_AddD("menu_lobby_create", MenuLobbyCreate_f, "Create a LAN lobby and show it");
 	Cmd_AddD("_webcore_backdrop", WebcoreBackdrop_f, "Start the title backdrop map, if nothing else started meanwhile");
+	Cvar_Get("hub_world", "1", CVAR_ARCHIVE, "Online Hub from title: 0 classic menu, 1 3D world");
+	Cmd_AddD("webcore_leavegame", LeaveGame_f, "Leave the current game and return to the title");
 	Cmd_AddD("webcore_closemenu", CloseMenu_f, "Close the HTML menu page");
 	Cmd_AddD("webcore_closesettings", CloseSettings_f, "Close the HTML settings overlay");
 	Cmd_AddD("webcore_query", WebcoreQuery_f, "webcore_query \"<request>\": print the bridge's reply to a page request");

@@ -110,6 +110,10 @@
 	text-transform: uppercase;
 	color: #ffffff;
 }
+.hub-mode { x: 26%; width: 18.6289%; }
+.hub-mode Label { font-size: 19px; }
+.hub-mode:hover { background-color: #ffffff44; }
+.hub-mode.is-selected Label,
 .menu-item.is-selected Label { color: #404040; }
 
 .copyright
