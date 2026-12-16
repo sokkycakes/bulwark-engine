@@ -95,7 +95,7 @@ static bool pred_card_win(void)
 int main(int argc, char **argv)
 {
 	if (argc < 5) {
-		fprintf(stderr, "usage: %s <host|guest> <userdir> <relay_host:port> <stdb_url>\n", argv[0]);
+		fprintf(stderr, "usage: %s <host|guest> <userdir> <relay_host:port> <stdb_url> [database]\n", argv[0]);
 		return 2;
 	}
 	const char *role = argv[1];
@@ -118,7 +118,7 @@ int main(int argc, char **argv)
 	Cvar_Set("live_match_delay", "0");
 	Cvar_Set("live_server", relay);
 	Cvar_Set("live_stdb_url", stdb_url);
-	Cvar_Set("live_stdb_db", "bwlive");
+	Cvar_Set("live_stdb_db", argc > 5 ? argv[5] : "bwlive");
 
 	Cbuf_AddText("live_connect\n");
 	if (!wait_for(pred_connected, 5.0)) {

@@ -65,6 +65,14 @@ class StdbState:
     def broadcast_tx(self, tables_updates):
         if not tables_updates:
             return
+        # Real v1 transactions can use positional rows even when the
+        # initial subscription supplies named objects.
+        def encode(table, row):
+            if table == "hub_room":
+                fields = ("id", "game", "region_id", "shard_index", "name", "map_name", "capacity", "player_count")
+                return json.dumps([row[k] for k in fields])
+            return json.dumps(row)
+
         msg = json.dumps({
             "TransactionUpdate": {
                 "status": {
@@ -72,7 +80,7 @@ class StdbState:
                         "tables": [
                             {
                                 "table_name": tname,
-                                "updates": [{"inserts": [json.dumps(r) for r in ins], "deletes": [json.dumps(r) for r in dels]}],
+                                "updates": [{"inserts": [encode(tname, r) for r in ins], "deletes": [encode(tname, r) for r in dels]}],
                             }
                             for tname, ins, dels in tables_updates
                         ]
@@ -516,7 +524,7 @@ class StdbState:
                     out["queue"] = {"playlist": self.tickets[pid]["playlist"], "stage": 0, "waited": 1, "searching": len(self.tickets)}
                 if pt.get("matched") in self.matches:
                     out["match"] = self.matches[pt["matched"]]
-            return json.dumps({"Ok": json.dumps(out)})
+            return json.dumps([0, json.dumps(out)])
         if proc == "card":
             rid = int(args[0]) if args else 0
             tp = self.players.get(ident) if rid == 0 else next((x for x in self.players.values() if x["relay_id"] == rid), None)

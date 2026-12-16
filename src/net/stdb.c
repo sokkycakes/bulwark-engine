@@ -423,16 +423,84 @@ static uint64_t json_u64(const json_t *obj, const char *key)
 	return 0;
 }
 
-static json_t *parse_row(const json_t *entry, bool *owned)
+/* SpacetimeDB v1 sends named objects for snapshots and positional rows
+ * for transaction updates. Keep these columns in services/live/stdb/src/lib.rs order. */
+static json_t *named_row(const char *table, const json_t *row)
+{
+	static const struct {
+		const char *table;
+		const char *columns[32];
+	} schemas[] = {
+		{"region", {
+			"id", "name", "relay_addr", "master_region", NULL
+		}},
+		{"hub_room", {
+			"id", "game", "region_id", "shard_index", "name", "map_name", "capacity", "player_count",
+			NULL
+		}},
+		{"hub_avatar", {
+			"identity", "relay_id", "room_id", "name", "club_id", "club_tag", "hero_id", "color_top",
+			"color_bottom", "pos_x", "pos_y", "pos_z", "yaw", "pitch", "vel_x", "vel_y", "vel_z",
+			"speed", "flags", "spar_hp", "spar_weapon", "station_id", "seat_idx", "emote",
+			"bubble_text", "bubble_until", "updated_at", NULL
+		}},
+		{"hub_spar_event", {
+			"id", "room_id", "from_relay_id", "to_relay_id", "kind", "weapon", "damage", "dir_x",
+			"dir_y", "dir_z", "at", NULL
+		}},
+		{"hub_station", {
+			"key", "room_id", "station_id", "seat0", "seat1", "seat0_relay", "seat1_relay",
+			"seat0_name", "seat1_name", "host_relay_id", "match_id", "state", NULL
+		}},
+		{"hub_message", {
+			"id", "channel", "sender_relay_id", "sender_name", "club_tag", "kind", "text", "sent_at",
+			NULL
+		}},
+		{"club", {
+			"id", "game", "tag", "name", "region_id", "locale", "join_policy", "motd", "owner",
+			"member_count", "created_at", NULL
+		}},
+		{"club_member", {
+			"identity", "relay_id", "club_id", "name", "role", "room_id", "joined_at", NULL
+		}},
+	};
+	for (size_t i = 0; i < sizeof(schemas) / sizeof(schemas[0]); i++) {
+		if (strcmp(table, schemas[i].table))
+			continue;
+		const char *const *col = schemas[i].columns;
+		json_t *obj = JSON_New(JSON_OBJECT);
+		JSON_FOREACH(value, row) {
+			if (!*col)
+				break;
+			JSON_Set(obj, *col++, JSON_Clone(value));
+		}
+		if (!*col)
+			return obj;
+		JSON_Free(obj);
+		break;
+	}
+	return NULL;
+}
+
+static json_t *parse_row(const char *table, const json_t *entry, bool *owned)
 {
 	*owned = false;
 	if (!entry)
 		return NULL;
 	if (entry->type == JSON_OBJECT)
 		return (json_t *)entry;
+	if (entry->type == JSON_ARRAY) {
+		*owned = true;
+		return named_row(table, entry);
+	}
 	if (entry->type == JSON_STRING && entry->str) {
 		char err[64];
 		json_t *p = JSON_Parse(entry->str, err, sizeof(err));
+		if (p && p->type == JSON_ARRAY) {
+			json_t *obj = named_row(table, p);
+			JSON_Free(p);
+			p = obj;
+		}
 		if (p && p->type == JSON_OBJECT) {
 			*owned = true;
 			return p;
@@ -772,7 +840,7 @@ static void apply_club_member_row(const json_t *r, bool del)
 static void apply_table_row(const char *table, const json_t *entry, bool del)
 {
 	bool owned = false;
-	json_t *r = parse_row(entry, &owned);
+	json_t *r = parse_row(table, entry, &owned);
 	if (!r)
 		return;
 	if (!strcmp(table, "region"))
@@ -976,7 +1044,18 @@ static char *unwrap_proc_json(const char *body, size_t len, char *errbuf, size_t
 			res = strndup(body, len);
 		}
 	} else if (j->type == JSON_ARRAY) {
-		res = strndup(body, len);
+		/* v1 encodes Result<String, String> as [0, value] or [1, error]. */
+		json_t *tag = JSON_At(j, 0);
+		json_t *value = JSON_At(j, 1);
+		if (j->count == 2 && tag->type == JSON_NUMBER && value->type == JSON_STRING &&
+		    (tag->num == 0 || tag->num == 1)) {
+			if (tag->num == 0)
+				res = strdup(value->str);
+			else if (errbuf)
+				Str_Copy(errbuf, value->str, errsize);
+		} else {
+			res = strndup(body, len);
+		}
 	}
 	JSON_Free(j);
 	return res;
