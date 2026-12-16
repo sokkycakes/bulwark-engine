@@ -7,11 +7,15 @@
 // Screenshot states through ui_eval: HubAlt.Show(name), name being
 //   column: "list", "quickplay", "cabinets", "servers", "clubs", "card"
 //   roster: "list", "roster", "search"
+//   tabs:   "play", "social", "servers", "card"
+//   dock:   "dock", "dock-cabinets", "wheel"
 
 var HubAlt = ( function ()
 {
 	var root = $( "#Root" );
 	var isColumn = root.BHasClass( "alt-column" );
+	var isTabs = root.BHasClass( "alt-tabs" );
+	var isDock = root.BHasClass( "alt-dock" );
 
 	// --- sample data ---------------------------------------------------------------
 
@@ -431,17 +435,187 @@ var HubAlt = ( function ()
 		}
 	}
 
+
+	// =================================================================================
+	// C. fighting-game tabs with tile grids (4 x 3 cells of 380 x 220, 20 px gaps)
+	// =================================================================================
+
+	var TABS = [
+		{ id: "play", lbl: "PLAY", help: "Casual Duel: 1v1, first to 2 games, blind pick. Rematch, counterpick or leave after.", tiles: [
+			{ c: 0, r: 0, w: 2, h: 3, big: true, k: "QUICK PLAY", t: "CASUAL DUEL", v: "1v1  ·  FT2  ·  14 searching  ·  est. 0:40", art: "PLAYLIST ART" },
+			{ c: 2, r: 0, w: 1, h: 2, k: "DUEL CABINETS", t: "CABINETS", v: "3 of 8 free", art: "CABINET ROW" },
+			{ c: 3, r: 0, w: 1, h: 1, k: "QUICK PLAY", t: "2V2 TAG", v: "Not ready yet", dim: true },
+			{ c: 3, r: 1, w: 1, h: 1, k: "PRACTICE", t: "SPARRING PIT", v: "6 inside" },
+			{ c: 2, r: 2, w: 1, h: 1, k: "PRIVATE", t: "PRIVATE ROOM", v: "Code or LAN" },
+			{ c: 3, r: 2, w: 1, h: 1, k: "PRACTICE", t: "TRAINING", v: "duel_alley" } ] },
+		{ id: "social", lbl: "SOCIAL", help: "Your proximity club: roster, club chat and warps to clubmates.", tiles: [
+			{ c: 0, r: 0, w: 2, h: 2, big: true, k: "MY CLUB", t: "[SOCAL] NIGHT OWLS", v: "12 members  ·  4 online  ·  3 new messages", art: "CLUB BANNER", badge: "4 ONLINE" },
+			{ c: 2, r: 0, w: 1, h: 1, k: "PARTY", t: "MY PARTY", v: "2 / 4  ·  Hosty, Guesty" },
+			{ c: 3, r: 0, w: 1, h: 1, k: "WARP", t: "TO CLUBMATE", v: "Lune  ·  Cabinet #2" },
+			{ c: 2, r: 1, w: 2, h: 1, k: "LOUNGE", t: "LOUNGE CHAT", v: "Kaz: anyone up for FT3 after this?" },
+			{ c: 0, r: 2, w: 1, h: 1, k: "QUICK CHAT", t: "STAMPS", v: "GGs!  ·  Want to duel?" },
+			{ c: 1, r: 2, w: 1, h: 1, k: "BROWSE", t: "NEARBY CLUBS", v: "7 in NA-West" },
+			{ c: 2, r: 2, w: 2, h: 1, k: "FAST TRAVEL", t: "WARP IN THE HUB", v: "Plaza  ·  Cabinets  ·  Server Wing  ·  Pit  ·  Gate" } ] },
+		{ id: "servers", lbl: "SERVERS", help: "Dedicated servers from the master list, nearest first. X switches to LAN.", tiles: [
+			{ c: 0, r: 0, w: 2, h: 2, big: true, k: "NEAREST", t: "STILETTO NA-WEST #1", v: "18 ms  ·  6 / 12  ·  arena duel queue", art: "MAP SHOT" },
+			{ c: 2, r: 0, w: 1, h: 1, k: "24 MS", t: "SOCAL DUEL HOUSE", v: "9 / 16" },
+			{ c: 3, r: 0, w: 1, h: 1, k: "31 MS", t: "NA-WEST #2", v: "2 / 12" },
+			{ c: 2, r: 1, w: 1, h: 1, k: "47 MS", t: "PNW NIGHT ARENA", v: "11 / 16" },
+			{ c: 3, r: 1, w: 1, h: 1, k: "63 MS", t: "TOMBOY PRINCESS DM", v: "4 / 8" },
+			{ c: 0, r: 2, w: 2, h: 1, k: "SOURCE", t: "INTERNET  /  LAN", v: "12 servers  ·  all pings" },
+			{ c: 2, r: 2, w: 2, h: 1, k: "BROWSE", t: "SHOW ALL SERVERS", v: "Sort, filter and refresh" } ] },
+		{ id: "card", lbl: "CARD", help: "Your Fighter Card is what other players see when they walk up to you.", tiles: [
+			{ c: 0, r: 0, w: 2, h: 3, big: true, k: "FIGHTER CARD", t: "HOSTY", v: "[SOCAL] Night Owls  ·  NA-West", art: "AVATAR" },
+			{ c: 2, r: 0, w: 1, h: 1, k: "RECORD", t: "1 - 1", v: "won - lost" },
+			{ c: 3, r: 0, w: 1, h: 1, k: "SETS", t: "2", v: "100% finished" },
+			{ c: 2, r: 1, w: 2, h: 1, k: "MOST PLAYED", t: "ARCHSTILETTO", v: "1 set  ·  Collier 1 set" },
+			{ c: 2, r: 2, w: 1, h: 1, k: "CONDUCT", t: "GOOD", v: "No marks" },
+			{ c: 3, r: 2, w: 1, h: 1, k: "ACTIVE", t: "1 DAY", v: "since today" } ] }
+	];
+	var tabIdx = 0, tileFocus = 0;
+
+	function buildTabs()
+	{
+		var bar = $( "#TabBar" );
+		clear( bar );
+		TABS.forEach( function ( t, i )
+		{
+			var b = $.CreatePanel( "Button", bar, "", { class: "tb-tab" + ( i === tabIdx ? " is-on" : "" ), hittest: "true" } );
+			mk( "Label", b, "", t.lbl );
+			b.SetPanelEvent( "onactivate", function () { tabIdx = i; tileFocus = 0; buildTabs(); } );
+		} );
+		var tab = TABS[ tabIdx ];
+		var g = $( "#Grid" );
+		clear( g );
+		tab.tiles.forEach( function ( t, i )
+		{
+			var cls = "tile" + ( t.big ? " is-big" : "" ) + ( i === tileFocus ? " is-focus" : "" ) + ( t.dim ? " is-dim" : "" );
+			var p = $.CreatePanel( "Button", g, "", { class: cls, hittest: "true" } );
+			p.style.width = ( t.w * 380 + ( t.w - 1 ) * 20 ) + "px";
+			p.style.height = ( t.h * 220 + ( t.h - 1 ) * 20 ) + "px";
+			p.style.transform = "translate3d( " + ( t.c * 400 ) + "px, " + ( t.r * 240 ) + "px, 0px )";
+			mk( "Label", p, "tile-kicker", t.k );
+			if ( t.art || t.h > 1 )
+			{
+				var a = mk( "Panel", p, "tile-art" );
+				mk( "Label", a, "", t.art || "" );
+			}
+			else
+				mk( "Panel", p, "tile-spacer" );
+			mk( "Label", p, "tile-title", t.t );
+			mk( "Label", p, "tile-val", t.v );
+			if ( t.badge )
+				mk( "Label", p, "tile-badge", t.badge );
+			p.SetPanelEvent( "onmouseover", function () { if ( tileFocus !== i ) { tileFocus = i; buildTabs(); } } );
+		} );
+		$( "#TbHelp" ).text = tab.help;
+	}
+
+	// =================================================================================
+	// D. bottom dock / radial wheel
+	// =================================================================================
+
+	var wheelOn = false;
+
+	function dockCard( d, a )
+	{
+		clear( d );
+		mk( "Label", d, "kicker", a.lbl );
+		var f = FLYOUTS[ a.id ];
+		if ( a.id === "quickplay" )
+		{
+			mk( "Label", d, "dk-card-title", "CASUAL DUEL" );
+			mk( "Label", d, "det-sub", "1v1  ·  first to 2  ·  blind pick" );
+			line( d, "SEARCHING NOW", "14 players" );
+			line( d, "ESTIMATED WAIT", "0:40" );
+			actions( d, [ [ "SEARCH", true ], [ "MORE MODES", false ] ] );
+			return;
+		}
+		if ( a.id === "cabinets" )
+		{
+			mk( "Label", d, "dk-card-title", "DUEL CABINETS" );
+			mk( "Label", d, "det-sub", "Unrecorded casual sets  ·  3 of 8 free" );
+			seat( d, "#1", "Kaz vs Mira", "G2" );
+			seat( d, "#2", "Lune waiting", "SIT" );
+			seat( d, "#3", "Free", "SIT" );
+			actions( d, [ [ "NEAREST FREE", true ], [ "ALL CABINETS", false ] ] );
+			return;
+		}
+		mk( "Label", d, "dk-card-title", a.lbl );
+		mk( "Label", d, "det-sub", a.help );
+		if ( f )
+			f.items.slice( 0, 3 ).forEach( function ( it ) { line( d, it.lbl, it.val ); } );
+	}
+
+	function renderDock()
+	{
+		var bar = $( "#Dock" );
+		clear( bar );
+		rows.forEach( function ( a, i )
+		{
+			var s = $.CreatePanel( "Button", bar, "", { class: "dk-slot" + ( i === focus && !wheelOn ? " is-focus" : "" ) + ( searching && a.id === "quickplay" ? " is-search" : "" ), hittest: "true" } );
+			mk( "Label", s, "dk-slot-lbl", a.lbl );
+			mk( "Label", s, "dk-slot-val", a.id === "quickplay" ? "Casual Duel" : a.id === "private" ? "Code or LAN" : a.id === "clubs" ? "[SOCAL] 4 on" : a.id === "servers" ? "12 · 18 ms" : a.id === "card" ? "1 - 1" : a.val );
+			s.SetPanelEvent( "onmouseover", function () { if ( !wheelOn && focus !== i ) { focus = i; renderDock(); } } );
+		} );
+		var card = $( "#DockCard" );
+		card.SetHasClass( "hidden", wheelOn );
+		$( "#DockWrap" ).SetHasClass( "hidden", wheelOn );
+		$( "#Wheel" ).SetHasClass( "hidden", !wheelOn );
+		if ( !wheelOn )
+		{
+			dockCard( card, rows[ focus ] );
+			// centre the card over its slot: bar x 300 + 10 padding, slots 186 apart
+			var cx = 300 + 10 + focus * 186 + 93;
+			var x = Math.max( 40, Math.min( 1920 - 560, cx - 260 ) );
+			card.style.transform = "translate3d( " + x + "px, 0px, 0px )";
+			return;
+		}
+		var w = $( "#WheelItems" );
+		clear( w );
+		var n = rows.length;
+		rows.forEach( function ( a, i )
+		{
+			var ang = -Math.PI / 2 + i * 2 * Math.PI / n;
+			var x = 960 + Math.cos( ang ) * 300 - 110;
+			var y = 540 + Math.sin( ang ) * 300 - 42;
+			var p = mk( "Panel", w, "wh-item" + ( i === focus ? " is-focus" : "" ) );
+			p.style.transform = "translate3d( " + Math.round( x ) + "px, " + Math.round( y ) + "px, 0px )";
+			mk( "Label", p, "wh-item-lbl", a.lbl );
+			mk( "Label", p, "wh-item-val", a.rsVal || "" );
+		} );
+		var f = rows[ focus ];
+		$( "#WhTitle" ).text = f.lbl;
+		$( "#WhVal" ).text = f.val;
+		$( "#WhHelp" ).text = f.help;
+	}
+
 	// =================================================================================
 
 	function setFocus( i )
 	{
 		focus = Math.max( 0, Math.min( rows.length - 1, i ) );
-		if ( isColumn ) renderColumn(); else renderRoster();
+		if ( isColumn ) renderColumn(); else if ( isDock ) renderDock(); else if ( !isTabs ) renderRoster();
 	}
 
 	function show( state )
 	{
 		searching = false;
+		if ( isTabs )
+		{
+			TABS.forEach( function ( t, i ) { if ( t.id === state ) tabIdx = i; } );
+			tileFocus = 0;
+			buildTabs();
+			return;
+		}
+		if ( isDock )
+		{
+			wheelOn = state === "wheel";
+			focus = state === "dock-cabinets" ? 1 : 0;
+			if ( state === "dock" ) searching = true;
+			renderDock();
+			return;
+		}
 		if ( isColumn )
 		{
 			closeFly();
@@ -471,6 +645,22 @@ var HubAlt = ( function ()
 	{
 		if ( !e || !e.down ) return;
 		var k = e.key;
+		if ( isTabs )
+		{
+			var nt = TABS[ tabIdx ].tiles.length;
+			if ( k === "q" || k === "PageUp" ) { tabIdx = ( tabIdx + TABS.length - 1 ) % TABS.length; tileFocus = 0; buildTabs(); }
+			else if ( k === "e" || k === "PageDown" ) { tabIdx = ( tabIdx + 1 ) % TABS.length; tileFocus = 0; buildTabs(); }
+			else if ( k === "ArrowRight" || k === "ArrowDown" ) { tileFocus = ( tileFocus + 1 ) % nt; buildTabs(); }
+			else if ( k === "ArrowLeft" || k === "ArrowUp" ) { tileFocus = ( tileFocus + nt - 1 ) % nt; buildTabs(); }
+			return;
+		}
+		if ( isDock )
+		{
+			if ( k === "ArrowLeft" || k === "ArrowUp" ) setFocus( ( focus + rows.length - 1 ) % rows.length );
+			else if ( k === "ArrowRight" || k === "ArrowDown" ) setFocus( ( focus + 1 ) % rows.length );
+			else if ( k === "w" ) { wheelOn = !wheelOn; renderDock(); }
+			return;
+		}
 		if ( isColumn )
 		{
 			if ( flyOpen )
@@ -500,9 +690,11 @@ var HubAlt = ( function ()
 	} );
 
 	if ( isColumn )
-	{
 		buildColumn();
-	}
+	else if ( isTabs )
+		buildTabs();
+	else if ( isDock )
+		renderDock();
 	else
 		buildRoster();
 
