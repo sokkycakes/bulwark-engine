@@ -61,6 +61,9 @@ size_t Live_GetLobby(void *buf, size_t bufsize, uint32_t *from);
 
 /* SpacetimeDB + --relay-only bridge hooks (used by src/net/stdb.c) */
 bool Live_RelayReady(void);
+bool Live_StdbRelay(void);
+void Live_StdbRoute(uint32_t id);
+void Live_StdbPacket(uint32_t from, const char *hex);
 const char *Live_PublicAddr(void);
 int Live_LanAddrs(char out[4][32]);
 int Live_RttMs(void);

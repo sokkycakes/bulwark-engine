@@ -308,6 +308,8 @@ static void ws_close_transport(void)
 	S.ws_state = WS_OFF;
 	S.subscribed = false;
 	S.registered = false;
+	S.last_hello_at = 0;
+	Live_StdbRoute(0);
 	S.rx_len = 0;
 	S.tx_len = 0;
 	S.in_frag = false;
@@ -431,6 +433,8 @@ static json_t *named_row(const char *table, const json_t *row)
 		const char *table;
 		const char *columns[32];
 	} schemas[] = {
+		{"my_route", {"relay_id", NULL}},
+		{"my_packets", {"pair", "recipient", "source", "serial", "payload", NULL}},
 		{"region", {
 			"id", "name", "relay_addr", "master_region", NULL
 		}},
@@ -843,7 +847,14 @@ static void apply_table_row(const char *table, const json_t *entry, bool del)
 	json_t *r = parse_row(table, entry, &owned);
 	if (!r)
 		return;
-	if (!strcmp(table, "region"))
+	if (!strcmp(table, "my_route") && !del) {
+		uint32_t id = (uint32_t)json_u64(r, "relay_id");
+		S.registered = id != 0;
+		S.want_state_now = true;
+		Live_StdbRoute(id);
+	} else if (!strcmp(table, "my_packets") && !del) {
+		Live_StdbPacket((uint32_t)json_u64(r, "source"), JSON_GetString(r, "payload", ""));
+	} else if (!strcmp(table, "region"))
 		apply_region_row(r, del);
 	else if (!strcmp(table, "hub_room"))
 		apply_room_row(r, del);
@@ -863,13 +874,16 @@ static void apply_table_row(const char *table, const json_t *entry, bool del)
 		JSON_Free(r);
 }
 
-static void apply_db_update(const json_t *dbu)
+static void apply_db_update(const json_t *dbu, bool snapshot)
 {
 	json_t *tables = JSON_Get(dbu, "tables");
 	if (!tables || tables->type != JSON_ARRAY)
 		return;
 	JSON_FOREACH(t, tables) {
 		const char *tname = JSON_GetString(t, "table_name", "");
+		/* Re-subscribing after a room change must not replay old packets. */
+		if (snapshot && !strcmp(tname, "my_packets"))
+			continue;
 		json_t *updates = JSON_Get(t, "updates");
 		if (!tname[0] || !updates || updates->type != JSON_ARRAY)
 			continue;
@@ -892,6 +906,8 @@ static void send_subscriptions(void)
 		return;
 	strbuf_t sb = {0};
 	SB_Printf(&sb, "{\"Subscribe\":{\"query_strings\":[\"SELECT * FROM region\",\"SELECT * FROM hub_room\",\"SELECT * FROM club\",\"SELECT * FROM club_member\"");
+	if (Live_StdbRelay())
+		SB_AppendStr(&sb, ",\"SELECT * FROM my_route\",\"SELECT * FROM my_packets\"");
 	if (S.sub_room_id) {
 		SB_Printf(&sb,
 		          ",\"SELECT * FROM hub_avatar WHERE room_id = %llu\""
@@ -932,19 +948,19 @@ bool STDB_CallReducer(const char *reducer, const char *args_json)
 
 static void send_hello_reducer(void)
 {
-	if (S.ws_state != WS_OPEN || !Live_RelayReady())
+	if (S.ws_state != WS_OPEN || (!Live_StdbRelay() && !Live_RelayReady()))
 		return;
 	cvar_t *name = Cvar_Find("name");
 	char lans[4][32];
-	int nlan = Live_LanAddrs(lans);
+	int nlan = Live_StdbRelay() ? 0 : Live_LanAddrs(lans);
 	char guests[3][64];
 	int ng = Live_Guests(guests);
 
 	json_t *args = JSON_New(JSON_ARRAY);
 	JSON_Append(args, JSON_NewString(Live_GameName()));
 	JSON_Append(args, JSON_NewString(name && name->string[0] ? name->string : "player"));
-	JSON_Append(args, JSON_NewNumber((double)Live_MyId()));
-	JSON_Append(args, JSON_NewString(Live_PublicAddr()));
+	JSON_Append(args, JSON_NewNumber(Live_StdbRelay() ? 0 : (double)Live_MyId()));
+	JSON_Append(args, JSON_NewString(Live_StdbRelay() ? "" : Live_PublicAddr()));
 	json_t *jlan = JSON_New(JSON_ARRAY);
 	for (int i = 0; i < nlan; i++)
 		JSON_Append(jlan, JSON_NewString(lans[i]));
@@ -958,7 +974,8 @@ static void send_hello_reducer(void)
 	JSON_Write(&sb, args, -1);
 	if (STDB_CallReducer("hello", sb.data)) {
 		S.last_hello_at = now_s();
-		S.registered = true;
+		if (!Live_StdbRelay())
+			S.registered = true;
 		S.want_state_now = true;
 	}
 	SB_Free(&sb);
@@ -1134,14 +1151,14 @@ static void handle_ws_message(const char *msg)
 	if (init_sub && init_sub->type == JSON_OBJECT) {
 		json_t *dbu = JSON_Get(init_sub, "database_update");
 		if (dbu)
-			apply_db_update(dbu);
+			apply_db_update(dbu, true);
 	}
 
 	json_t *sub_app = JSON_Get(root, "SubscribeApplied");
 	if (sub_app && sub_app->type == JSON_OBJECT) {
 		json_t *rows = JSON_Get(sub_app, "rows");
 		if (rows)
-			apply_db_update(rows);
+			apply_db_update(rows, true);
 	}
 
 	json_t *tx = JSON_Get(root, "TransactionUpdate");
@@ -1150,7 +1167,7 @@ static void handle_ws_message(const char *msg)
 		if (status && status->type == JSON_OBJECT) {
 			json_t *committed = JSON_Get(status, "Committed");
 			if (committed)
-				apply_db_update(committed);
+				apply_db_update(committed, false);
 			const char *failed = JSON_GetString(status, "Failed", NULL);
 			if (failed && failed[0]) {
 				Str_Copy(S.last_err, failed, sizeof(S.last_err));
@@ -1164,7 +1181,7 @@ static void handle_ws_message(const char *msg)
 	if (tx_light && tx_light->type == JSON_OBJECT) {
 		json_t *upd = JSON_Get(tx_light, "update");
 		if (upd)
-			apply_db_update(upd);
+			apply_db_update(upd, false);
 	}
 
 	JSON_Free(root);
@@ -1508,7 +1525,7 @@ void STDB_Frame(void)
 	}
 	if (S.ws_state != WS_OPEN)
 		return;
-	if (Live_RelayReady() && (!S.registered || t - S.last_hello_at >= 5.0))
+	if ((Live_StdbRelay() || Live_RelayReady()) && (!S.last_hello_at || t - S.last_hello_at >= 5.0))
 		send_hello_reducer();
 	if (S.registered && (S.want_state_now || t - S.last_state_at >= 1.0)) {
 		S.want_state_now = false;

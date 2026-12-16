@@ -390,7 +390,7 @@ static void update_state(void)
 	bool conf = Live_Configured();
 	SB_Printf(&sb, "{\"connected\":%s,\"configured\":%s,\"stdb\":%s,\"id\":%u,\"public\":", conn ? "true" : "false",
 	          conf ? "true" : "false", STDB_Configured() ? "true" : "false", L.id);
-	json_str(&sb, L.connected ? addr_str(&L.pub) : "");
+	json_str(&sb, Live_PublicAddr());
 	SB_Printf(&sb, ",\"rtt\":%d,\"party\":", L.rtt_ms);
 	if (L.in_party) {
 		SB_AppendStr(&sb, "{\"code\":");
@@ -644,11 +644,30 @@ static void punch_frame(double t)
 
 /* --- sending to a peer ------------------------------------------------------ */
 
+/* SpacetimeDB v1 JSON transport, including the two virtual port bytes. */
+static bool send_stdb_packet(uint32_t id, uint8_t src, uint8_t dst, const void *data, size_t len)
+{
+	if (!len || len > MAX_DGRAM - 2 || !STDB_Registered())
+		return false;
+	static const char digits[] = "0123456789abcdef";
+	char args[2 * MAX_DGRAM + 32];
+	int n = snprintf(args, sizeof(args), "[%u,\"%02x%02x", id, src, dst);
+	for (size_t i = 0; i < len; ++i) {
+		uint8_t b = ((const uint8_t *)data)[i];
+		args[n++] = digits[b >> 4];
+		args[n++] = digits[b & 15];
+	}
+	memcpy(args + n, "\"]", 3);
+	return STDB_CallReducer("relay_send", args);
+}
+
 static bool send_peer(uint32_t id, uint8_t srcport, uint8_t dstport, const void *data, size_t len)
 {
 	wbuf_t w;
 	if (!L.connected || !id)
 		return false;
+	if (Live_StdbRelay())
+		return send_stdb_packet(id, srcport, dstport, data, len);
 	peer_t *p = find_peer(id, true);
 	if (p->direct) {
 		w_start(&w, T_DATA);
@@ -682,6 +701,21 @@ static void deliver(uint32_t from, const uint8_t *payload, size_t len)
 		push(&L.game[NS_CLIENT], from, src, payload + 2, len - 2);
 	else if (dst == LIVE_VPORT_LOBBY)
 		push(&L.lobby, from, src, payload + 2, len - 2);
+}
+
+void Live_StdbPacket(uint32_t from, const char *hex)
+{
+	uint8_t buf[MAX_DGRAM];
+	size_t len = strlen(hex);
+	if (!from || len < 6 || len > 2 * sizeof(buf) || len % 2)
+		return;
+	for (size_t i = 0; i < len; i += 2) {
+		if (!isxdigit((unsigned char)hex[i]) || !isxdigit((unsigned char)hex[i + 1]))
+			return;
+		char byte[] = {hex[i], hex[i + 1], 0};
+		buf[i / 2] = (uint8_t)strtoul(byte, NULL, 16);
+	}
+	deliver(from, buf, len / 2);
 }
 
 static void simple(int type);
@@ -1185,10 +1219,10 @@ static void match_frame(double t)
 void Live_Frame(void)
 {
 	STDB_Frame();
-	if (L.sock < 0)
+	if (L.sock < 0 && !Live_StdbRelay())
 		return;
 	uint8_t buf[MAX_DGRAM + 64];
-	for (int guard = 0; guard < 512; guard++) {
+	for (int guard = 0; L.sock >= 0 && guard < 512; guard++) {
 		struct sockaddr_in from;
 		socklen_t len = sizeof(from);
 		ssize_t n = recvfrom(L.sock, buf, sizeof(buf), 0, (struct sockaddr *)&from, &len);
@@ -1213,12 +1247,12 @@ void Live_Frame(void)
 		Con_Printf("^3live: %s\n", L.error);
 		update_state();
 	}
-	if (L.connected && t - L.last_welcome > 20.0) {
+	if (L.have_server && L.connected && t - L.last_welcome > 20.0) {
 		Con_Printf("^3live: lost contact with the server; still trying\n");
 		L.connected = false;
 		update_state();
 	}
-	if (L.connected)
+	if (L.have_server && L.connected)
 		punch_frame(t);
 	if (match_start_at && t >= match_start_at)
 		start_match();
@@ -1302,8 +1336,22 @@ bool Live_MatchRecorded(void) { return L.match_recorded; }
 
 /* --- SpacetimeDB + --relay-only bridge -------------------------------------- */
 
+bool Live_StdbRelay(void)
+{
+	return STDB_Configured() && !L.have_server && live_server && !live_server->string[0];
+}
+
+void Live_StdbRoute(uint32_t id)
+{
+	if (!Live_StdbRelay())
+		return;
+	L.id = id;
+	L.connected = id != 0;
+	update_state();
+}
+
 bool Live_RelayReady(void) { return L.connected && L.id != 0; }
-const char *Live_PublicAddr(void) { return L.connected ? addr_str(&L.pub) : ""; }
+const char *Live_PublicAddr(void) { return L.connected && L.have_server ? addr_str(&L.pub) : ""; }
 int Live_RttMs(void) { return L.rtt_ms; }
 const char *Live_GameName(void) { return live_game && live_game->string[0] ? live_game->string : "bulwark"; }
 
@@ -1337,7 +1385,7 @@ static bool parse_ipv4_port(const char *s, struct sockaddr_in *out)
 
 void Live_IntroducePeer(uint32_t id, const char *name, const char *pub_addr, const char *const *lan_addrs, int nlan)
 {
-	if (!id || id == L.id)
+	if (!id || id == L.id || Live_StdbRelay())
 		return;
 	peer_t *p = find_peer(id, true);
 	if (name && name[0])
@@ -1913,7 +1961,8 @@ static void Status_f(int argc, const char **argv)
 		return;
 	}
 	Con_Printf("live: %s%s, id %u, public %s, %d ms\n", Live_Connected() ? "connected" : "connecting",
-	           STDB_Configured() ? " (stdb+relay)" : "", L.id, addr_str(&L.pub), L.rtt_ms);
+	           Live_StdbRelay() ? " (SpacetimeDB relay)" : STDB_Configured() ? " (stdb+relay)" : "", L.id,
+	           Live_StdbRelay() ? "n/a" : addr_str(&L.pub), L.rtt_ms);
 	if (L.in_party) {
 		Con_Printf("party %s, %d of %d, %s\n", L.code, L.nmembers, L.max, L.flags & 1 ? "open" : "invite only");
 		for (int i = 0; i < L.nmembers; i++) {

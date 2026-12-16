@@ -22,23 +22,35 @@ localhost or behind a proxy. Without `--playlists` it serves Stiletto's
 ## SpacetimeDB
 
     cd stdb && ./publish.sh <database> [server]
-    bwlive-server --relay-only --bind 0.0.0.0:27950
 
-The module keeps parties, queues and matches, and runs the matcher every
-second. The relay-only server gives players their id and public address,
-and carries traffic when punching fails.
+The Linux client supports SpacetimeDB as the sole transport. For a local
+SpacetimeDB instance, start a fresh database named stiletto-live and use
+the following console settings.
 
-The engine's built-in client speaks only the standalone protocol. A client
-for the SpacetimeDB form needs to:
+    set live_game "stiletto"
+    set live_stdb_url "http://127.0.0.1:3000"
+    set live_stdb_db "stiletto-live"
+    set live_server ""
+    hub_enter na-west
 
-1. Say `hello` to the relay.
-2. Call the module's `hello` reducer with the relay's id and address.
-3. Poll the `state` procedure.
+For Maincloud use https://maincloud.spacetimedb.com and a libcurl build
+with WebSocket support. Run live_status and stdb_status to check registration.
 
-This form hasn't run against a real SpacetimeDB yet. One thing still has
-to be checked there: who `init`'s sender is (it becomes the first
-operator).
+An empty live_server selects the SpacetimeDB transport. The module assigns
+a player ID and delivers datagrams through the recipient's my_packets view.
+Only peers in the same game and party, match or Hub room can exchange packets.
+The module keeps the latest packet per directed pair until disconnect or
+timeout and limits each sender to 512 packets per second. Every packet
+invokes a reducer. Measure database usage and latency before scaling up.
 
-Known limit: the module trusts the `relay_id` a client reports. It refuses
-an id that another live player already holds, but a signed `welcome` from
-the relay would close this properly.
+To run the two-client integration test, use separate empty user directories
+and a fresh local database. Start the following processes about 300 ms apart.
+
+    stdbtest host /tmp/st-host "" http://127.0.0.1:3000 stiletto-live
+    stdbtest guest /tmp/st-guest "" http://127.0.0.1:3000 stiletto-live
+
+For the optional UDP path, run bwlive-server --relay-only on a reachable
+machine and set live_server to its host and port. The engine will use UDP
+address reflection, hole punching and packet relay. Both players in a match
+must use the same transport. The UDP mode trusts the relay ID reported by
+the client and rejects IDs already held by other active players.

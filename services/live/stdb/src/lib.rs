@@ -3,11 +3,9 @@
 //! It holds parties, invites, queues, matches, Online Hub lounges, live
 //! avatars, MMO sparring pit state, Duel Cabinets, proximity Clubs, chat and
 //! fighter records, and runs the same matcher as the standalone server
-//! (bwlive-core) in a scheduled reducer once a second. SpacetimeDB can't send
-//! or receive raw UDP, so address reflection, punching help and relaying come
-//! from `bwlive-server --relay-only`: a client says hello to the relay first,
-//! then passes the `relay_id` and public address it was given to the `hello`
-//! reducer here.
+//! (bwlive-core) in a scheduled reducer once a second. Clients may send game packets
+//! over private SpacetimeDB views or use a separate UDP relay for punching
+//! and address reflection.
 //!
 //! Tables holding network endpoints (`player`, `party`, `game_match`, ...) are
 //! private and read only through scoped procedures (`state`, `players`,
@@ -26,6 +24,8 @@ use bwlive_core::{
     records::{self, Record, SeatResult},
     Open, Playlist, Ticket as CoreTicket,
 };
+mod relay;
+use relay::relay_route;
 use serde_json::{json, Value};
 use spacetimedb::{
     procedure, reducer, table, Identity, ProcedureContext, ReducerContext, ScheduleAt, Table, TimeDuration, Timestamp,
@@ -538,6 +538,7 @@ fn hub_player_club(db: &spacetimedb::Local, who: Identity) -> (u64, String) {
 }
 
 fn drop_player(ctx: &ReducerContext, who: Identity) {
+    relay::clear(ctx, who);
     hub_leave_internal(ctx, who);
     leave(ctx, who);
     ctx.db.player().identity().delete(who);
@@ -577,7 +578,8 @@ pub fn init(ctx: &ReducerContext) {
 // --- player reducers ------------------------------------------------------------
 
 /// Registers or refreshes the caller. Call it every 5 s (it is the
-/// keepalive). `relay_id` and `public` come from the relay server's
+/// keepalive). Pass zero and an empty address for SpacetimeDB transport.
+/// For UDP, `relay_id` and `public` come from the relay server's
 /// `welcome`; `lan` is the client's own LAN endpoints; `guests` names the
 /// console's split-screen guests. A change in guests restarts any search.
 #[reducer]
@@ -591,11 +593,15 @@ pub fn hello(
     guests: Vec<String>,
 ) -> R {
     let guests: Vec<String> = guests.iter().take(bwlive_core::wire::MAX_GUESTS).map(|g| rules::clean_name(g)).collect();
-    if relay_id == 0 {
-        return Err("relay_id comes from the relay server's welcome".into());
-    }
-    let public = check_addr(&public)?;
-    let lan: Vec<String> = lan.iter().take(4).map(|a| check_addr(a)).collect::<Result<_, _>>()?;
+    let (relay_id, public, lan) = if relay_id == 0 && public.is_empty() {
+        (relay::register(ctx), String::new(), Vec::new())
+    } else {
+        if relay_id == 0 || ctx.db.relay_route().identity().find(ctx.sender()).is_some() {
+            return Err("disconnect before changing transports".into());
+        }
+        let lan = lan.iter().take(4).map(|a| check_addr(a)).collect::<Result<Vec<_>, _>>()?;
+        (relay_id, check_addr(&public)?, lan)
+    };
     if let Some(other) = ctx.db.player().relay_id().find(relay_id) {
         if other.identity != ctx.sender() {
             if since(ctx.timestamp, other.last_hello) < TIMEOUT {

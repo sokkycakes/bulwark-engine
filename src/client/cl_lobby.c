@@ -672,14 +672,13 @@ static json_t *settings_json(bool for_host)
 static json_t *hosting_json(void)
 {
 	json_t *h = JSON_New(JSON_OBJECT), *types = JSON_New(JSON_ARRAY);
-	cvar_t *ls = Cvar_Find("live_server");
 	JSON_Append(types, JSON_NewString("listen"));
 	if (DedLaunch_Supported())
 		JSON_Append(types, JSON_NewString("dedicated"));
 	JSON_Set(h, "serverTypes", types);
 	JSON_SetNumber(h, "maxSeats", LOBBY_SEATS);
 	JSON_SetBool(h, "online", Live_Connected());
-	JSON_SetBool(h, "onlineConfigured", ls && ls->string[0]);
+	JSON_SetBool(h, "onlineConfigured", Live_Configured());
 	JSON_SetBool(h, "dedicatedRunning", DedLaunch_Running());
 	return h;
 }
@@ -1281,9 +1280,8 @@ static void LobbyJoin_f(int argc, const char **argv)
 			return;
 		}
 		if (!ok) {
-			cvar_t *ls = Cvar_Find("live_server");
 			close_with(va("No lobby with room code %s was found on this network%s", argv[1],
-			              ls && ls->string[0] ? " (Bulwark Live isn't connected)"
+			              Live_Configured() ? " (Bulwark Live isn't connected)"
 			                                  : ". Online services are not connected in this build"));
 			return;
 		}

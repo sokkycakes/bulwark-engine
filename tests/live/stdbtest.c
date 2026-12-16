@@ -246,6 +246,39 @@ int main(int argc, char **argv)
 	}
 	printf("[%s] PASS: peer-to-peer/relay data exchanged with %u\n", role, other);
 
+	/* Exercise binary game traffic on both virtual ports with no UDP server. */
+	if (!relay[0]) {
+		netadr_t peer;
+		char address[40];
+		snprintf(address, sizeof(address), "live:%u", other);
+		if (!NET_StringToAdr(address, &peer, 0))
+			return 1;
+		netsrc_t side = is_host ? NS_SERVER : NS_CLIENT;
+		peer.port = is_host ? LIVE_VPORT_CLIENT : LIVE_VPORT_SERVER;
+		unsigned received = 0;
+		for (int tick = 0; tick < 140; tick++) {
+			unsigned char packet[1200];
+			for (size_t i = 0; i < sizeof(packet); i++)
+				packet[i] = (unsigned char)(tick + i);
+			if (tick < 120)
+				Live_SendGame(side, packet, sizeof(packet), &peer);
+			pump(0.01);
+			netadr_t from;
+			size_t n;
+			while ((n = Live_GetGame(side, packet, sizeof(packet), &from))) {
+				if (n != sizeof(packet) || from.type != NA_LIVE || memcmp(from.ip, peer.ip, 4))
+					return 1;
+				for (size_t i = 1; i < n; i++)
+					if (packet[i] != (unsigned char)(packet[0] + i))
+						return 1;
+				received++;
+			}
+		}
+		printf("[%s] SpacetimeDB delivered %u/120 game packets of 1200 bytes\n", role, received);
+		if (received < 110 || received > 120)
+			return 1;
+	}
+
 	/* Report on unrecorded cabinet match -> must NOT bump wins */
 	if (is_host) {
 		live_seat_report_t sr[2] = {
