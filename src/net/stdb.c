@@ -1,8 +1,10 @@
 /* Bulwark engine - SpacetimeDB WebSocket + HTTP client for Bulwark Live and
  * the Stiletto Online Hub (v1.json.spacetimedb).
  *
- * Uses a self-contained non-blocking RFC 6455 WebSocket client for ws:// and
- * dynamically loaded libcurl (CURLWS_*) for wss://, matching src/net/http.c.
+ * Uses a self-contained non-blocking RFC 6455 WebSocket client. For wss:// the
+ * same client runs over a TLS stream from dynamically loaded libcurl
+ * (CURLOPT_CONNECT_ONLY + curl_easy_send/recv, any libcurl since 7.18), so it
+ * doesn't need a libcurl built with WebSocket support (Ubuntu 24.04's isn't).
  * Private procedures (state, card, list_playlists, station_connect) run over
  * HTTP_Request with the saved bearer token. Original code, ISC licence. */
 #include "stdb.h"
@@ -33,27 +35,14 @@
 #define WS_SEND_CAP (64 * 1024)
 #define MAX_PENDING_HTTP 8
 
-/* libcurl WebSocket constants (libcurl >= 7.86) */
+/* libcurl constants for a raw TLS stream (CONNECT_ONLY) */
 #define BW_CURLOPT_URL 10002
-#define BW_CURLOPT_HTTPHEADER 10023
 #define BW_CURLOPT_CONNECT_ONLY 141
 #define BW_CURLOPT_NOSIGNAL 99
-#define BW_CURLWS_TEXT (1 << 0)
-#define BW_CURLWS_BINARY (1 << 1)
-#define BW_CURLWS_CONT (1 << 2)
-#define BW_CURLWS_CLOSE (1 << 3)
-#define BW_CURLWS_PING (1 << 4)
-#define BW_CURLWS_PONG (1 << 6)
+#define BW_CURLOPT_CONNECTTIMEOUT 78
+#define BW_CURLOPT_ERRORBUFFER 10010
 #define BW_CURLE_OK 0
 #define BW_CURLE_AGAIN 81
-
-struct bw_curl_ws_frame {
-	int age;
-	int flags;
-	int64_t offset;
-	int64_t bytesleft;
-	size_t len;
-};
 
 static struct {
 	bool tried, ok;
@@ -61,10 +50,8 @@ static struct {
 	int (*easy_setopt)(void *, int, ...);
 	int (*easy_perform)(void *);
 	void (*easy_cleanup)(void *);
-	void *(*slist_append)(void *, const char *);
-	void (*slist_free_all)(void *);
-	int (*ws_recv)(void *, void *, size_t, size_t *, const struct bw_curl_ws_frame **);
-	int (*ws_send)(void *, const void *, size_t, size_t *, int64_t, unsigned int);
+	int (*easy_recv)(void *, void *, size_t, size_t *);
+	int (*easy_send)(void *, const void *, size_t, size_t *);
 } curlws;
 
 static bool load_curl_ws(void)
@@ -83,12 +70,10 @@ static bool load_curl_ws(void)
 	*(void **)&curlws.easy_setopt = dlsym(lib, "curl_easy_setopt");
 	*(void **)&curlws.easy_perform = dlsym(lib, "curl_easy_perform");
 	*(void **)&curlws.easy_cleanup = dlsym(lib, "curl_easy_cleanup");
-	*(void **)&curlws.slist_append = dlsym(lib, "curl_slist_append");
-	*(void **)&curlws.slist_free_all = dlsym(lib, "curl_slist_free_all");
-	*(void **)&curlws.ws_recv = dlsym(lib, "curl_ws_recv");
-	*(void **)&curlws.ws_send = dlsym(lib, "curl_ws_send");
+	*(void **)&curlws.easy_recv = dlsym(lib, "curl_easy_recv");
+	*(void **)&curlws.easy_send = dlsym(lib, "curl_easy_send");
 	curlws.ok = curlws.easy_init && curlws.easy_setopt && curlws.easy_perform && curlws.easy_cleanup &&
-	            curlws.slist_append && curlws.slist_free_all && curlws.ws_recv && curlws.ws_send;
+	            curlws.easy_recv && curlws.easy_send;
 	return curlws.ok;
 }
 
@@ -141,8 +126,7 @@ static struct {
 	int ws_state;
 	bool use_tls;
 	int sock;
-	void *curl;
-	void *curl_hdrs;
+	void *curl; /* the TLS stream for wss:// */
 
 	char ws_key[32];
 	uint8_t rx[WS_RECV_CAP];
@@ -196,10 +180,34 @@ static double now_s(void) { return Sys_Seconds(); }
 
 /* --- identity file ---------------------------------------------------------- */
 
+/* One identity per server: a token one SpacetimeDB issued is refused by
+ * another (Maincloud vs a local test server), and the upgrade then fails. */
+static char loaded_for[256];
+
+static bool identity_path(char *path, size_t size)
+{
+	char name[300] = "stdb_identity.txt";
+	const char *u = live_stdb_url ? live_stdb_url->string : "";
+	const char *h = strstr(u, "://");
+	h = h ? h + 3 : u;
+	if (*h && !strstr(h, "maincloud.spacetimedb.com")) {
+		size_t n = (size_t)snprintf(name, sizeof(name), "stdb_identity_");
+		for (; *h && *h != '/' && n + 5 < sizeof(name); h++)
+			name[n++] = isalnum((unsigned char)*h) ? *h : '_';
+		memcpy(name + n, ".txt", 5);
+	}
+	return FS_WritePath(name, path, size);
+}
+
 static void load_identity(void)
 {
 	char path[1024];
-	if (!FS_WritePath("stdb_identity.txt", path, sizeof(path)))
+	const char *u = live_stdb_url ? live_stdb_url->string : "";
+	if (!strcmp(loaded_for, u))
+		return;
+	Str_Copy(loaded_for, u, sizeof(loaded_for));
+	S.identity[0] = S.token[0] = 0;
+	if (!identity_path(path, sizeof(path)))
 		return;
 	FILE *f = fopen(path, "r");
 	if (!f)
@@ -220,7 +228,7 @@ static void load_identity(void)
 static void save_identity(void)
 {
 	char path[1024];
-	if (!S.identity[0] || !S.token[0] || !FS_WritePath("stdb_identity.txt", path, sizeof(path)))
+	if (!S.identity[0] || !S.token[0] || !identity_path(path, sizeof(path)))
 		return;
 	FS_CreatePath(path);
 	FILE *f = fopen(path, "w");
@@ -301,10 +309,6 @@ static void ws_close_transport(void)
 		curlws.easy_cleanup(S.curl);
 		S.curl = NULL;
 	}
-	if (S.curl_hdrs) {
-		curlws.slist_free_all(S.curl_hdrs);
-		S.curl_hdrs = NULL;
-	}
 	S.ws_state = WS_OFF;
 	S.subscribed = false;
 	S.registered = false;
@@ -325,11 +329,47 @@ static bool ws_queue_raw(const void *data, size_t len)
 	return true;
 }
 
+/* The byte stream under the WebSocket: a plain socket or libcurl's TLS. Both
+ * return -1 with errno EAGAIN when they would block, and 0 when closed. */
+static ssize_t t_send(const void *data, size_t len)
+{
+	if (!S.curl)
+		return send(S.sock, data, len, MSG_NOSIGNAL);
+	size_t n = 0;
+	int rc = curlws.easy_send(S.curl, data, len, &n);
+	if (rc == BW_CURLE_AGAIN) {
+		errno = EAGAIN;
+		return -1;
+	}
+	if (rc != BW_CURLE_OK) {
+		errno = EIO;
+		return -1;
+	}
+	return (ssize_t)n;
+}
+
+static ssize_t t_recv(void *buf, size_t len)
+{
+	if (!S.curl)
+		return recv(S.sock, buf, len, 0);
+	size_t n = 0;
+	int rc = curlws.easy_recv(S.curl, buf, len, &n);
+	if (rc == BW_CURLE_AGAIN) {
+		errno = EAGAIN;
+		return -1;
+	}
+	if (rc != BW_CURLE_OK) {
+		errno = EIO;
+		return -1;
+	}
+	return (ssize_t)n;
+}
+
 static void ws_flush_tx(void)
 {
-	if (S.use_tls || S.sock < 0 || !S.tx_len)
+	if ((S.sock < 0 && !S.curl) || !S.tx_len)
 		return;
-	ssize_t n = send(S.sock, S.tx, S.tx_len, MSG_NOSIGNAL);
+	ssize_t n = t_send(S.tx, S.tx_len);
 	if (n > 0) {
 		if ((size_t)n < S.tx_len)
 			memmove(S.tx, S.tx + n, S.tx_len - (size_t)n);
@@ -343,21 +383,6 @@ static bool ws_send_frame(uint8_t opcode, const void *payload, size_t len)
 {
 	if (S.ws_state != WS_OPEN)
 		return false;
-	if (S.use_tls) {
-		if (!S.curl)
-			return false;
-		unsigned int flags = opcode == 0x8 ? BW_CURLWS_CLOSE
-		                   : opcode == 0xA ? BW_CURLWS_PONG
-		                   : opcode == 0x9 ? BW_CURLWS_PING
-		                                   : BW_CURLWS_TEXT;
-		size_t sent = 0;
-		int rc = curlws.ws_send(S.curl, payload, len, &sent, 0, flags);
-		if (rc != BW_CURLE_OK && rc != BW_CURLE_AGAIN) {
-			ws_close_transport();
-			return false;
-		}
-		return true;
-	}
 	uint8_t hdr[14];
 	size_t hlen = 0;
 	hdr[hlen++] = (uint8_t)(0x80 | (opcode & 0x0f));
@@ -927,7 +952,15 @@ static void send_subscriptions(void)
 	S.subscribed = true;
 }
 
-bool STDB_CallReducer(const char *reducer, const char *args_json)
+static bool call_reducer(const char *reducer, const char *args_json, int flags);
+
+bool STDB_CallReducer(const char *reducer, const char *args_json) { return call_reducer(reducer, args_json, 0); }
+
+/* Flag 1 (NoSuccessNotify): no TransactionUpdate back for a call that worked,
+ * so a relayed game packet doesn't cost the sender a second download. */
+bool STDB_CallReducerQuiet(const char *reducer, const char *args_json) { return call_reducer(reducer, args_json, 1); }
+
+static bool call_reducer(const char *reducer, const char *args_json, int flags)
 {
 	if (S.ws_state != WS_OPEN || !reducer || !reducer[0])
 		return false;
@@ -936,7 +969,7 @@ bool STDB_CallReducer(const char *reducer, const char *args_json)
 	JSON_SetString(call, "reducer", reducer);
 	JSON_SetString(call, "args", args_json ? args_json : "[]");
 	JSON_SetNumber(call, "request_id", (double)(++S.req_id));
-	JSON_SetNumber(call, "flags", 0);
+	JSON_SetNumber(call, "flags", flags);
 	JSON_Set(root, "CallReducer", call);
 	strbuf_t sb = {0};
 	JSON_Write(&sb, root, -1);
@@ -1259,23 +1292,25 @@ static void ws_parse_frames(void)
 	}
 }
 
-static void ws_pump_plain(void)
+static void ws_pump(void)
 {
-	if (S.sock < 0)
+	if (S.sock < 0 && !S.curl)
 		return;
 	if (S.ws_state == WS_CONNECTING) {
-		struct pollfd pfd = {.fd = S.sock, .events = POLLOUT};
-		int prc = poll(&pfd, 1, 0);
-		if (prc == 0)
-			return;
-		int soerr = 0;
-		socklen_t slen = sizeof(soerr);
-		if (prc < 0 || getsockopt(S.sock, SOL_SOCKET, SO_ERROR, &soerr, &slen) != 0 || soerr != 0) {
-			if (soerr == EINPROGRESS || soerr == EAGAIN)
+		if (!S.curl) {
+			struct pollfd pfd = {.fd = S.sock, .events = POLLOUT};
+			int prc = poll(&pfd, 1, 0);
+			if (prc == 0)
 				return;
-			snprintf(S.last_err, sizeof(S.last_err), "connect failed: %s", strerror(soerr ? soerr : errno));
-			ws_close_transport();
-			return;
+			int soerr = 0;
+			socklen_t slen = sizeof(soerr);
+			if (prc < 0 || getsockopt(S.sock, SOL_SOCKET, SO_ERROR, &soerr, &slen) != 0 || soerr != 0) {
+				if (soerr == EINPROGRESS || soerr == EAGAIN)
+					return;
+				snprintf(S.last_err, sizeof(S.last_err), "connect failed: %s", strerror(soerr ? soerr : errno));
+				ws_close_transport();
+				return;
+			}
 		}
 		bool tls;
 		char host[256], base[256];
@@ -1296,7 +1331,7 @@ static void ws_pump_plain(void)
 
 		strbuf_t req = {0};
 		SB_Printf(&req,
-		          "GET %s/v1/database/%s/subscribe HTTP/1.1\r\n"
+		          "GET %s/v1/database/%s/subscribe?light=true HTTP/1.1\r\n"
 		          "Host: %s:%d\r\n"
 		          "Upgrade: websocket\r\n"
 		          "Connection: Upgrade\r\n"
@@ -1313,10 +1348,10 @@ static void ws_pump_plain(void)
 	}
 
 	ws_flush_tx();
-	for (int guard = 0; guard < 16 && S.sock >= 0; guard++) {
+	for (int guard = 0; guard < 16 && (S.sock >= 0 || S.curl); guard++) {
 		if (S.rx_len >= sizeof(S.rx) - 1)
 			break;
-		ssize_t n = recv(S.sock, S.rx + S.rx_len, sizeof(S.rx) - 1 - S.rx_len, 0);
+		ssize_t n = t_recv(S.rx + S.rx_len, sizeof(S.rx) - 1 - S.rx_len);
 		if (n > 0) {
 			S.rx_len += (size_t)n;
 			S.rx[S.rx_len] = 0;
@@ -1335,7 +1370,13 @@ static void ws_pump_plain(void)
 		if (!hend)
 			return;
 		if (!strstr((char *)S.rx, " 101 ")) {
-			snprintf(S.last_err, sizeof(S.last_err), "SpacetimeDB WebSocket upgrade refused");
+			snprintf(S.last_err, sizeof(S.last_err), "SpacetimeDB WebSocket upgrade refused: %.60s", (char *)S.rx);
+			Con_Printf("^3stdb: %s\n", S.last_err);
+			/* a saved token this server doesn't accept: start over as a new identity */
+			if (S.token[0] && (strstr((char *)S.rx, " 401 ") || strstr((char *)S.rx, " 403 "))) {
+				S.token[0] = S.identity[0] = 0;
+				Con_Printf("stdb: the saved identity was refused; getting a new one\n");
+			}
 			ws_close_transport();
 			return;
 		}
@@ -1365,41 +1406,6 @@ static void ws_pump_plain(void)
 		ws_parse_frames();
 }
 
-static void ws_pump_tls(void)
-{
-	if (!S.curl || S.ws_state != WS_OPEN)
-		return;
-	char buf[16384];
-	for (int guard = 0; guard < 16 && S.curl; guard++) {
-		size_t got = 0;
-		const struct bw_curl_ws_frame *meta = NULL;
-		int rc = curlws.ws_recv(S.curl, buf, sizeof(buf), &got, &meta);
-		if (rc == BW_CURLE_AGAIN)
-			break;
-		if (rc != BW_CURLE_OK) {
-			ws_close_transport();
-			return;
-		}
-		if (!meta)
-			break;
-		if (meta->flags & BW_CURLWS_CLOSE) {
-			ws_close_transport();
-			return;
-		}
-		if (meta->flags & BW_CURLWS_PING) {
-			ws_send_frame(0xA, buf, got);
-			continue;
-		}
-		if (got)
-			SB_Append(&S.frag, buf, got);
-		if (meta->bytesleft == 0 && !(meta->flags & BW_CURLWS_CONT)) {
-			if (S.frag.data && S.frag.len)
-				handle_ws_message(S.frag.data);
-			SB_Free(&S.frag);
-		}
-	}
-}
-
 /* --- public lifecycle ------------------------------------------------------- */
 
 void STDB_Connect(void)
@@ -1417,39 +1423,37 @@ void STDB_Connect(void)
 	}
 	S.use_tls = tls;
 	S.last_err[0] = 0;
+	load_identity();
 
 	if (tls) {
 		if (!load_curl_ws()) {
-			Str_Copy(S.last_err, "wss:// needs libcurl with WebSocket support", sizeof(S.last_err));
+			Str_Copy(S.last_err, "wss:// needs libcurl", sizeof(S.last_err));
 			Con_Printf("^3stdb: %s\n", S.last_err);
+			S.next_reconnect = now_s() + 10.0;
 			return;
 		}
-		char url[768];
-		snprintf(url, sizeof(url), "wss://%s:%d%s/v1/database/%s/subscribe", host, port, base, live_stdb_db->string);
+		/* A raw TLS stream to host:port; the WebSocket upgrade then goes over
+		 * it exactly as for ws://. libcurl honours https_proxy here. */
+		char url[600], cerr[256] = "";
+		snprintf(url, sizeof(url), "https://%s:%d/", host, port);
 		S.curl = curlws.easy_init();
 		if (!S.curl)
 			return;
-		S.curl_hdrs = curlws.slist_append(NULL, "Sec-WebSocket-Protocol: v1.json.spacetimedb");
-		if (S.token[0]) {
-			char auth[1200];
-			snprintf(auth, sizeof(auth), "Authorization: Bearer %s", S.token);
-			S.curl_hdrs = curlws.slist_append(S.curl_hdrs, auth);
-		}
 		curlws.easy_setopt(S.curl, BW_CURLOPT_URL, url);
-		curlws.easy_setopt(S.curl, BW_CURLOPT_HTTPHEADER, S.curl_hdrs);
-		curlws.easy_setopt(S.curl, BW_CURLOPT_CONNECT_ONLY, 2L);
+		curlws.easy_setopt(S.curl, BW_CURLOPT_CONNECT_ONLY, 1L);
 		curlws.easy_setopt(S.curl, BW_CURLOPT_NOSIGNAL, 1L);
+		curlws.easy_setopt(S.curl, BW_CURLOPT_CONNECTTIMEOUT, 10L);
+		curlws.easy_setopt(S.curl, BW_CURLOPT_ERRORBUFFER, cerr);
 		int rc = curlws.easy_perform(S.curl);
+		curlws.easy_setopt(S.curl, BW_CURLOPT_ERRORBUFFER, (char *)NULL);
 		if (rc != BW_CURLE_OK) {
-			snprintf(S.last_err, sizeof(S.last_err), "wss connect failed (%d)", rc);
+			snprintf(S.last_err, sizeof(S.last_err), "wss connect failed (%d) %.120s", rc, cerr);
+			Con_Printf("^3stdb: %s\n", S.last_err);
 			ws_close_transport();
+			S.next_reconnect = now_s() + 2.0;
 			return;
 		}
-		S.ws_state = WS_OPEN;
-		Con_Printf("stdb: connected (wss) to %s (%s)\n", live_stdb_url->string, live_stdb_db->string);
-		send_subscriptions();
-		if (Live_RelayReady())
-			send_hello_reducer();
+		S.ws_state = WS_CONNECTING;
 		return;
 	}
 
@@ -1514,10 +1518,7 @@ void STDB_Frame(void)
 		}
 		return;
 	}
-	if (S.use_tls)
-		ws_pump_tls();
-	else
-		ws_pump_plain();
+	ws_pump();
 
 	if (S.ws_state == WS_OFF) {
 		S.next_reconnect = t + 1.0;
@@ -1736,7 +1737,6 @@ void STDB_Init(void)
 	live_stdb_url = Cvar_Get("live_stdb_url", "", CVAR_ARCHIVE,
 	                         "SpacetimeDB server URL for Bulwark Live & Online Hub (e.g. http://127.0.0.1:3000)");
 	live_stdb_db = Cvar_Get("live_stdb_db", "bwlive", CVAR_ARCHIVE, "SpacetimeDB database name for Bulwark Live");
-	load_identity();
 	Cmd_AddD("stdb_connect", STDB_Connect_f, "Connect to a SpacetimeDB Bulwark Live instance: stdb_connect [url] [db]");
 	Cmd_AddD("stdb_disconnect", STDB_Disconnect_f, "Disconnect from SpacetimeDB");
 	Cmd_AddD("stdb_status", STDB_Status_f, "Show SpacetimeDB connection and cached hub table counts");

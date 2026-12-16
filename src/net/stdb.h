@@ -155,6 +155,7 @@ void STDB_Disconnect(void);
 
 /* Calls a SpacetimeDB reducer over the active WebSocket (args_json must be a JSON array or object string). */
 bool STDB_CallReducer(const char *reducer, const char *args_json);
+bool STDB_CallReducerQuiet(const char *reducer, const char *args_json);
 
 /* Updates room / club SQL subscriptions on the WebSocket. */
 void STDB_SetRoomSub(uint64_t room_id);

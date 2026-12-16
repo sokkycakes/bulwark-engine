@@ -286,6 +286,8 @@ if(NOT BULWARK_CONSOLE AND NOT BULWARK_WEB)
 	endif()
 	add_executable(stdbtest tests/live/stdbtest.c)
 	target_link_libraries(stdbtest bwnet)
+	add_executable(stdbbench tests/live/stdbbench.c)
+	target_link_libraries(stdbbench bwnet)
 	add_test(NAME scene COMMAND scenetest ${CMAKE_SOURCE_DIR}/tests/scene)
 
 	add_executable(ftewtest tests/ftew/ftewtest.c src/server/bspfile.c src/server/bsp_source.c src/server/bsp_props.c)

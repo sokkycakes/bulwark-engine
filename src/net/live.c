@@ -658,7 +658,7 @@ static bool send_stdb_packet(uint32_t id, uint8_t src, uint8_t dst, const void *
 		args[n++] = digits[b & 15];
 	}
 	memcpy(args + n, "\"]", 3);
-	return STDB_CallReducer("relay_send", args);
+	return STDB_CallReducerQuiet("relay_send", args);
 }
 
 static bool send_peer(uint32_t id, uint8_t srcport, uint8_t dstport, const void *data, size_t len)
@@ -1345,9 +1345,17 @@ void Live_StdbRoute(uint32_t id)
 {
 	if (!Live_StdbRelay())
 		return;
+	bool first = id && (!L.connected || id != L.id);
 	L.id = id;
 	L.connected = id != 0;
 	update_state();
+	if (first) {
+		Con_Printf("live: connected as %u through SpacetimeDB\n", id);
+		if (live_onconnect->string[0]) {
+			Cbuf_AddText(live_onconnect->string);
+			Cbuf_AddText("\n");
+		}
+	}
 }
 
 bool Live_RelayReady(void) { return L.connected && L.id != 0; }
