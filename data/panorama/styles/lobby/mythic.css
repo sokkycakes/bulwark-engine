@@ -1,0 +1,239 @@
+/* Bulwark lobby template, Halo 3 style (layout/lobby/mythic.xml). ISC, see
+   LICENSE. Positions are in the 1152 x 640 canvas. */
+
+.my-channel {
+	x: 79px;
+	y: -40px;
+	width: 463px;
+	height: 720px;
+	background-color: var(--lk-channel);
+	border-left: 1px solid #39404c;
+	border-right: 1px solid #39404c;
+}
+.my-title {
+	x: 88px;
+	y: 41px;
+	font-family: var(--lk-head);
+	font-size: 30px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	color: var(--lk-title);
+}
+.my-row {
+	x: 79px;
+	width: 463px;
+	height: 25px;
+	flow-children: right;
+	padding-left: 8px;
+}
+.my-row .lk-t {
+	vertical-align: top;
+	margin-top: 3px;
+	font-size: 15px;
+	color: var(--lk-row);
+	letter-spacing: 0.4px;
+}
+.my-row .my-label {
+	font-family: var(--lk-sub);
+	font-size: 16px;
+	margin-top: 6px;
+	margin-right: 6px;
+	color: #c4ccd8;
+}
+.my-row.focused {
+	background-color: var(--lk-focus);
+}
+.my-row.focused .lk-t {
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.my-row.focused .my-label {
+	font-weight: normal;
+}
+.my-row.disabled .lk-t {
+	opacity: 0.25;
+}
+.my-leader {
+	x: 88px;
+	y: 197px;
+	color: var(--lk-leader);
+}
+.my-status {
+	x: 89px;
+	y: 227px;
+	width: 448px;
+	color: #8fa4c2;
+}
+.my-map {
+	x: 79px;
+	y: 346px;
+	width: 463px;
+	height: 152px;
+}
+.my-gt-icon {
+	x: 90px;
+	y: 356px;
+	width: 130px;
+	height: 130px;
+}
+.my-summary {
+	x: 89px;
+	y: 503px;
+	font-size: 15px;
+	color: #8fa4c2;
+}
+.my-stats {
+	x: 88px;
+	y: 551px;
+	opacity: 0.45;
+}
+.my-hints {
+	x: 88px;
+	y: 576px;
+}
+.my-team-hint {
+	x: 780px;
+	y: 578px;
+	width: 238px;
+	flow-children: right;
+}
+.my-team-hint .lk-t {
+	font-size: 13px;
+	color: var(--lk-hints);
+	vertical-align: center;
+	margin-right: 4px;
+}
+
+/* --- roster: 16 rows, 32 apart, right edge anchored --------------------------- */
+.my-count {
+	x: 846px;
+	y: 40px;
+	color: var(--lk-count);
+}
+.my-slot {
+	x: 807px;
+	width: 286px;
+	height: 30px;
+	background-color: #ffffff14;
+	transition-property: height, transform, background-color;
+	transition-duration: 0.12s;
+}
+.my-slot-team {
+	width: 6px;
+	height: 100%;
+}
+.my-slot-emb {
+	x: 4px;
+	y: 2px;
+	width: 26px;
+	height: 26px;
+}
+.my-slot-name {
+	x: 38px;
+	y: 6px;
+	font-size: 15px;
+}
+.my-slot-tag {
+	x: 45px;
+	y: 23px;
+	font-size: 11px;
+	color: #2d3440;
+	visibility: collapse;
+}
+.my-slot-lv {
+	x: 236px;
+	y: 4px;
+	width: 20px;
+	height: 22px;
+}
+.my-slot-xp {
+	x: 262px;
+	y: 3px;
+	width: 17px;
+	height: 24px;
+}
+/* focus: the row grows to 44 px about its middle, the emblem and rank grow,
+   the service tag shows */
+.my-slot.focused {
+	height: 44px;
+	transform: translateY( -12px );
+	background-color: var(--lk-focus);
+}
+.my-slot.focused .my-slot-name {
+	x: 45px;
+	y: 3px;
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.my-slot.focused .my-slot-tag {
+	visibility: visible;
+}
+.my-slot.focused .my-slot-emb {
+	x: 9px;
+	y: 6px;
+	width: 32px;
+	height: 32px;
+}
+.my-slot.focused .my-slot-lv {
+	x: 229px;
+	y: 6px;
+	width: 30px;
+	height: 32px;
+}
+.my-slot.focused .my-slot-xp {
+	visibility: collapse;
+}
+/* team change: the bar shows the team you would move to, and pulses */
+.my-slot.changing .my-slot-team {
+	animation-name: my-pulse;
+	animation-duration: 0.6s;
+	animation-iteration-count: infinite;
+}
+@keyframes my-pulse {
+	0% { opacity: 1; }
+	50% { opacity: 0.35; }
+	100% { opacity: 1; }
+}
+.my-party-bar {
+	x: 1093px;
+	width: 5px;
+	background-color: var(--lk-focus);
+}
+.my-looking {
+	x: 845px;
+	font-size: 15px;
+	color: #ffffff80;
+}
+.my-looking-ring {
+	x: 814px;
+	width: 20px;
+	height: 20px;
+	border: 2px solid #6c7686;
+	border-radius: 10px;
+}
+
+/* --- selection screens (pregame_selection): a second channel slides in ------ */
+.my-select-row {
+	x: 79px;
+	width: 463px;
+	height: 26px;
+	padding-left: 8px;
+}
+.my-select-row .lk-t {
+	vertical-align: center;
+	font-size: 15px;
+	color: var(--lk-row);
+}
+.my-select-row.focused {
+	background-color: var(--lk-focus);
+}
+.my-select-row.focused .lk-t {
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.my-select-help {
+	x: 89px;
+	y: 360px;
+	width: 448px;
+	color: #8fa4c2;
+}

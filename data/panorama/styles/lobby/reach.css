@@ -1,0 +1,276 @@
+/* Bulwark lobby template, Reach style (layout/lobby/reach.xml, combined.xml).
+   ISC, see LICENSE. Positions are in the 1280 x 720 stage. */
+
+/* --- left data block: slides out to x-610 and fades over 600 ms when the
+   roster takes focus or a picker opens, back in over 400 ms (Reach
+   datablock_slide_out / datablock_slide_in) */
+.rc-block {
+	width: 660px;
+	height: 720px;
+	overflow: noclip;
+	transform: translateX( 0px );
+	opacity: 1;
+	transition-property: transform, opacity;
+	transition-duration: 0.4s;
+	transition-timing-function: cubic-bezier( 0.16, 0.84, 0.44, 1 );
+}
+.rc-block.lk-out {
+	transform: translateX( -610px );
+	opacity: 0;
+	transition-duration: 0.6s;
+	transition-timing-function: cubic-bezier( 0.55, 0, 0.85, 0.16 );
+}
+.rc-map {
+	x: 208px;
+	y: 39px;
+	width: 430px;
+	height: 177px;
+	border: 1px solid #cfd5de;
+}
+.rc-progress {
+	x: 208px;
+	y: 206px;
+	width: 430px;
+	height: 10px;
+	background-color: #3a414c;
+}
+.rc-progress-fill {
+	height: 10px;
+	background-color: #7d8796;
+	opacity: 0.5;
+}
+.rc-title {
+	x: 214px;
+	y: 222px;
+	font-family: var(--lk-head);
+	font-size: 38px;
+	font-weight: bold;
+	letter-spacing: 2px;
+	color: #f1f4f8;
+}
+.rc-breadcrumb {
+	x: 172px;
+	y: 300px;
+	font-size: 15px;
+	letter-spacing: 2px;
+	color: #ffffff73;
+	transform-origin: 0% 0%;
+	transform: rotateZ( 90deg );
+}
+.rc-privacy {
+	x: 216px;
+	y: 299px;
+	font-size: 13px;
+	color: #aeb7c4;
+}
+.rc-status {
+	x: 216px;
+	y: 386px;
+	color: #e8ecf2;
+}
+.rc-countdown {
+	x: 536px;
+	y: 352px;
+	width: 101px;
+	text-align: right;
+	font-size: 46px;
+	color: #e8ecf2;
+}
+.rc-rule {
+	x: 214px;
+	y: 421px;
+	width: 433px;
+	height: 1px;
+	background-color: #ffffff33;
+}
+.rc-row {
+	x: 214px;
+	width: 433px;
+	height: 28px;
+	padding-left: 8px;
+	padding-right: 10px;
+}
+.rc-row .lk-t {
+	vertical-align: center;
+	font-size: 16px;
+	color: var(--lk-row);
+}
+.rc-row .rc-label {
+	font-family: var(--lk-sub);
+	horizontal-align: left;
+	vertical-align: top;
+	margin-top: 9px;
+}
+.rc-row .rc-value {
+	horizontal-align: right;
+	opacity: 0.85;
+}
+.rc-row.focused {
+	background-color: var(--lk-focus);
+}
+.rc-row.focused .lk-t {
+	color: var(--lk-on-focus);
+}
+.rc-help {
+	x: 216px;
+	y: 579px;
+	width: 399px;
+	font-size: 13px;
+	color: #aeb7c4;
+}
+.rc-hints {
+	x: 216px;
+	y: 663px;
+}
+
+/* --- roster: parked at x 735, slides to x 365 when focused ------------------- */
+.rc-roster {
+	x: 799px;
+	width: 330px;
+	height: 720px;
+	overflow: noclip;
+	transform: translateX( 0px );
+	transition-property: transform;
+	transition-duration: 0.4s;
+	transition-timing-function: cubic-bezier( 0.16, 0.84, 0.44, 1 );
+}
+.roster-focus .rc-roster {
+	transform: translateX( -434px );
+}
+.rc-header {
+	y: 35px;
+	width: 325px;
+	height: 33px;
+	background-color: #0a0a0ae0;
+	padding-left: 37px;
+	padding-right: 10px;
+}
+.rc-header .lk-t {
+	vertical-align: center;
+}
+.rc-header-count {
+	horizontal-align: right;
+}
+.rc-slot {
+	x: 30px;
+	width: 292px;
+	height: 26px;
+	background-color: #ffffff1a;
+}
+.rc-slot.open {
+	background-color: #00000000;
+	border: 1px solid #ffffff2e;
+}
+.rc-slot-rank {
+	x: 6px;
+	y: 2px;
+	width: 22px;
+	height: 22px;
+}
+.rc-slot-emb {
+	x: 262px;
+	y: 2px;
+	width: 22px;
+	height: 22px;
+}
+.rc-slot-name {
+	x: 38px;
+	vertical-align: center;
+	font-size: 15px;
+	color: #e6eaf0;
+}
+.rc-slot.open .rc-slot-name {
+	font-size: 13px;
+	color: #ffffff59;
+}
+.rc-slot.focused {
+	background-color: var(--lk-focus);
+}
+.rc-slot.focused .rc-slot-name {
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.rc-bracket {
+	x: 2px;
+	width: 4px;
+	background-color: var(--lk-focus);
+}
+
+/* the details column fades in beside the roster while it has focus */
+.rc-details {
+	x: 707px;
+	width: 573px;
+	height: 720px;
+	opacity: 0;
+	transform: translateX( 40px );
+	transition-property: opacity, transform;
+	transition-duration: 0.4s;
+	transition-timing-function: ease-out;
+}
+.roster-focus .rc-details {
+	opacity: 1;
+	transform: translateX( 0px );
+}
+.rc-d-name {
+	x: 14px;
+	y: 46px;
+	font-family: var(--lk-head);
+	font-size: 22px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	color: #f1f4f8;
+}
+.rc-d-sub {
+	x: 14px;
+	y: 78px;
+	font-size: 13px;
+	color: #aeb7c4;
+}
+.rc-d-key {
+	x: 10px;
+	font-size: 12px;
+	color: #aeb7c4;
+}
+.rc-d-val {
+	x: 10px;
+	font-size: 15px;
+	color: #e8ecf2;
+}
+
+/* --- pickers: Reach's select screens, sliding in where the data block was --- */
+.rc-picker {
+	width: 660px;
+	height: 720px;
+	overflow: noclip;
+	transform: translateX( 0px );
+	opacity: 1;
+	transition-property: transform, opacity;
+	transition-duration: 0.4s;
+	transition-delay: 0.2s;
+	transition-timing-function: cubic-bezier( 0.16, 0.84, 0.44, 1 );
+}
+.rc-picker.lk-out {
+	transform: translateX( -610px );
+	opacity: 0;
+	transition-delay: 0s;
+}
+.rc-pick-crumb {
+	x: 216px;
+	y: 196px;
+	font-size: 13px;
+	letter-spacing: 2px;
+	color: #ffffff73;
+}
+.rc-skull-cell {
+	width: 64px;
+	height: 64px;
+	border: 2px solid #ffffff33;
+	border-radius: 24px 24px 18px 18px;
+	background-color: #ffffff14;
+}
+.rc-skull-cell.on {
+	background-color: #c9d2df;
+}
+.rc-skull-cell.focused {
+	border: 2px solid #ffffff;
+}

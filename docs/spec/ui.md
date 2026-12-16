@@ -164,6 +164,13 @@ look like Qt's Fusion and QtCurve styles; see
 `tools/gtkref/gtkrc2panorama.py` turns any Murrine gtkrc into a variant; see
 [ui-gtk-themes.md](ui-gtk-themes.md).
 
+## Lobby template
+
+`layout/lobby/` holds party lobbies in the Halo 3, ODST and Reach styles
+(flyouts, select screens, roster focus, team change, countdown) on a shared
+kit, `scripts/lobby/lobby-kit.js`; see
+[ui-lobby-template.md](ui-lobby-template.md).
+
 ## Not done yet
 
 Hit-testing ignores transforms, so a scaled panel is clicked where it would
