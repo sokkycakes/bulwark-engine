@@ -1,0 +1,237 @@
+/* Bulwark lobby template: shared tokens and parts (docs/spec/ui-lobby-template.md).
+   ISC, see LICENSE.
+
+   Colours are the lobby mockup palette. Fonts come in three roles; each
+   lists the face the mockups were tested with first and a shipped stand-in
+   after it, so registering the first (lobby/fonts.cfg does, when the files
+   are there) switches the look without editing the styles:
+
+     --lk-head  screen titles       Akzidenz-Grotesk BE Ex (private) -> Liberation Sans
+     --lk-sub   row labels ("SKULLS:")  hooge 05_57 (8 px pixel font, drawn at 16 px)
+     --lk-body  everything else      Arial (private) -> Liberation Sans (same metrics)
+
+   Panorama draws TrueType text through gdifont, the way Windows GDI does
+   (ui_gdifont 1); a CFF .otf such as Akzidenz stays on FreeType, so titles
+   are smooth and the rest is GDI text. */
+
+.LobbyKit {
+	--lk-head: "Akzidenz-Grotesk BE Ex", "Liberation Sans", sans-serif;
+	--lk-sub: "hooge 05_57", "Liberation Sans", sans-serif;
+	--lk-body: "Arial", "Liberation Sans", sans-serif;
+
+	--lk-stage: #20252e;
+	--lk-channel: #0a0e14b8;
+	--lk-card: #ffffff0f;
+	--lk-card-empty: #00000073;
+	--lk-grey: #b2b8c0;
+	--lk-dark: #00000099;
+	--lk-band: #141a22eb;
+	--lk-scrim: #00000059;
+	--lk-ph: #3a4049;
+	--lk-ph-alt: #2f3540;
+	--lk-ph-edge: #59606c;
+	--lk-text: #d9dde4;
+	--lk-title: #e6ecf7;
+	--lk-row: #9aa6b8;
+	--lk-label: #757575;
+	--lk-count: #b8c2d0;
+	--lk-status: #8fb2d6;
+	--lk-help: #a9c4e0;
+	--lk-hints: #c3c9d3;
+	--lk-muted: #8a93a1;
+	--lk-on-light: #1a1e24;
+	--lk-on-light-body: #1f2a36;
+	--lk-on-focus: #141820;
+	--lk-value-green: #7d9a86;
+	--lk-label-blue: #76a1d3;
+	--lk-focus: #c9d2df;
+	--lk-focus-card: #e1e7f0e6;
+	--lk-focus-edge: #e8edf5;
+	--lk-edge: #5a6170;
+	--lk-edge-empty: #4b5260;
+	--lk-focus-bar: #121419;
+	--lk-leader: #d08a50;
+	--lk-talking: #9fd36a;
+	--lk-skull-on: #e8ecf1;
+	--lk-skull-off: #8a919b;
+	--lk-skull-focus: #c0392b;
+	--lk-slider-taken: #4d5663;
+	--lk-slider-field: #f0f3f7f2;
+	--lk-accent: #f2c94c;
+
+	width: 100%;
+	height: 100%;
+	overflow: noclip;
+	font-family: var(--lk-body);
+	color: var(--lk-text);
+}
+
+/* the 1280 x 720 stage (Reach's space); Halo 3 and ODST lay out in the
+   1152 x 640 title-safe canvas inside it */
+.lk-stage {
+	width: 1280px;
+	height: 720px;
+	horizontal-align: center;
+	vertical-align: center;
+	overflow: clip;
+	background-color: var(--lk-stage);
+}
+.lk-canvas {
+	x: 64px;
+	y: 40px;
+	width: 1152px;
+	height: 640px;
+	overflow: noclip;
+}
+.lk-layer {
+	width: 1152px;
+	height: 640px;
+	overflow: noclip;
+}
+.lk-fill {
+	width: 100%;
+	height: 100%;
+}
+.lk-hidden {
+	visibility: collapse;
+}
+
+/* text */
+.lk-t {
+	white-space: nowrap;
+	text-overflow: noclip;
+	font-family: var(--lk-body);
+	font-size: 14px;
+	color: var(--lk-text);
+}
+.lk-wrap {
+	white-space: normal;
+	line-height: 19px;
+}
+.lk-head {
+	font-family: var(--lk-head);
+	font-weight: bold;
+	letter-spacing: 1px;
+}
+.lk-sub {
+	font-family: var(--lk-sub);
+	font-size: 16px;
+	font-weight: normal;
+}
+.lk-bold {
+	font-weight: bold;
+}
+
+/* image stand-ins: a game puts its own picture in with background-image */
+.lk-ph {
+	background-color: var(--lk-ph-alt);
+	border: 1px solid var(--lk-ph-edge);
+}
+.lk-ph-text {
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 10px;
+	letter-spacing: 1px;
+	color: var(--lk-muted);
+}
+
+/* button-key legends */
+.lk-hints {
+	flow-children: right;
+	height: 20px;
+}
+.lk-hint {
+	flow-children: right;
+	height: 20px;
+	margin-right: 16px;
+}
+.lk-glyph {
+	width: 18px;
+	height: 18px;
+	margin-right: 4px;
+	vertical-align: center;
+}
+.lk-glyph-text {
+	font-size: 11px;
+	font-weight: bold;
+	margin-right: 4px;
+	vertical-align: center;
+}
+.lk-hint-text {
+	font-size: 13px;
+	color: var(--lk-hints);
+	vertical-align: center;
+}
+
+/* a confirm on a disabled row */
+.shake {
+	animation-name: lk-shake;
+	animation-duration: 0.2s;
+	animation-timing-function: ease-out;
+}
+@keyframes lk-shake {
+	0% { transform: translateX( 0px ); }
+	33% { transform: translateX( -6px ); }
+	66% { transform: translateX( 6px ); }
+	100% { transform: translateX( 0px ); }
+}
+
+/* screen-enter: the left column slides in from x-540 (Halo 3 lobby wacd:
+   hold 333 ms, move 333 ms), extras fade in over 250 ms */
+.lk-slide {
+	transform: translateX( 0px );
+	opacity: 1;
+	transition-property: transform, opacity;
+	transition-duration: 0.333s;
+	transition-delay: 0.333s;
+	transition-timing-function: cubic-bezier( 0.16, 0.84, 0.44, 1 );
+}
+.lk-slide.lk-out {
+	transform: translateX( -540px );
+	opacity: 0;
+	transition-delay: 0s;
+	transition-timing-function: cubic-bezier( 0.55, 0, 0.85, 0.16 );
+}
+.lk-fade {
+	opacity: 1;
+	transition-property: opacity;
+	transition-duration: 0.25s;
+	transition-timing-function: linear;
+}
+.lk-fade.lk-out {
+	opacity: 0;
+}
+
+/* a message band across the screen (STARTING GAME, notices) */
+.lk-band {
+	x: 0px;
+	y: 250px;
+	width: 1280px;
+	height: 150px;
+	background-color: var(--lk-band);
+	opacity: 1;
+	transition-property: opacity;
+	transition-duration: 0.2s;
+}
+.lk-band.lk-out {
+	opacity: 0;
+}
+.lk-band-title {
+	x: 380px;
+	y: 22px;
+	font-family: var(--lk-head);
+	font-size: 30px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	color: var(--lk-title);
+}
+.lk-band-body {
+	x: 380px;
+	y: 70px;
+	width: 520px;
+	color: var(--lk-help);
+}
+.lk-band-hints {
+	x: 380px;
+	y: 118px;
+}

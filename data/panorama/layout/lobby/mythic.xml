@@ -1,0 +1,21 @@
+<!--
+	Bulwark lobby template, Halo 3 style: custom games party lobby with
+	selection screens, roster focus and team change. Open with
+	`exec panorama/lobby-mythic.cfg`. Built by scripts/lobby/lobby-mythic.js from the kit in lobby-kit.js; see
+	docs/spec/ui-lobby-template.md. ISC, see LICENSE.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/lobby/lobby-kit.css" />
+		<include src="file://{resources}/styles/lobby/mythic.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/lobby/lobby-kit.js" />
+		<include src="file://{resources}/scripts/lobby/lobby-mythic.js" />
+	</scripts>
+	<Panel id="LobbyPage" class="LobbyKit" hittest="false" bwdesignheight="720">
+		<Panel id="Stage" class="lk-stage" hittest="false">
+			<Panel id="Canvas" class="lk-canvas" hittest="false" />
+		</Panel>
+	</Panel>
+</root>
