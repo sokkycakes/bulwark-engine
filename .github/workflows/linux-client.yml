@@ -2,8 +2,9 @@ name: Linux client
 
 # Builds the windowed SDL2 client (bin/bulwark) for Linux x86-64, checks that
 # it opens a window and quits under Xvfb, and keeps it as a downloadable
-# artifact. Engine binary only: no game data. Built on Ubuntu 22.04 (glibc
-# 2.35), so it runs on newer distros too.
+# artifact. Engine binary only: no game data. Built on Ubuntu 24.04 (glibc
+# 2.39; PanoramaEngine needs GCC 13 for <format>), so it needs a distro at
+# least that new.
 on:
   workflow_dispatch:
   push:
@@ -18,7 +19,7 @@ on:
 
 jobs:
   linux-client:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
