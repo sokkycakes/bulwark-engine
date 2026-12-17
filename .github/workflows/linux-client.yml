@@ -1,0 +1,65 @@
+name: Linux client
+
+# Builds the windowed SDL2 client (bin/bulwark) for Linux x86-64, checks that
+# it opens a window and quits under Xvfb, and keeps it as a downloadable
+# artifact. Engine binary only: no game data. Built on Ubuntu 22.04 (glibc
+# 2.35), so it runs on newer distros too.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - playtest-hub-choice
+    paths:
+      - 'src/**'
+      - 'plugins/**'
+      - 'third_party/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/linux-client.yml'
+
+jobs:
+  linux-client:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake libsdl2-dev xvfb
+
+      - name: Build the client
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target bulwark -j4
+          ldd build/bulwark | grep -q libSDL2 || { echo "client built without SDL2"; exit 1; }
+
+      - name: Open a window and quit under Xvfb
+        run: |
+          mkdir -p smoke
+          timeout 60 xvfb-run -a -s "-screen 0 1280x720x24" build/bulwark -basedir smoke +wait +quit 2>&1 | tee smoke.log
+          grep -q "GL_RENDERER" smoke.log
+
+      - name: Package
+        id: pkg
+        run: |
+          name="bulwark-linux-x86_64-${GITHUB_SHA::7}"
+          mkdir -p "$name/bin"
+          cp build/bulwark "$name/bin/"
+          strip "$name/bin/bulwark"
+          cp LICENSE "$name/" 2>/dev/null || true
+          cat > "$name/README.txt" <<TXT
+          Bulwark windowed client, Linux x86-64, commit ${GITHUB_SHA} (${GITHUB_REF_NAME}).
+          Engine only, no game data. Needs SDL2 from your distro.
+          Run from a folder that holds your game dirs, for example:
+            ./bin/bulwark -basedir /path/to/games -game base
+          Add another -game <dir> to stack an overlay on top of base.
+          TXT
+          tar czf "$name.tgz" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.name }}.tgz
+          retention-days: 30
