@@ -157,6 +157,30 @@ don't apply to it), or only the map when `other` is the world. Nuclide's
 monsters use it to check a clear line to their enemy before attacking:
 without it every such check failed and no monster attacked.
 
+## Dimensions
+
+The dimension fields follow their fteextensions comments. Stiletto's
+Parallel Play (nuclide `src/server/ParallelPlay.qc`) puts each arena copy
+of the map in its own bit, so these are what keep parallel duels apart.
+
+- `dimension_solid` / `dimension_hit`: a trace by an entity hits another
+  only when `other.dimension_solid & self.dimension_hit` is non-zero. Both
+  start at 255 for every new entity, on the server and in the client game
+  (`QC_SpawnEdict`). The client game's entities used to start at 0, so its
+  traces, player prediction included, went through every entity it had:
+  in a Parallel Play arena other than the first the local view fell
+  through the arena floor while the server kept the player standing.
+- `dimension_see` (on a client) and `dimension_seen` (on an entity): a
+  client is sent an entity only when the two share a bit. Both start at
+  255. A client always gets its own entity.
+- `dimension_send` (a global of the main progs, set to 255 when it loads):
+  `multicast` (except to one client), `sound`, `pointsound`,
+  `pointparticles`, `trailparticles` and `te_customflash` reach only
+  clients whose `dimension_see` shares a bit with it.
+
+`sv_csqc_progname` names the client game the server hands out (default
+`csprogs.dat`); Stiletto's parallel tests set `maps/parallel_client.dat`.
+
 ## Still missing for Nuclide's server
 
 Seen while running all 42 maps in Nuclide's `base` game: ragdolls

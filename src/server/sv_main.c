@@ -17,7 +17,14 @@
 server_t sv;
 int sv_spawncount;
 
-static cvar_t *sv_gravity, *sv_maxvelocity, *sv_progs, *pr_maxedicts, *pr_heapsize, *sv_tickrate, *sv_maxticks, *sv_tickslack;
+static cvar_t *sv_gravity, *sv_maxvelocity, *sv_progs, *sv_csqc_progname, *pr_maxedicts, *pr_heapsize, *sv_tickrate, *sv_maxticks, *sv_tickslack;
+
+/* the client game named by sv_csqc_progname (Stiletto's tests point it at
+ * maps/parallel_client.dat); empty means csprogs.dat */
+const char *SV_CsqcProgsName(void)
+{
+	return sv_csqc_progname && sv_csqc_progname->string[0] ? sv_csqc_progname->string : "csprogs.dat";
+}
 int sv_frameticks;
 double sv_phase_seconds[SVP_COUNT];
 const char *const sv_phase_names[SVP_COUNT] = {"read",      "startframe", "routes", "prethink", "entities",
@@ -234,6 +241,8 @@ static void init_edict_defaults(int e)
 	/* fields that mean "everything" when unset in this engine family */
 	QC_SetEFloat(sv.vm, e, F.dimension_solid, 255);
 	QC_SetEFloat(sv.vm, e, F.dimension_hit, 255);
+	QC_SetEFloat(sv.vm, e, F.dimension_see, 255);
+	QC_SetEFloat(sv.vm, e, F.dimension_seen, 255);
 }
 
 int SV_Spawn(void)
@@ -494,6 +503,9 @@ static bool spawn_server(const char *mapname)
 	vm->host = &sv;
 	vm->modelname = SV_ModelName;
 	sv.vm = vm;
+	/* multicasts reach every dimension until the game narrows dimension_send */
+	if (vm->gofs.dimension_send >= 0)
+		QC_SetGFloat(vm, vm->gofs.dimension_send, 255);
 	Script_LevelInit(vm);
 	SV_SetupClientSlots();
 	vm->reserved_edicts = svs.maxclients;
@@ -1304,6 +1316,8 @@ void SV_Init(void)
 	sv_gravity = Cvar_Get("sv_gravity", "800", CVAR_SERVERINFO, "Downward acceleration for tossed entities");
 	sv_maxvelocity = Cvar_Get("sv_maxvelocity", "2000", 0, "Velocity clamp per axis");
 	sv_progs = Cvar_Get("sv_progs", "progs.dat", 0, "Server game module");
+	sv_csqc_progname = Cvar_Get("sv_csqc_progname", "csprogs.dat", 0,
+	                            "Client game module the server hands its clients");
 	pr_maxedicts = Cvar_Get("pr_maxedicts", default_maxedicts(), 0, "Entity slots in the server game");
 	pr_heapsize = Cvar_Get("pr_heapsize", BW_SV_HEAP_MB, 0, "memalloc heap size in megabytes");
 	sv_tickrate = Cvar_Get("sv_tickrate", SV_TICKRATE_DEFAULT, 0, "Server frames per second");

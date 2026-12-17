@@ -180,7 +180,7 @@ static void resolve_fields(qcvm_t *vm)
 	FLD(skin); FLD(flags); FLD(owner); FLD(chain); FLD(health); FLD(ltime); FLD(effects);
 	FLD(colormap); FLD(gravity); FLD(groundentity); FLD(bouncefactor); FLD(bouncestop); FLD(customphysics); FLD(predraw);
 	FLD(drawmask); FLD(renderflags); FLD(alpha); FLD(scale); FLD(pvsflags); FLD(dimension_solid);
-	FLD(dimension_hit); FLD(hitcontentsmaski); FLD(v_angle); FLD(fixangle); FLD(button0);
+	FLD(dimension_hit); FLD(dimension_see); FLD(dimension_seen); FLD(hitcontentsmaski); FLD(v_angle); FLD(fixangle); FLD(button0);
 	FLD(button2); FLD(impulse); FLD(waterlevel); FLD(watertype); FLD(view_ofs); FLD(netname);
 #undef FLD
 	f->sendentity = QC_FieldOfs(vm, "SendEntity");
@@ -200,7 +200,7 @@ static void resolve_globals(qcvm_t *vm)
 	GLB(trace_plane_dist); GLB(trace_ent); GLB(trace_inopen); GLB(trace_inwater);
 	GLB(trace_endcontentsi); GLB(trace_surfaceflagsi); GLB(trace_surfacename); GLB(trace_brush_id);
 	GLB(trace_brush_faceid); GLB(trace_surface_id); GLB(trace_bone_id); GLB(trace_triangle_id);
-	GLB(msg_entity); GLB(parm1); GLB(cltime); GLB(thisprogs); GLB(deathmatch); GLB(coop);
+	GLB(msg_entity); GLB(parm1); GLB(cltime); GLB(thisprogs); GLB(deathmatch); GLB(coop); GLB(dimension_send);
 #undef GLB
 	for (int i = 0; i < QC_MAX_EXTPARMS; i++) {
 		char name[16];
@@ -1130,6 +1130,18 @@ void QC_ClearEdict(qcvm_t *vm, int e)
 	vm->edicts[e].free = false;
 }
 
+/* a new entity collides with and is hit in every dimension until its game
+ * says otherwise, on either side: without this a client game's own entities
+ * (what it spawns and what it gets from the server) had masks of 0, so its
+ * traces passed through every one of them, the networked arena floors of
+ * Stiletto's Parallel Play included */
+static void spawn_defaults(qcvm_t *vm, int e)
+{
+	QC_ClearEdict(vm, e);
+	QC_SetEFloat(vm, e, vm->fofs.dimension_solid, 255);
+	QC_SetEFloat(vm, e, vm->fofs.dimension_hit, 255);
+}
+
 int QC_SpawnEdict(qcvm_t *vm)
 {
 	float now = QC_GFloat(vm, vm->gofs.time);
@@ -1141,7 +1153,7 @@ int QC_SpawnEdict(qcvm_t *vm)
 	for (e = vm->reserved_edicts + 1; e < vm->num_edicts; e++) {
 		qcedict_t *ed = &vm->edicts[e];
 		if (ed->free && (ed->freetime < vm->quick_reuse_before || now - ed->freetime > 0.5f)) {
-			QC_ClearEdict(vm, e);
+			spawn_defaults(vm, e);
 			return e;
 		}
 	}
@@ -1150,7 +1162,7 @@ int QC_SpawnEdict(qcvm_t *vm)
 	vm->num_edicts = e + 1;
 	if (vm->num_edicts > vm->edicts_peak)
 		vm->edicts_peak = vm->num_edicts;
-	QC_ClearEdict(vm, e);
+	spawn_defaults(vm, e);
 	return e;
 }
 

@@ -335,6 +335,8 @@ bool CSQC_Load(void)
 		QC_EdictFields(vm, 0)[F.model].i = QC_NewString(vm, cl.worldpath);
 	QC_SetEFloat(vm, 0, F.modelindex, 1);
 	QC_SetEFloat(vm, 0, F.solid, SOLID_BSP);
+	QC_SetEFloat(vm, 0, F.dimension_solid, 255);
+	QC_SetEFloat(vm, 0, F.dimension_hit, 255);
 	if (cl.world && F.mins >= 0) {
 		set_size(vm, 0, cl.world->models[0].mins, cl.world->models[0].maxs);
 	}

@@ -105,7 +105,7 @@ typedef struct {
 	int flags, owner, chain, health, ltime, effects, colormap, gravity, groundentity;
 	int bouncefactor, bouncestop;
 	int customphysics, predraw, drawmask, renderflags, alpha, scale, sendentity, sendflags;
-	int pvsflags, dimension_solid, dimension_hit, hitcontentsmaski, nextthink_lerp;
+	int pvsflags, dimension_solid, dimension_hit, dimension_see, dimension_seen, hitcontentsmaski, nextthink_lerp;
 	int v_angle, fixangle, button0, button2, impulse, waterlevel, watertype, view_ofs, netname;
 } qcfieldofs_t;
 
@@ -116,7 +116,7 @@ typedef struct {
 	int trace_plane_dist, trace_ent, trace_inopen, trace_inwater, trace_endcontentsi;
 	int trace_surfaceflagsi, trace_surfacename, trace_brush_id, trace_brush_faceid;
 	int trace_surface_id, trace_bone_id, trace_triangle_id;
-	int msg_entity, parm1, cltime, thisprogs, deathmatch, coop;
+	int msg_entity, parm1, cltime, thisprogs, deathmatch, coop, dimension_send;
 } qcglobalofs_t;
 
 #define QC_MAX_DEPTH 1024

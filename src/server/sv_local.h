@@ -425,6 +425,7 @@ void SV_GreetPins(client_t *c);
 /* sv_download.c */
 void SV_InitDownloads(void);
 bool SV_DownloadCommand(client_t *c, int argc, const char **argv);
+const char *SV_CsqcProgsName(void);
 void SV_DownloadFrame(client_t *c);
 void SV_ParseUpload(client_t *c, msg_t *m);
 void SV_FreeTransfers(client_t *c);

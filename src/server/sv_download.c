@@ -91,7 +91,7 @@ static const char *forbidden(const char *name)
 		return "not a downloadable file";
 	if (!Str_ICmp(base, "progs.dat") || !Str_ICmp(base, "qwprogs.dat") || !Str_ICmp(base, "server.dat"))
 		return "the server's own code isn't downloadable";
-	if (!Str_ICmp(base, "csprogs.dat") && !sv_allowdownload_csprogs->ivalue)
+	if ((!Str_ICmp(base, "csprogs.dat") || !Str_ICmp(name, SV_CsqcProgsName())) && !sv_allowdownload_csprogs->ivalue)
 		return "csprogs downloads are off";
 	if ((!Str_ICmp(ext, ".pk3") || !Str_ICmp(ext, ".pak")) && !sv_allowdownload_packages->ivalue)
 		return "package downloads are off";

@@ -504,6 +504,34 @@ static void collect_sendflags(void)
 	}
 }
 
+/* Dimensions (docs/spec/builtins.md): a client is sent an entity only when
+ * the entity's dimension_seen shares a bit with the client's dimension_see,
+ * and a multicast, sound or effect only when the client's dimension_see
+ * shares one with the main progs' dimension_send. Stiletto's Parallel Play
+ * puts each arena copy in its own bit. A client always gets its own entity. */
+static int dim_mask(int e, int ofs)
+{
+	return ofs >= 0 ? (int)QC_EFloat(sv.vm, e, ofs) : 255;
+}
+
+static bool dim_sees_entity(const client_t *c, int e)
+{
+	if (e == c->edict || F.dimension_see < 0 || F.dimension_seen < 0)
+		return true;
+	return (dim_mask(c->edict, F.dimension_see) & dim_mask(e, F.dimension_seen)) != 0;
+}
+
+static bool dim_gets_send(const client_t *c)
+{
+	const qcprogs_t *p;
+	if (!sv.vm || F.dimension_see < 0 || c->edict <= 0)
+		return true;
+	p = &sv.vm->progs[0];
+	if (p->gofs.dimension_send < 0)
+		return true;
+	return (dim_mask(c->edict, F.dimension_see) & (int)p->globals[p->gofs.dimension_send].f) != 0;
+}
+
 /* Calls ent.SendEntity(client, flags). Returns false if the entity chose not
  * to be sent; otherwise msg_entity_buf holds its bytes. */
 static bool call_sendentity(int e, int client_edict, uint32_t flags)
@@ -562,6 +590,8 @@ static bool write_entity(client_t *c, msg_t *m, size_t budget, snaprec_t *rec, i
 	size_t before = m->cursize;
 	if (alive && snap_numseats > 1 && claimed_by_other_seat(c, e))
 		alive = false; /* another seat of this connection has it */
+	if (alive && !dim_sees_entity(c, e))
+		alive = false; /* in a dimension this client doesn't see */
 	uint32_t flags = c->pending[e];
 	bool create;
 
@@ -774,7 +804,8 @@ static void send_serverdata(client_t *c)
 	msg_t m;
 	uint8_t *big;
 	size_t cssize = 0;
-	char *cs = FS_LoadFile("csprogs.dat", &cssize);
+	const char *csname = SV_CsqcProgsName();
+	char *cs = FS_LoadFile(csname, &cssize);
 	uint16_t crc = cs ? Digest_CRC16(cs, cssize) : 0;
 	Mem_Free(cs);
 
@@ -789,7 +820,7 @@ static void send_serverdata(client_t *c)
 	MSG_WriteVarUInt(&m, (uint32_t)c->edict);
 	MSG_WriteString(&m, sv.mapname);
 	MSG_WriteString(&m, sv.worldpath);
-	MSG_WriteString(&m, cs ? "csprogs.dat" : "");
+	MSG_WriteString(&m, cs ? csname : "");
 	MSG_WriteShort(&m, crc);
 	MSG_WriteLong(&m, (int32_t)cssize);
 	MSG_WriteString(&m, sv.serverinfo);
@@ -907,6 +938,8 @@ static void prepare_client_edict(client_t *c)
 	QC_ClearEdict(vm, c->edict);
 	QC_SetEFloat(vm, c->edict, F.dimension_solid, 255);
 	QC_SetEFloat(vm, c->edict, F.dimension_hit, 255);
+	QC_SetEFloat(vm, c->edict, F.dimension_see, 255);
+	QC_SetEFloat(vm, c->edict, F.dimension_seen, 255);
 	if (F.netname >= 0)
 		QC_EdictFields(vm, c->edict)[F.netname].i = QC_NewString(vm, c->name);
 	QC_SetEFloat(vm, c->edict, F.flags, FL_CLIENT);
@@ -2166,6 +2199,8 @@ static void bi_multicast(qcvm_t *vm)
 			continue;
 		if ((to == 2 || to == 5) && !client_sees(c, QC_PVEC(vm, 0)))
 			continue;
+		if (!one && !dim_gets_send(c))
+			continue;
 		if (c->link) { /* a DS: it reads none of this but bullet impacts */
 			SV_LinkMulticast(c, (const uint8_t *)msg_multicast.data, msg_multicast.len, cause);
 			continue;
@@ -2437,7 +2472,7 @@ static void bi_pointparticles(qcvm_t *vm)
 	MSG_WriteFloat(&m, vm->argc > 3 ? QC_PFLOAT(vm, 3) : 1);
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		if (c->state == CS_SPAWNED && gets_broadcasts(c) && client_sees(c, org))
+		if (c->state == CS_SPAWNED && gets_broadcasts(c) && dim_gets_send(c) && client_sees(c, org))
 			sb_write(&c->datagram, &m);
 	}
 }
@@ -2456,7 +2491,7 @@ static void bi_te_customflash(qcvm_t *vm)
 		MSG_WriteFloat(&m, col[i]);
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		if (c->state == CS_SPAWNED && gets_broadcasts(c) && client_sees(c, org))
+		if (c->state == CS_SPAWNED && gets_broadcasts(c) && dim_gets_send(c) && client_sees(c, org))
 			sb_write(&c->datagram, &m);
 	}
 }
@@ -2475,7 +2510,7 @@ static void bi_trailparticles(qcvm_t *vm)
 		MSG_WriteCoord(&m, end[i]);
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		if (c->state == CS_SPAWNED && gets_broadcasts(c) && (client_sees(c, start) || client_sees(c, end)))
+		if (c->state == CS_SPAWNED && gets_broadcasts(c) && dim_gets_send(c) && (client_sees(c, start) || client_sees(c, end)))
 			sb_write(&c->datagram, &m);
 	}
 }
@@ -2496,9 +2531,10 @@ static void write_sound(int e, int chan, int idx, float vol, float atten, float 
 		MSG_WriteCoord(&m, org[i]);
 	for (int i = 0; i < svs.maxclients; i++) {
 		client_t *c = &svs.clients[i];
-		if (c->state == CS_SPAWNED && gets_broadcasts(c))
-			sb_write(&c->datagram, &m);
-		else if (c->state == CS_SPAWNED && c->link) /* a link player: as a SOUND record (sv_link.c) */
+		if (c->state == CS_SPAWNED && gets_broadcasts(c)) {
+			if (dim_gets_send(c))
+				sb_write(&c->datagram, &m);
+		} else if (c->state == CS_SPAWNED && c->link) /* a link player: as a SOUND record (sv_link.c) */
 			SV_LinkSound(c, e, chan, idx, vol, atten, pitch, flags, org);
 	}
 }
