@@ -1,0 +1,46 @@
+<!--
+	Toolbar icons: Lucide (ISC), images/hub-icons/.
+	Stiletto Online Hub — layout mockup F: social-app / MMO style toolbar and
+	lobby chat for the 3D lounge. A bottom bar with the chat input, shortcut
+	buttons with badges and pop-up menus, and party / online status; the lobby
+	chat sits above it and fades when idle. Mockup only: sample data.
+	Open with:  ui_open layout/web/hub-menu-alt-social.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('social')  (social, social-open)
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-social">
+		<!-- lobby chat -->
+		<Panel id="Chat" class="sc-chat">
+			<Panel id="ChatTabs" class="sc-tabs" />
+			<Panel id="ChatLog" class="sc-log" />
+		</Panel>
+
+		<!-- pop-up menu from a shortcut button -->
+		<Panel id="Pop" class="sc-pop hidden" />
+
+		<!-- queue status, floating above the bar -->
+		<Panel id="QueuePill" class="sc-queue sc-queue-float hidden">
+			<Panel class="dot is-search" hittest="false" />
+			<Label class="sc-queue-lbl" text="CASUAL DUEL  0:42" hittest="false" />
+			<Image class="sc-ico-sm sc-queue-x" src="file://{images}/hub-icons/close.svg" hittest="false" />
+		</Panel>
+
+		<!-- bottom bar -->
+		<Panel class="sc-bar">
+			<Panel class="sc-input">
+				<Panel class="sc-chan"><Label id="ChanLbl" class="sc-chan-lbl" text="LOUNGE" hittest="false" /></Panel>
+				<Label id="InputText" class="sc-input-text" text="Say something in Lounge #2..." hittest="false" />
+				<Panel class="sc-emote"><Image class="sc-ico-sm" src="file://{images}/hub-icons/emotes.svg" hittest="false" /></Panel>
+				<Panel class="sc-emote"><Image class="sc-ico-sm" src="file://{images}/hub-icons/send.svg" hittest="false" /></Panel>
+			</Panel>
+			<Panel id="Shortcuts" class="sc-shortcuts" />
+		</Panel>
+	</Panel>
+</root>

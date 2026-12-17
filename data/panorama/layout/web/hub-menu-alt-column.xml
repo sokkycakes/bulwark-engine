@@ -1,0 +1,81 @@
+<!--
+	Stiletto Online Hub — layout mockup A: a narrow column of rows, each
+	opening a flyout beside it (after the ODST lobby flyouts: tab, block,
+	dark column). Mockup only: sample data, nothing is sent to the game.
+	Open with:  ui_open layout/web/hub-menu-alt-column.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('quickplay')
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-column">
+		<Panel class="col-scrim" hittest="false" />
+
+		<Panel id="Column" class="col">
+			<Label class="kicker" text="STILETTO ONLINE" hittest="false" />
+			<Label class="col-title" text="ONLINE HUB" hittest="false" />
+			<Panel class="status-line" hittest="false">
+				<Panel class="dot is-online" hittest="false" />
+				<Label class="status-text" text="NA-West  ·  Lounge #2  ·  23 here  ·  18 ms" hittest="false" />
+			</Panel>
+
+			<Panel id="Rows" class="col-rows" />
+
+			<Panel class="col-status" hittest="false">
+				<Label id="ColState" class="col-state" text="Ready" hittest="false" />
+				<Label id="ColHelp" class="col-help" text="" hittest="false" />
+			</Panel>
+
+			<Panel class="col-preview" hittest="false">
+				<Panel class="mini-card" hittest="false">
+					<Label class="kicker" text="FIGHTER CARD" hittest="false" />
+					<Label class="mini-name" text="HOSTY" hittest="false" />
+					<Panel class="mini-stats" hittest="false">
+						<Label class="mini-stat" text="1 day" hittest="false" />
+						<Label class="mini-stat" text="2 sets" hittest="false" />
+						<Label class="mini-stat" text="1 - 1" hittest="false" />
+					</Panel>
+					<Panel class="form-row" hittest="false">
+						<Panel class="form-cell W" hittest="false"><Label text="W" hittest="false" /></Panel>
+						<Panel class="form-cell L" hittest="false"><Label text="L" hittest="false" /></Panel>
+					</Panel>
+				</Panel>
+				<Panel class="mini-party" hittest="false">
+					<Label class="kicker" text="PARTY  1 / 2" hittest="false" />
+					<Label class="mini-member" text="Hosty" hittest="false" />
+					<Label class="mini-open" text="Open" hittest="false" />
+				</Panel>
+			</Panel>
+
+			<Panel class="legend" hittest="false">
+				<Panel class="glyph" hittest="false"><Label text="A" hittest="false" /></Panel><Label class="legend-text" text="Select" hittest="false" />
+				<Panel class="glyph" hittest="false"><Label text="B" hittest="false" /></Panel><Label class="legend-text" text="Close" hittest="false" />
+				<Panel class="glyph" hittest="false"><Label text="Y" hittest="false" /></Panel><Label class="legend-text" text="Party" hittest="false" />
+				<Panel class="glyph" hittest="false"><Label text="X" hittest="false" /></Panel><Label class="legend-text" text="Warp" hittest="false" />
+			</Panel>
+		</Panel>
+
+		<!-- Flyout: tab (the opening row, carried across), block (choices), dark column (details) -->
+		<Panel id="Flyout" class="fly hidden">
+			<Panel id="FlyTab" class="fly-tab" hittest="false">
+				<Label id="FlyTabText" class="fly-tab-text" text="" hittest="false" />
+			</Panel>
+			<Panel class="fly-block" hittest="false">
+				<Panel id="FlyList" class="fly-list" />
+				<Panel class="fly-rule" hittest="false" />
+				<Label id="FlyDesc" class="fly-desc" text="" hittest="false" />
+			</Panel>
+			<Panel id="FlyDetail" class="fly-detail" hittest="false" />
+		</Panel>
+
+		<Panel id="SearchRibbon" class="search-ribbon hidden" hittest="false">
+			<Panel class="ribbon-dot" hittest="false" />
+			<Label id="RibbonText" class="ribbon-text" text="" hittest="false" />
+		</Panel>
+	</Panel>
+</root>

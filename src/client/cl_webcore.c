@@ -477,6 +477,9 @@ bool WC_KeyEvent(int key, bool down, int unicode)
 	}
 	if (!wc.menu)
 		return false;
+	/* the Hub Menu backs out of its own pop-ups and closes itself (hub:close) */
+	if (wc.route == ROUTE_HUB && (key == K_ESCAPE || key == K_GP_B))
+		return UI_KeyEvent(key, down, unicode);
 	if ((key == K_ESCAPE || key == K_GP_B || (key == K_GP_MENU && wc.route == ROUTE_HUB)) && down && in_game()) {
 		UI_KeyEvent(key, down, unicode);
 		close_menu();

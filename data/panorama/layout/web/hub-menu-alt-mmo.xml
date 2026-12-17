@@ -1,0 +1,114 @@
+<!--
+	Stiletto Online Hub — layout mockup E: MMO-style in-world HUD for the 3D
+	lounge. The dock becomes a hotbar (keys 1-0) with a micro menu; around it
+	sit the player and party frames, a target frame for the player you walk up
+	to, a minimap, a queue and activity tracker, and lounge chat.
+	Mockup only: sample data.
+	Open with:  ui_open layout/web/hub-menu-alt-mmo.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('mmo')  (mmo, mmo-search)
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-mmo">
+		<!-- player + party frames, top left -->
+		<Panel class="mm-frames" hittest="false">
+			<Panel class="mm-unit mm-me" hittest="false">
+				<Panel class="mm-portrait" hittest="false"><Label text="AVATAR" hittest="false" /></Panel>
+				<Panel class="mm-unit-body" hittest="false">
+					<Panel class="mm-unit-top" hittest="false">
+						<Label class="mm-name" text="HOSTY" hittest="false" />
+						<Label class="mm-tag" text="[SOCAL]" hittest="false" />
+						<Label class="mm-lead" text="LEADER" hittest="false" />
+					</Panel>
+					<Panel class="mm-bar" hittest="false"><Panel class="mm-fill mm-fill-sets" hittest="false" /></Panel>
+					<Label class="mm-unit-sub" text="Archstiletto  ·  1 - 1  ·  2 sets" hittest="false" />
+				</Panel>
+			</Panel>
+			<Label class="mm-group-head" text="PARTY  2 / 4" hittest="false" />
+			<Panel class="mm-unit mm-small" hittest="false">
+				<Panel class="mm-portrait" hittest="false"><Label text="AV" hittest="false" /></Panel>
+				<Panel class="mm-unit-body" hittest="false">
+					<Panel class="mm-unit-top" hittest="false">
+						<Label class="mm-name" text="Guesty" hittest="false" />
+						<Label id="GuestState" class="mm-tag" text="READY" hittest="false" />
+					</Panel>
+					<Label class="mm-unit-sub" text="Lounge  ·  near you" hittest="false" />
+				</Panel>
+			</Panel>
+			<Panel class="mm-unit mm-small mm-empty" hittest="false">
+				<Label class="mm-invite" text="+  INVITE  (Y)" hittest="false" />
+			</Panel>
+		</Panel>
+
+		<!-- target frame, top centre: the player you walked up to -->
+		<Panel id="Target" class="mm-target" hittest="false">
+			<Panel class="mm-portrait" hittest="false"><Label text="AVATAR" hittest="false" /></Panel>
+			<Panel class="mm-unit-body" hittest="false">
+				<Panel class="mm-unit-top" hittest="false">
+					<Label class="mm-name" text="LUNE" hittest="false" />
+					<Label class="mm-tag" text="[SOCAL]  CLUBMATE" hittest="false" />
+				</Panel>
+				<Label class="mm-unit-sub" text="Waiting at Duel Cabinet #2  ·  Collier  ·  14 - 9" hittest="false" />
+				<Panel class="mm-target-acts" hittest="false">
+					<Panel class="chip is-on" hittest="false"><Label class="chip-lbl" text="F  CHALLENGE" hittest="false" /></Panel>
+					<Panel class="chip" hittest="false"><Label class="chip-lbl" text="INVITE" hittest="false" /></Panel>
+					<Panel class="chip" hittest="false"><Label class="chip-lbl" text="CARD" hittest="false" /></Panel>
+					<Panel class="chip" hittest="false"><Label class="chip-lbl" text="WHISPER" hittest="false" /></Panel>
+				</Panel>
+			</Panel>
+		</Panel>
+
+		<!-- floating nameplate and interact prompt in the world -->
+		<Panel class="mm-plate" hittest="false">
+			<Label class="mm-plate-tag" text="[SOCAL]" hittest="false" />
+			<Label class="mm-plate-name" text="Lune" hittest="false" />
+			<Label class="mm-plate-sub" text="WAITING  ·  CABINET #2" hittest="false" />
+		</Panel>
+		<Panel class="mm-prompt" hittest="false">
+			<Panel class="glyph" hittest="false"><Label text="F" hittest="false" /></Panel>
+			<Label class="mm-prompt-text" text="Sit at Duel Cabinet #2 and challenge Lune" hittest="false" />
+		</Panel>
+
+		<!-- minimap + tracker, top right -->
+		<Panel class="mm-right" hittest="false">
+			<Panel class="mm-zone" hittest="false">
+				<Label class="mm-zone-name" text="CABINET ROW" hittest="false" />
+				<Label class="mm-zone-sub" text="NA-West  ·  Lounge #2  ·  23 here  ·  18 ms" hittest="false" />
+			</Panel>
+			<Panel id="Minimap" class="mm-map" hittest="false" />
+			<Panel id="Tracker" class="mm-tracker" hittest="false" />
+		</Panel>
+
+		<!-- chat, bottom left -->
+		<Panel class="mm-chat" hittest="false">
+			<Panel class="mm-chat-tabs" hittest="false">
+				<Label class="mm-chat-tab is-on" text="LOUNGE" hittest="false" />
+				<Label class="mm-chat-tab" text="CLUB  3" hittest="false" />
+				<Label class="mm-chat-tab" text="PARTY" hittest="false" />
+				<Label class="mm-chat-tab" text="SYSTEM" hittest="false" />
+			</Panel>
+			<Panel id="ChatLines" class="mm-chat-lines" hittest="false" />
+			<Panel class="mm-chat-in" hittest="false">
+				<Label class="mm-chat-hint" text="Enter  to chat in Lounge #2" hittest="false" />
+			</Panel>
+		</Panel>
+
+		<!-- hotbar dock, bottom centre -->
+		<Panel class="mm-dock" hittest="false">
+			<Panel class="mm-xp" hittest="false">
+				<Panel id="DayFill" class="mm-xp-fill" hittest="false" />
+				<Label class="mm-xp-text" text="TODAY  2 / 3 SETS  ·  ACTIVE DAY 1" hittest="false" />
+			</Panel>
+			<Panel id="Hotbar" class="mm-hotbar" />
+		</Panel>
+
+		<!-- micro menu, bottom right -->
+		<Panel id="Micro" class="mm-micro" />
+	</Panel>
+</root>

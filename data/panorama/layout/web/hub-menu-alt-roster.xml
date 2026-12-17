@@ -1,0 +1,80 @@
+<!--
+	Stiletto Online Hub — layout mockup B: activities on the left, a live
+	social panel on the right (party, clubmates online, queue), after the
+	Reach lobby roster split. Focusing the party slides the roster left and
+	shows the focused player's Fighter Card. Mockup only: sample data.
+	Open with:  ui_open layout/web/hub-menu-alt-roster.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('roster')
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-roster">
+		<Panel class="rs-scrim" hittest="false" />
+
+		<!-- Left: activities -->
+		<Panel id="Activities" class="rs-left">
+			<Panel class="rs-art" hittest="false">
+				<Label id="ArtText" class="rs-art-text" text="" hittest="false" />
+				<Label id="ArtSub" class="rs-art-sub" text="" hittest="false" />
+			</Panel>
+			<Panel class="rs-art-bar" hittest="false" />
+			<Label id="ActTitle" class="rs-title" text="" hittest="false" />
+			<Label class="rs-sub" text="Bulwark Live  ·  NA-West  ·  Lounge #2  ·  18 ms" hittest="false" />
+			<Label id="RsState" class="rs-state" text="Ready" hittest="false" />
+			<Panel id="RsRows" class="rs-rows" />
+			<Label id="RsHelp" class="rs-help" text="" hittest="false" />
+		</Panel>
+
+		<!-- Right: live social panel -->
+		<Panel id="Live" class="rs-right">
+			<Panel class="rs-head" hittest="false">
+				<Label class="rs-head-text" text="MY PARTY" hittest="false" />
+				<Label class="rs-head-count" text="2 / 4" hittest="false" />
+			</Panel>
+			<Panel id="Party" class="rs-list" />
+
+			<Panel class="rs-head rs-head-gap" hittest="false">
+				<Label class="rs-head-text" text="CLUBMATES ONLINE  [SOCAL]" hittest="false" />
+				<Label class="rs-head-count" text="4" hittest="false" />
+			</Panel>
+			<Panel id="Clubmates" class="rs-list" />
+
+			<Panel class="rs-head rs-head-gap" hittest="false">
+				<Label class="rs-head-text" text="QUEUE" hittest="false" />
+				<Label id="QueueCount" class="rs-head-count" text="" hittest="false" />
+			</Panel>
+			<Panel id="Queue" class="rs-queue" hittest="false">
+				<Panel class="rs-queue-top" hittest="false">
+					<Panel id="QueueDot" class="dot" hittest="false" />
+					<Label id="QueueTitle" class="rs-queue-title" text="" hittest="false" />
+					<Label id="QueueTime" class="rs-queue-time" text="" hittest="false" />
+				</Panel>
+				<Panel class="rs-bar" hittest="false"><Panel id="QueueFill" class="rs-bar-fill" hittest="false" /></Panel>
+				<Label id="QueueSub" class="rs-queue-sub" text="" hittest="false" />
+			</Panel>
+		</Panel>
+
+		<!-- Roster focus: the focused player's card -->
+		<Panel id="Detail" class="rs-detail hidden" hittest="false">
+			<Label id="DetName" class="rs-det-name" text="" hittest="false" />
+			<Label id="DetMeta" class="rs-det-meta" text="" hittest="false" />
+			<Panel class="rs-det-body" hittest="false">
+				<Panel id="DetStats" class="rs-det-stats" hittest="false" />
+				<Panel class="rs-avatar" hittest="false"><Label class="rs-art-sub" text="AVATAR  (cg_heroModel)" hittest="false" /></Panel>
+			</Panel>
+		</Panel>
+
+		<Panel class="legend rs-legend" hittest="false">
+			<Panel class="glyph" hittest="false"><Label text="A" hittest="false" /></Panel><Label class="legend-text" text="Select" hittest="false" />
+			<Panel class="glyph" hittest="false"><Label text="B" hittest="false" /></Panel><Label id="LegendB" class="legend-text" text="Close" hittest="false" />
+			<Panel class="glyph" hittest="false"><Label text="Y" hittest="false" /></Panel><Label class="legend-text" text="Invite" hittest="false" />
+			<Panel class="glyph" hittest="false"><Label text="RB" hittest="false" /></Panel><Label id="LegendRB" class="legend-text" text="Party" hittest="false" />
+		</Panel>
+	</Panel>
+</root>

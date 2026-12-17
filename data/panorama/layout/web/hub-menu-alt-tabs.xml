@@ -1,0 +1,49 @@
+<!--
+	Stiletto Online Hub — layout mockup C: fighting-game lobby tabs. Big
+	category tabs across the top (LB/RB), a grid of tiles under each, one
+	large featured tile. Mockup only: sample data.
+	Open with:  ui_open layout/web/hub-menu-alt-tabs.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('play')  (play, social, servers, card)
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-tabs">
+		<Panel class="tb-scrim" hittest="false" />
+
+		<Panel class="tb-top" hittest="false">
+			<Panel class="tb-brand" hittest="false">
+				<Label class="kicker" text="STILETTO ONLINE" hittest="false" />
+				<Label class="tb-brand-title" text="ONLINE HUB" hittest="false" />
+			</Panel>
+			<Panel class="glyph tb-shoulder" hittest="false"><Label text="LB" hittest="false" /></Panel>
+			<Panel id="TabBar" class="tb-tabs" />
+			<Panel class="glyph tb-shoulder" hittest="false"><Label text="RB" hittest="false" /></Panel>
+			<Panel class="tb-status" hittest="false">
+				<Panel class="dot is-online" hittest="false" />
+				<Label class="status-text" text="NA-West  ·  Lounge #2  ·  18 ms" hittest="false" />
+			</Panel>
+		</Panel>
+
+		<Panel id="Grid" class="tb-grid" />
+
+		<Panel class="tb-bottom" hittest="false">
+			<Panel class="tb-me" hittest="false">
+				<Panel class="rs-ico" hittest="false"><Label text="CARD" hittest="false" /></Panel>
+				<Label class="tb-me-name" text="HOSTY" hittest="false" />
+				<Label class="tb-me-sub" text="[SOCAL]  ·  2 sets  ·  1 - 1  ·  Party 2 / 4" hittest="false" />
+			</Panel>
+			<Label id="TbHelp" class="tb-help" text="" hittest="false" />
+			<Panel class="legend" hittest="false">
+				<Panel class="glyph" hittest="false"><Label text="A" hittest="false" /></Panel><Label class="legend-text" text="Select" hittest="false" />
+				<Panel class="glyph" hittest="false"><Label text="B" hittest="false" /></Panel><Label class="legend-text" text="Close" hittest="false" />
+				<Panel class="glyph" hittest="false"><Label text="X" hittest="false" /></Panel><Label class="legend-text" text="Warp" hittest="false" />
+			</Panel>
+		</Panel>
+	</Panel>
+</root>
