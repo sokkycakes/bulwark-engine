@@ -435,11 +435,16 @@ animgraph_t *AnimGraph_Parse(const skelmodel_t *m, const char *path, const char 
 			n->u.clip.has_time = false;
 			n->u.clip.fixed_time = 0;
 			n->u.clip.rate = 1.0f;
-			if (n->u.clip.anim < 0)
-				Con_Printf("animgraph: %s: clip %s unknown anim %s\n", g->path, id, anim);
 			while ((np = parse_sameline(p, opt, sizeof(opt)))) {
 				p = np;
-				if (!Str_ICmp(opt, "loop")) {
+				if (!Str_ICmp(opt, "fallback")) {
+					char fallback[64];
+					if ((np = parse_sameline(p, fallback, sizeof(fallback)))) {
+						p = np;
+						if (n->u.clip.anim < 0)
+							n->u.clip.anim = resolve_anim(m, fallback);
+					}
+				} else if (!Str_ICmp(opt, "loop")) {
 					n->u.clip.loop_mode = 1;
 				} else if (!Str_ICmp(opt, "oneshot") || !Str_ICmp(opt, "clamp")) {
 					n->u.clip.loop_mode = 0;
@@ -462,6 +467,8 @@ animgraph_t *AnimGraph_Parse(const skelmodel_t *m, const char *path, const char 
 					n->u.clip.fixed_time = (float)atof(opt);
 				}
 			}
+			if (n->u.clip.anim < 0)
+				Con_Printf("animgraph: %s: clip %s unknown anim %s\n", g->path, id, anim);
 			if (!n->u.clip.has_time)
 				any_dynamic = true;
 		} else if (!Str_ICmp(tok, "blend")) {
