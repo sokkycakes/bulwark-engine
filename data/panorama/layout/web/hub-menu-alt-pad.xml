@@ -1,0 +1,52 @@
+<!--
+	Stiletto Online Hub — layout mockup G: mockup F (social toolbar + lobby chat)
+	reworked for a controller. No text box or pointer: the toolbar is summoned
+	with LB and walked with the d-pad, the focused button grows, pop-up menus
+	are lists with button prompts, and chat is read in a log that LB/RB page
+	through channels, with d-pad quick chat and an on-screen keyboard on Y.
+	Button glyphs: Xelu's prompts (CC0), images/hub-icons/pad/.
+	Toolbar icons: Lucide (ISC), images/hub-icons/.
+	Mockup only: sample data.
+	Open with:  ui_open layout/web/hub-menu-alt-pad.xml 1
+	States for screenshots:  ui_eval <view> HubAlt.Show('pad-walk')
+	(pad-walk, pad, pad-menu, pad-chat)
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hub-menu-alt.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hub-menu-alt.js" />
+	</scripts>
+
+	<Panel id="Root" class="alt-root alt-pad">
+		<!-- lobby chat: faded lines while walking, a full panel when opened -->
+		<Panel id="Chat" class="pd-chat">
+			<Panel id="ChatTabs" class="pd-tabs" />
+			<Panel id="ChatLog" class="sc-log" />
+			<Panel id="Quick" class="pd-quick" />
+			<Panel id="ChatHints" class="pd-hintrow pd-chat-hints" />
+		</Panel>
+
+		<!-- pop-up menu from a toolbar button -->
+		<Panel id="Pop" class="sc-pop pd-pop hidden" />
+
+		<!-- queue status, floating above the bar -->
+		<Panel id="QueuePill" class="sc-queue pd-queue hidden">
+			<Panel class="dot is-search" hittest="false" />
+			<Label class="sc-queue-lbl" text="CASUAL DUEL  0:42" hittest="false" />
+			<Image class="pd-g-sm" src="file://{images}/hub-icons/pad/x.png" hittest="false" />
+			<Label class="pd-hint-lbl" text="HOLD TO LEAVE" hittest="false" />
+		</Panel>
+
+		<!-- collapsed: only prompts while walking -->
+		<Panel id="Walk" class="pd-walk" />
+
+		<!-- toolbar -->
+		<Panel id="Bar" class="pd-bar">
+			<Panel id="BarLeft" class="pd-bar-left" />
+			<Panel id="Strip" class="pd-strip" />
+			<Panel id="BarHints" class="pd-hintrow pd-bar-hints" />
+		</Panel>
+	</Panel>
+</root>

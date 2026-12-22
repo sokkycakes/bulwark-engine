@@ -60,7 +60,7 @@ static bool load_curl_ws(void)
 		return curlws.ok;
 	curlws.tried = true;
 	static const char *const names[] = {"libcurl.so.4", "libcurl.so", "libcurl-gnutls.so.4", "libcurl.4.dylib",
-	                                    "libcurl.dll", NULL};
+	                                    "libcurl-x64.dll", "libcurl.dll", NULL};
 	void *lib = NULL;
 	for (int i = 0; names[i] && !lib; i++)
 		lib = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);

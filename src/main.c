@@ -364,6 +364,45 @@ static void host_speeds_add(const double *t)
 	}
 }
 
+/* launch-local.txt in the base directory: extra "-game <dir>" pairs for this
+ * PC only, stacked after the command line's (a later -game is searched
+ * first). Launchers never publish this file, so a private overlay stays on
+ * the one install that has it whatever launcher starts the game. # starts a
+ * comment; anything other than -game is ignored. */
+static int local_game_dirs(const char *basedir, const char **games, int numgames, int max)
+{
+	static char names[16][64];
+	char path[1024], line[512];
+	int used = 0;
+	FILE *f;
+	snprintf(path, sizeof(path), "%s/launch-local.txt", basedir);
+	if (!(f = fopen(path, "r")))
+		return numgames;
+	while (fgets(line, sizeof(line), f)) {
+		char *save = NULL, *tok, *hash = strchr(line, '#');
+		bool want_game = false;
+		if (hash)
+			*hash = 0;
+		for (tok = strtok_r(line, " \t\r\n", &save); tok; tok = strtok_r(NULL, " \t\r\n", &save)) {
+			if (!want_game) {
+				want_game = !strcmp(tok, "-game");
+				continue;
+			}
+			want_game = false;
+			bool dup = false;
+			for (int i = 0; i < numgames; i++)
+				dup |= !strcmp(games[i], tok);
+			if (dup || numgames >= max || used >= 16)
+				continue;
+			Str_Copy(names[used], tok, sizeof(names[used]));
+			games[numgames++] = names[used++];
+			Con_Printf("launch-local.txt: -game %s\n", tok);
+		}
+	}
+	fclose(f);
+	return numgames;
+}
+
 int main(int argc, char **argv)
 {
 	const char *basedir;
@@ -429,6 +468,7 @@ int main(int argc, char **argv)
 	Cmd_Init();
 	Con_Init();
 	FS_Init(basedir);
+	numgames = local_game_dirs(basedir, games, numgames, 16);
 	Mf_Startup(games, numgames);
 	NET_Init();
 	Live_Init();
