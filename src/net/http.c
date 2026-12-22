@@ -89,7 +89,7 @@ static pthread_mutex_t curl_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool load_curl(void)
 {
 	static const char *const names[] = {"libcurl.so.4", "libcurl.so", "libcurl-gnutls.so.4", "libcurl.dylib",
-	                                    "libcurl.4.dylib", NULL};
+	                                    "libcurl.4.dylib", "libcurl-x64.dll", "libcurl.dll", NULL};
 	void *lib = NULL;
 	pthread_mutex_lock(&curl_lock);
 	if (curl.tried) {

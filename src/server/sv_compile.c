@@ -30,8 +30,13 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#if !defined(_WIN32)
 #include <sys/wait.h>
 #include <unistd.h>
+#else
+#define WIFEXITED(s) 1
+#define WEXITSTATUS(s) (s)
+#endif
 
 static cvar_t *pr_sourcedir;
 
@@ -45,8 +50,8 @@ typedef struct {
 
 static bool compiling;
 
-#if defined(__3DS__) || defined(__NDS__) || defined(BW_XBOX)
-/* consoles can't start another program */
+#if defined(__3DS__) || defined(__NDS__) || defined(BW_XBOX) || defined(_WIN32)
+/* consoles can't start another program; on Windows it isn't written yet */
 static void compile_work(void *ctx)
 {
 	compilejob_t *j = ctx;

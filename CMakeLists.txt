@@ -34,6 +34,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 if(NXDK)
 	include(src/platform/xbox/xbox.cmake)
+elseif(WIN32)
+	include(src/platform/win/win.cmake)
 endif()
 
 # The DS (4 MB of RAM, no FPU) can't host the engine: it gets a small Quake
@@ -108,8 +110,9 @@ add_library(bwcommon STATIC
 	src/common/stb_image_impl.c
 	src/common/json.c
 	src/common/bmfont.c
-	src/common/ftew.c)
-target_link_libraries(bwcommon PUBLIC m Threads::Threads ${CMAKE_DL_LIBS})
+	src/common/ftew.c
+	${BW_WIN_SOURCES})
+target_link_libraries(bwcommon PUBLIC m Threads::Threads ${CMAKE_DL_LIBS} ${BW_WIN_LIBS})
 # Bulwark's own data files (UI layouts), found here when nothing is installed beside the executable
 target_compile_definitions(bwcommon PRIVATE BW_SOURCE_DATADIR="${CMAKE_SOURCE_DIR}/data")
 
@@ -332,6 +335,10 @@ if(BULWARK_UI_PANORAMA)
 		set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
 	endif()
 	add_subdirectory(third_party/PanoramaEngine EXCLUDE_FROM_ALL)
+	if(WIN32 AND NOT NXDK)
+		# QuickJS has its own Windows code; the engine's POSIX shims are not for it
+		target_compile_options(qjs PRIVATE -UBW_WIN_POSIX)
+	endif()
 	if(NXDK)
 		# as Lua: nxdk defines _WIN32, but QuickJS's Win32 code wants the
 		# desktop API (threads, module paths, code pages). Its POSIX code
@@ -478,6 +485,12 @@ elseif(NXDK)
 elseif(SDL2_FOUND)
 	add_executable(bulwark src/main.c src/client/vid_sdl.c src/client/in_steam.c src/client/steaminput.c src/sound/snd_sdl.c)
 	target_include_directories(bulwark PRIVATE ${SDL2_INCLUDE_DIRS})
+	if(WIN32)
+		# main() is the engine's own (main.c doesn't include SDL.h), so not
+		# SDL2main's WinMain; -mwindows opens no console window beside the game
+		list(FILTER SDL2_LIBRARIES EXCLUDE REGEX "SDL2main")
+		target_link_options(bulwark PRIVATE -mwindows)
+	endif()
 	target_link_libraries(bulwark bwclient ${SDL2_LIBRARIES})
 else()
 	message(WARNING "SDL2 not found: building the client without a window")
