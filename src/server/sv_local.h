@@ -344,6 +344,8 @@ worldctx_t *SV_SetWorldContext(worldctx_t *w);
 bspmap_t *SV_CurrentWorld(void); /* the map of the current context */
 
 void SV_LinkEdict(int e, bool touch_triggers);
+void SV_LagTraceBegin(int passent);
+void SV_LagTraceEnd(void);
 void SV_UnlinkEdict(int e);
 /* SV_Move leaves tr->inwater false: it costs a point-contents query and
  * only trace_inwater reads it, so SV_MoveWater is for traces QC sees */
