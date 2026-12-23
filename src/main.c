@@ -223,6 +223,7 @@ static bool Host_Frame(void)
 	WC_Frame();
 	HS(3);
 	R_BeginFrame();
+	SF_Render();
 	{
 		int w, h;
 		R_GetSize(&w, &h);
