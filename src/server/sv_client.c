@@ -1375,6 +1375,27 @@ static void lag_restore(lagrestore_t *restore)
 
 void SV_RunStandardPlayerPhysics(int e);
 
+/* A bot's AI writes its move into input_* inside SV_RunClientCommand. The
+ * next command it gets must start from that move, as FTE's does: Nuclide's
+ * SV_RunClientCommand sets v_angle = input_angles and runs SharedInputFrame
+ * before the AI, and the Stiletto bot turns from v_angle a step per frame.
+ * Handing it zeros reset its view to 0 0 0 every frame, so it never turned
+ * more than one step. FTE hands back angles truncated to 1/65536 of a turn
+ * and movevalues truncated to whole units (docs/spec/bots.md, "Bot
+ * commands"), so this does the same. */
+static void keep_bot_input(usercmd_t *cmd)
+{
+	qcvm_t *vm = sv.vm;
+	for (int i = 0; i < 3; i++) {
+		if (IG.angles >= 0)
+			cmd->angles[i] = (float)(int16_t)(int32_t)(vm->globals[IG.angles + i].f * (65536.0f / 360.0f)) * (360.0f / 65536.0f);
+		if (IG.movevalues >= 0)
+			cmd->movevalues[i] = (float)(int32_t)vm->globals[IG.movevalues + i].f;
+	}
+	if (IG.buttons >= 0)
+		cmd->buttons = (uint32_t)vm->globals[IG.buttons].f;
+}
+
 static void run_usercmd_now(client_t *c, const usercmd_t *u)
 {
 	qcvm_t *vm = sv.vm;
@@ -1412,6 +1433,8 @@ static void run_usercmd_now(client_t *c, const usercmd_t *u)
 		SV_RunStandardPlayerPhysics(c->edict);
 	lag_restore(restore);
 	QC_SetGFloat(vm, G.frametime, sv.frametime);
+	if (c->bot)
+		keep_bot_input(&cmd);
 	c->lastucmd = cmd;
 	c->lastcmd = cmd.sequence;
 	SV_MVDUsercmd(c, &cmd);
