@@ -12,6 +12,7 @@
 	</styles>
 	<scripts>
 		<include src="file://{game}/data/web/hud/assets-data.js" />
+		<include src="file://{game}/data/web/hud/countdown-data.js" />
 		<include src="file://{resources}/scripts/web/hud.js" />
 	</scripts>
 	<Panel id="Hud" class="hud hp-normal" hittest="false">
@@ -19,6 +20,9 @@
 			<Image class="ring" data-asset="hudring" scaling="stretch" />
 			<Label id="Speed" class="speed f-iosevka" text="000" />
 
+			<!-- the clock/score header; the Archstiletto boss header and the Duel
+			     WARMUP line take its place (app.js drawMatchHeader) -->
+			<Panel id="MatchStd" class="match-std">
 			<Image class="time-plate" data-asset="timeIndicator" scaling="stretch" />
 			<Label id="Timer" class="timer f-trade" text="00:00" />
 			<Label id="ScoreLeft" class="score f-helv score-left" text="0" />
@@ -29,9 +33,36 @@
 			<Panel class="nameplate nameplate-right">
 				<Label id="NameRight" class="name f-trade" text="P2" />
 			</Panel>
-			<Image class="mini-pip mini-pip-0" data-asset="abilityPip" scaling="stretch" />
-			<Image class="mini-pip mini-pip-1" data-asset="abilityPip" scaling="stretch" />
-			<Image class="mini-pip mini-pip-2" data-asset="abilityPip" scaling="stretch" />
+			<!-- each player's EX dot and HP mark beside the nameplates -->
+			<Panel id="ExDotLeft" class="ex-dot ex-dot-left" />
+			<Panel id="ExDotRight" class="ex-dot ex-dot-right" />
+			<Panel id="MarkLeft" class="hp-mark hp-mark-left mk-full">
+				<Panel class="hp-mark-back" />
+				<Image class="mk-img-full" data-asset="hpFull" scaling="stretch" />
+				<Image class="mk-img-low" data-asset="hpLow" scaling="stretch" />
+				<Image class="mk-img-dead" data-asset="hpDead" scaling="stretch" />
+			</Panel>
+			<Panel id="MarkRight" class="hp-mark hp-mark-right mk-full">
+				<Panel class="hp-mark-back" />
+				<Image class="mk-img-full" data-asset="hpFull" scaling="stretch" />
+				<Image class="mk-img-low" data-asset="hpLow" scaling="stretch" />
+				<Image class="mk-img-dead" data-asset="hpDead" scaling="stretch" />
+			</Panel>
+			</Panel>
+
+			<Label id="DuelWarmup" class="duel-warmup-label f-trade" text="WARMUP" />
+
+			<!-- Archstiletto: boss health, challengers alive, capture point, Installs -->
+			<Panel id="Boss" class="boss">
+				<Label id="BossTitle" class="boss-title f-trade" text="ARCHSTILETTO" />
+				<Panel class="boss-bar-bg" />
+				<Panel id="BossFill" class="boss-bar-fill" />
+				<Panel class="boss-bar-frame" />
+				<Label id="BossHp" class="boss-hp f-trade" text="" />
+				<Label id="BossAlive" class="boss-alive f-trade" text="" />
+				<Label id="BossClock" class="boss-clock f-trade" text="" />
+				<Label id="BossInstall" class="boss-install f-trade" text="" />
+			</Panel>
 
 			<Panel id="CenterCluster" class="center-cluster">
 				<Panel id="HpBox" class="hp">
@@ -66,10 +97,26 @@
 			<Label id="CdTime0" class="cd-time f-helv cd-time-0" text="" />
 			<Label id="CdTime1" class="cd-time f-helv cd-time-1" text="" />
 			<Label id="CdTime2" class="cd-time f-helv cd-time-2" text="" />
+
+			<!-- Freeze Tag: shown while the local player is frozen -->
+			<Panel id="Freeze" class="freeze">
+				<Panel class="freeze-bg" />
+				<Label class="freeze-title f-std" text="FROZEN" />
+				<Label id="FreezeHint" class="freeze-hint f-std" text="" />
+				<Panel id="FreezeBar" class="freeze-bar" />
+			</Panel>
+
+		</Panel>
+
+		<!-- the arena countdown, pulsed as app.js draws it; its own stage so
+		     the spectators' countdown-only lane can hide everything else -->
+		<Panel id="CountdownStage" class="stage">
+			<Label id="Countdown" class="countdown f-helv-ob" text="" />
 		</Panel>
 
 		<Panel id="Left" class="left">
 			<Image class="ex-plate" data-asset="exIndicator" scaling="stretch" />
+			<Label id="RageLabel" class="rage-label f-std" text="RAGE" />
 			<Image class="gauge" data-asset="gaugeEmpty" scaling="stretch" />
 			<Panel id="GaugeFillClip" class="gauge-clip">
 				<Image class="gauge-fill" data-asset="gaugeFull" scaling="stretch" />
