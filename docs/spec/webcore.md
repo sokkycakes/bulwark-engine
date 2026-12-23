@@ -611,7 +611,7 @@ nothing if a title or lobby page is already up. [INF]
 | Builtin | Required behaviour |
 |---|---|
 | `float gecko_create(string name, optional string initialURI)` | Create a "browser tab" image resource named `name` that `drawpic(..., name, ...)` can draw. `initialURI` `webcore:<url>` means an HTML view of `<url>` (`fte://...`). Returns non-zero on success and 0 on failure (renderer unavailable, bad URI). Per the declaration, the name should not already exist. [PROPOSED] If a view with that name already exists, re-navigate it and return success; this happens after a CSQC reload, see 6.4. |
-| `void gecko_navigate(string name, string uri)` | Either navigate to `uri`, or, if `uri` begins with `cmd:`, send a decoder command: `cmd:transparent` makes the view clear to fully transparent (alpha 0) before each paint, producing premultiplied pixels; `cmd:opaque` reverts that; `cmd:focus`/`cmd:unfocus` set logical focus. [SRC] |
+| `void gecko_navigate(string name, string uri)` | Either navigate to `uri`, or, if `uri` begins with `cmd:`, send a decoder command: `cmd:transparent` makes the view clear to fully transparent (alpha 0) before each paint, producing premultiplied pixels; `cmd:opaque` reverts that; `cmd:focus`/`cmd:unfocus` set logical focus. A `javascript:` uri runs the rest of the uri as script in the view (Panorama `UI_Eval`); Stiletto's HUD pushes arena updates this way (`window.WebCoreHud_ReceiveArena(...)`). [SRC] |
 | `void gecko_resize(string name, float w, float h)` | Resize the view to `w`×`h` pixels (rounded). A no-op if unchanged. The page receives `resize`. [SRC] Called every frame by the HUD. |
 | `void gecko_destroy(string name)` | Destroy the view and free the image. [SRC] |
 | `float gecko_keyevent(string name, float key, float eventtype, optional float charcode)` | Send a key event to the view. Not used by Stiletto. |
@@ -659,6 +659,7 @@ From `hud.qc`, every HUD frame:
 | `webcore_hud_reload` | `getstatf(STAT_USER+1)` |
 | `webcore_hud_score_left`, `webcore_hud_score_right` | duel: serverinfo `arena_score1/2`; otherwise the top two frag counts |
 | `webcore_hud_player1`, `webcore_hud_player2` | duel: serverinfo `arena_name1/2`; otherwise the top two names |
+| `webcore_hud_duel_warmup` | duel warmup; `q_gethud` reports it as `duelWarmup` (the HUD shows WARMUP in place of the clock and score header) |
 
 From `HeroActions_PublishHud` (CSQC predicted player, per frame):
 `webcore_hud_speed` (integer horizontal speed), `webcore_hud_charges`, `webcore_hud_clip`,

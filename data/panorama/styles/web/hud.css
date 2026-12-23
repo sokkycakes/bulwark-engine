@@ -120,16 +120,236 @@ Label
 .nameplate-left .name { x: 12.7px; width: 140px; text-align: left; }
 .nameplate-right .name { x: 8.6px; width: 140px; text-align: right; }
 
-/* opponent's mini EX pips under the right nameplate */
-.mini-pip
+/* the clock/score header group: same coordinates as the stage */
+.match-std
 {
-	y: 192px;
-	width: 20.6px;
-	height: 20.6px;
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
 }
-.mini-pip-0 { x: 803px; }
-.mini-pip-1 { x: 825.2px; }
-.mini-pip-2 { x: 846.5px; }
+.arch .match-std,
+.duel-warmup .match-std { visibility: collapse; }
+
+/* each player's EX dot under the nameplate (app.js drawScoreGauge): a 7.2 px
+   circle, white when the EX charge is ready, ringed in black */
+.ex-dot
+{
+	y: 194.8px;
+	width: 17.4px;
+	height: 17.4px;
+	border-radius: 50%;
+	border: 3px solid #000000e0;
+	background-color: #ffffff47;
+}
+.ex-dot.is-active { background-color: #fffffff5; }
+.ex-dot-left { x: 490.3px; }
+.ex-dot-right { x: 811.3px; }
+
+/* each player's HP mark outside the nameplates (app.js hpMarks): the state
+   art on a black diamond, blue at full health, pulsing red at 1 HP */
+.hp-mark
+{
+	y: 157px;
+	width: 26px;
+	height: 26px;
+	overflow: noclip;
+}
+.hp-mark-left { x: 447px; }
+.hp-mark-right { x: 967px; }
+.hp-mark-back
+{
+	x: 3px;
+	y: 3px;
+	width: 20px;
+	height: 20px;
+	background-color: #000000f5;
+	transform: rotate( 45deg );
+}
+.hp-mark Image
+{
+	width: 26px;
+	height: 26px;
+	opacity: 0.96;
+	visibility: collapse;
+}
+.mk-full .mk-img-full { visibility: visible; }
+.mk-low .mk-img-low { visibility: visible; }
+.mk-dead .mk-img-dead { visibility: visible; }
+.mk-blue Image { wash-color: #4d99ff; }
+.mk-pulse-1 Image { wash-color: #ffd0d0; }
+.mk-pulse-2 Image { wash-color: #ffa0a0; }
+.mk-pulse-3 Image { wash-color: #ff7070; }
+.mk-pulse-4 Image { wash-color: #ff4040; }
+
+/* Duel warmup: one line where the score header was */
+.duel-warmup-label
+{
+	x: 420px;
+	y: 84px;
+	width: 600px;
+	height: 64px;
+	text-align: center;
+	font-size: 48px;
+	text-shadow: 0px 0px 4px 3 #000000c0;
+	visibility: collapse;
+}
+.duel-warmup .duel-warmup-label { visibility: visible; }
+
+/* Archstiletto boss header (app.js drawBossHeader): title over a 540 x 34
+   health bar centred at the top, challengers alive (left) and the capture
+   point (right) under it, the Install line below */
+.boss
+{
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.arch .boss { visibility: visible; }
+.boss Label
+{
+	color: #ffffff;
+	text-shadow: 0px 0px 3px 3 #000000d8;
+}
+.boss-title
+{
+	x: 320px;
+	y: 49px;
+	width: 800px;
+	height: 40px;
+	text-align: center;
+	font-size: 30px;
+}
+.boss-bar-bg
+{
+	x: 450px;
+	y: 92px;
+	width: 540px;
+	height: 34px;
+	background-color: #0c0c10e0;
+}
+.boss-bar-fill
+{
+	x: 450px;
+	y: 92px;
+	width: 540px;
+	height: 34px;
+	background-color: #d93242;
+}
+.boss-bar-fill.is-empty { visibility: collapse; }
+.boss-bar-frame
+{
+	x: 449px;
+	y: 91px;
+	width: 542px;
+	height: 36px;
+	border: 2px solid #e9b5bb;
+}
+.boss-hp
+{
+	x: 450px;
+	y: 94px;
+	width: 540px;
+	height: 30px;
+	text-align: center;
+	font-size: 24px;
+}
+.boss-alive
+{
+	x: 450px;
+	y: 137px;
+	width: 400px;
+	height: 30px;
+	text-align: left;
+	font-size: 24px;
+}
+.boss-clock
+{
+	x: 590px;
+	y: 137px;
+	width: 400px;
+	height: 30px;
+	text-align: right;
+	font-size: 24px;
+}
+.boss-install
+{
+	x: 320px;
+	y: 163px;
+	width: 800px;
+	height: 30px;
+	text-align: center;
+	font-size: 24px;
+}
+.arch-waiting .boss-install { visibility: collapse; }
+.boss-install.is-rage { color: #ff7a7a; }
+.boss-install.is-vanish { color: #b8c4ff; }
+
+/* the arena countdown: the Groove number style at the centre of the view,
+   scaled by the pulse hud.js samples (app.js drawCountdown) */
+.countdown
+{
+	x: 520px;
+	y: 478px;
+	width: 400px;
+	height: 124px;
+	text-align: center;
+	font-size: 96px;
+	transform-origin: 50% 50%;
+	text-shadow: 0px 0px 4px 3 #00000080;
+	visibility: collapse;
+}
+.countdown-on .countdown { visibility: visible; }
+/* a spectator's HUD shows only the countdown (hud.qc HUD_DrawSpectator) */
+.countdown-only .stage,
+.countdown-only .left { visibility: collapse; }
+.countdown-only #CountdownStage { visibility: visible; }
+
+/* Freeze Tag while frozen (app.js drawFreezeTagStatus) */
+.freeze
+{
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.frozen-on .freeze { visibility: visible; }
+.freeze-bg
+{
+	x: 380px;
+	y: 790.8px;
+	width: 680px;
+	height: 95px;
+	background-color: #0a1824cc;
+}
+.freeze-title
+{
+	x: 380px;
+	y: 801px;
+	width: 680px;
+	height: 40px;
+	text-align: center;
+	font-size: 30px;
+	color: #e6f2ff;
+}
+.freeze-hint
+{
+	x: 380px;
+	y: 841px;
+	width: 680px;
+	height: 26px;
+	text-align: center;
+	font-size: 18px;
+	color: #e6f2ff;
+}
+.freeze-bar
+{
+	x: 380px;
+	y: 881.8px;
+	width: 0px;
+	height: 4px;
+	background-color: #e6f2ff;
+}
 
 /* centre status: subdued group rotated -45.7 deg around (216, 244), matching app.js */
 .center-cluster
@@ -307,6 +527,20 @@ Label
 	width: 86px;
 	height: 33px;
 }
+/* the boss's Rage gauge names the chosen Install instead of the EX plate */
+.res-rage .ex-plate { visibility: collapse; }
+.rage-label
+{
+	x: 71px;
+	y: 955px;
+	width: 300px;
+	height: 32px;
+	text-align: left;
+	font-size: 24px;
+	text-shadow: 0px 0px 3px 2 #00000099;
+	visibility: collapse;
+}
+.res-rage .rage-label { visibility: visible; }
 
 .gauge
 {
@@ -365,3 +599,4 @@ Label
 .f-helv-ob { font-family: "Helvetica Neue 97 Black Condensed Oblique"; }
 .f-iosevka { font-family: "Iosevka Charon Mono"; }
 .f-pixel { font-family: "04b09"; }
+.f-std { font-family: "standard_07_57"; }

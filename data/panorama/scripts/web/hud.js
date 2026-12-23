@@ -31,8 +31,35 @@ var StilettoHud = (function ()
 		abilityStored: 0,
 		reloadSeconds: 0,
 		speed: 0,
-		cooldowns: []
+		cooldowns: [],
+		// arena state (app.js HudState): Duel warmup, the countdown, the
+		// Archstiletto boss header, Freeze Tag and the header's player marks
+		duelWarmup: false,
+		countdown: 0,
+		countdownStep: 1,
+		countdownOnly: false,
+		archstiletto: false,
+		archPhase: 'WARMUP',
+		bossHealth: 0,
+		bossHealthMax: 100,
+		bossTimeRemaining: 0,
+		captureOpen: false,
+		captureProgress: 0,
+		captureSide: 0,
+		captureContested: false,
+		challengersAlive: 0,
+		bossInstall: 0,
+		bossInstallMode: 0,
+		bossInstallTime: 0,
+		bossRage: 0,
+		bossRageMax: 100,
+		freezeTag: false,
+		frozen: false,
+		thawPercent: 0,
+		freezeSuddenDeath: false
 	};
+	HudState.playerOne.gaugeValue = 0; HudState.playerOne.gaugeMax = 100; HudState.playerOne.health = 4; HudState.playerOne.healthMax = 4;
+	HudState.playerTwo.gaugeValue = 0; HudState.playerTwo.gaugeMax = 100; HudState.playerTwo.health = 4; HudState.playerTwo.healthMax = 4;
 
 	// Godot hp.gd: shake_intensity 10, shake_duration 0.5; red while the timer is above 80%
 	var HP_SHAKE_INTENSITY = 10;
@@ -114,6 +141,7 @@ var StilettoHud = (function ()
 	{
 		if (!data)
 			return;
+		HudState.duelWarmup = data.duelWarmup === true;
 		if (typeof data.health === 'number')
 		{
 			if (prevHudHealth != null && data.health < prevHudHealth)
@@ -159,8 +187,57 @@ var StilettoHud = (function ()
 		else HudState.healthVisualState = 'normal';
 	}
 
+	// app.js applyArenaHudData, plus the Freeze Tag fields refreshState takes
 	function applyArenaData(arena)
 	{
+		var countdown = arena && arena.active ? Math.max(0, Math.round(Number(arena.countdown) || 0)) : 0;
+		if (countdown !== HudState.countdown)
+		{
+			HudState.countdown = countdown;
+			countdownStartedAt = -1;
+		}
+		HudState.countdownStep = Math.max(0.05, Number(arena && arena.countdownStep) || 1);
+		// only the client game's push sets this lane; polling keeps its choice
+		if (arena && typeof arena.countdownOnly === 'boolean')
+			HudState.countdownOnly = arena.countdownOnly;
+		HudState.archstiletto = !!(arena && arena.active && arena.mode === 'archstiletto');
+		HudState.archPhase = HudState.archstiletto ? arena.phase : 'WARMUP';
+		var boss = HudState.archstiletto && arena.boss ? arena.boss : {};
+		HudState.bossHealth = Math.max(0, Number(boss.health) || 0);
+		HudState.bossHealthMax = Math.max(1, Number(boss.maxHealth) || 100);
+		HudState.challengersAlive = Math.max(0, Math.round(Number(boss.challengersAlive) || 0));
+		HudState.bossTimeRemaining = Math.max(0, Number(boss.timeRemaining) || 0);
+		HudState.captureOpen = !!Number(boss.captureOpen);
+		HudState.captureProgress = Number(boss.captureProgress) || 0;
+		HudState.captureSide = Number(boss.captureSide) || 0;
+		HudState.captureContested = !!Number(boss.captureContested);
+		HudState.bossInstall = Math.max(0, Math.round(Number(boss.install) || 0));
+		HudState.bossInstallMode = Math.max(0, Math.round(Number(boss.installMode) || 0));
+		HudState.bossInstallTime = Math.max(0, Number(boss.installTime) || 0);
+		HudState.bossRageMax = Math.max(1, Number(boss.rageMax) || 100);
+		HudState.bossRage = Math.max(0, Math.min(HudState.bossRageMax, Number(boss.rage) || 0));
+		var players = arena && arena.hudPlayers;
+		if (players && players.length)
+		{
+			var targets = [HudState.playerOne, HudState.playerTwo];
+			for (var p = 0; p < targets.length && p < players.length; p++)
+			{
+				var source = players[p];
+				if (!source)
+					continue;
+				if (source.name != null && source.name !== '')
+					targets[p].name = source.name;
+				targets[p].gaugeMax = Math.max(1, Number(source.gaugeMax) || 1);
+				targets[p].gaugeValue = Math.max(0, Math.min(targets[p].gaugeMax, Number(source.gaugeValue) || 0));
+				targets[p].healthMax = Math.max(1, Number(source.healthMax) || 1);
+				targets[p].health = Math.max(0, Math.min(targets[p].healthMax, Number(source.health) || 0));
+			}
+		}
+		HudState.freezeTag = !!(arena && arena.active && arena.mode === 'freezetag');
+		HudState.frozen = !!(HudState.freezeTag && arena.local && arena.local.frozen);
+		HudState.thawPercent = HudState.freezeTag && arena.local ? Math.max(0, Math.min(100, Number(arena.local.thawPercent) || 0)) : 0;
+		HudState.freezeSuddenDeath = !!(HudState.freezeTag && arena.phase === 'SUDDEN DEATH');
+
 		var spawnedHero = arena && arena.local && arena.local.spawnedHero;
 		if (typeof spawnedHero === 'string' && spawnedHero)
 		{
@@ -257,6 +334,7 @@ var StilettoHud = (function ()
 		var k = (h / DESIGN_HEIGHT).toFixed(4);
 		var t = Math.abs(h - DESIGN_HEIGHT) < 0.5 ? 'none' : 'scale( ' + k + ', ' + k + ' )';
 		el.Stage.style.transform = t;
+		el.CountdownStage.style.transform = t;
 		el.Left.style.transform = t;
 	}
 
@@ -281,6 +359,98 @@ var StilettoHud = (function ()
 		panel.SetHasClass(cls, on);
 	}
 
+	// the arena countdown's pulse: app.js sampleMeleeCountdownCurve and
+	// updateCountdownAnimation, over countdown-data.js
+	var countdownStartedAt = -1;
+	var countdownPose = [1, 1];
+
+	function sampleCurve(keys, frame)
+	{
+		for (var i = 1; i < keys.length; i++)
+		{
+			var a = keys[i - 1], b = keys[i];
+			if (frame < b[0])
+			{
+				if (a[2] === 1)
+					return a[1];
+				return a[1] + (b[1] - a[1]) * (frame - a[0]) / (b[0] - a[0]);
+			}
+		}
+		return keys[keys.length - 1][1];
+	}
+
+	function updateCountdownAnimation(now)
+	{
+		countdownPose[0] = countdownPose[1] = 1;
+		var motion = window.MELEE_COUNTDOWN;
+		if (HudState.countdown <= 0 || !motion)
+			return;
+		if (countdownStartedAt < 0)
+			countdownStartedAt = now;
+		var clip = motion.clips[String(HudState.countdown)] || motion.clips['5'];
+		var frame = Math.min(motion.lastFrame, Math.max(0,
+			Math.floor((now - countdownStartedAt) * motion.fps / (1000 * HudState.countdownStep))));
+		countdownPose[0] = sampleCurve(clip.x, frame) / motion.referenceScale[0];
+		countdownPose[1] = sampleCurve(clip.y, frame) / motion.referenceScale[1];
+	}
+
+	// the header's per-player HP mark (app.js drawMatchHeader hpMarks)
+	function renderMark(side, player)
+	{
+		var hp = Math.round(Number(player.health));
+		var hpMax = Math.max(1, Math.round(Number(player.healthMax)));
+		var panel = el['Mark' + side];
+		setClass(panel, 'mark' + side + 'Dead', 'mk-dead', hp <= 0);
+		setClass(panel, 'mark' + side + 'Low', 'mk-low', hp === 1);
+		setClass(panel, 'mark' + side + 'Full', 'mk-full', hp > 1);
+		setClass(panel, 'mark' + side + 'Blue', 'mk-blue', hp > 1 && hp >= hpMax);
+		var pulse = hp === 1 ? hpLowPulseBucket : 0;
+		for (var pb = 1; pb <= 4; pb++)
+			setClass(panel, 'mark' + side + 'Pulse' + pb, 'mk-pulse-' + pb, pulse === pb);
+		var ex = Number(player.gaugeValue || 0) / Math.max(1, Number(player.gaugeMax || 1)) >= 0.9999;
+		setClass(el['ExDot' + side], 'exDot' + side, 'is-active', ex);
+	}
+
+	// app.js drawBossHeader's texts
+	function renderBoss(s)
+	{
+		var waiting = s.archPhase === 'WARMUP';
+		setClass(el.Hud, 'archWaiting', 'arch-waiting', waiting);
+		setText('BossTitle', waiting ? 'WAITING FOR ARCHSTILETTO' : 'ARCHSTILETTO');
+		var frac = Math.min(1, Math.max(0, s.bossHealth) / Math.max(1, s.bossHealthMax));
+		var fillW = (540 * frac).toFixed(1) + 'px';
+		if (shown.bossFillW !== fillW)
+		{
+			shown.bossFillW = fillW;
+			el.BossFill.style.width = fillW;
+		}
+		setClass(el.BossFill, 'bossEmpty', 'is-empty', frac <= 0);
+		setText('BossHp', waiting ? '\u2014' : Math.ceil(s.bossHealth) + ' / ' + Math.ceil(s.bossHealthMax) + ' HP');
+		setText('BossAlive', s.challengersAlive + ' CHALLENGERS ALIVE');
+		var seconds = Math.max(0, Math.ceil(s.bossTimeRemaining));
+		var clock = Math.floor(seconds / 60) + ':' + pad2(seconds % 60);
+		setText('BossClock', waiting ? 'WARMUP' : !s.captureOpen ? 'POINT IN ' + clock :
+			s.captureContested ? 'POINT CONTESTED' : s.captureSide ?
+			(s.captureSide === 1 ? 'BOSS ' : 'CHALLENGERS ') + s.captureProgress + '%' : 'CAPTURE TO WIN');
+		var install = '';
+		if (!waiting)
+		{
+			if (s.bossInstall > 0)
+				install = (s.bossInstall === 2 ? 'VANISH' : 'RAGE') + ' INSTALL  ' + Math.ceil(s.bossInstallTime) + 's';
+			else
+			{
+				install = 'INSTALL: ' + (s.bossInstallMode === 1 ? 'VANISH' : 'RAGE');
+				if (s.bossInstallMode !== 1)
+					install += '  (RAGE ' + Math.floor(s.bossRage) + '/' + Math.ceil(s.bossRageMax) + ')';
+				if (s.archPhase === 'COUNTDOWN')
+					install += '  -  RELOAD TO SWITCH';
+			}
+		}
+		setText('BossInstall', install);
+		setClass(el.BossInstall, 'installRage', 'is-rage', s.bossInstall === 1);
+		setClass(el.BossInstall, 'installVanish', 'is-vanish', s.bossInstall === 2);
+	}
+
 	function pad2(n)
 	{
 		return (n < 10 ? '0' : '') + n;
@@ -289,6 +459,48 @@ var StilettoHud = (function ()
 	function render()
 	{
 		var s = HudState;
+
+		// match header lane: the boss header in Archstiletto, WARMUP in a
+		// Duel warmup, otherwise the clock/score header (app.js drawMatchHeader)
+		setClass(el.Hud, 'arch', 'arch', s.archstiletto);
+		setClass(el.Hud, 'duelWarmup', 'duel-warmup', !s.archstiletto && s.duelWarmup);
+		if (s.archstiletto)
+			renderBoss(s);
+		renderMark('Left', s.playerOne);
+		renderMark('Right', s.playerTwo);
+
+		// the countdown number and the countdown-only lane (spectators)
+		setClass(el.Hud, 'countdownOn', 'countdown-on', s.countdown > 0);
+		if (s.countdown > 0)
+		{
+			setText('Countdown', String(s.countdown));
+			var pose = 'scale( ' + countdownPose[0].toFixed(3) + ', ' + countdownPose[1].toFixed(3) + ' )';
+			if (shown.countdownPose !== pose)
+			{
+				shown.countdownPose = pose;
+				el.Countdown.style.transform = pose;
+			}
+		}
+		setClass(el.Hud, 'countdownOnly', 'countdown-only', s.countdownOnly);
+
+		// Freeze Tag (app.js drawFreezeTagStatus)
+		var frozen = s.freezeTag && s.frozen;
+		setClass(el.Hud, 'frozenOn', 'frozen-on', frozen);
+		if (frozen)
+		{
+			setText('FreezeHint', s.freezeSuddenDeath ? 'No thawing in sudden death' : 'Teammate rescue: ' + Math.floor(s.thawPercent) + '%');
+			var thawW = s.freezeSuddenDeath ? '0px' : (680 * s.thawPercent / 100).toFixed(1) + 'px';
+			if (shown.thawW !== thawW)
+			{
+				shown.thawW = thawW;
+				el.FreezeBar.style.width = thawW;
+			}
+		}
+
+		// the boss's gauge: the EX plate becomes the chosen Install's name
+		setClass(el.Hud, 'resRage', 'res-rage', s.resourceType === 'rage');
+		if (s.resourceType === 'rage')
+			setText('RageLabel', s.bossInstallMode === 1 ? 'VANISH' : 'RAGE');
 
 		var speedStr = String(Math.min(Math.max(0, Math.floor(s.speed)), 999));
 		while (speedStr.length < 3)
@@ -377,6 +589,7 @@ var StilettoHud = (function ()
 		fitView();
 		refreshState();
 		updateHpShake(Date.now());
+		updateCountdownAnimation(Date.now());
 		render();
 		$.Schedule(1 / 60, tick);
 	}
@@ -386,7 +599,8 @@ var StilettoHud = (function ()
 		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer', 'ScoreLeft', 'ScoreRight', 'NameLeft', 'NameRight',
 			'Clip', 'Reserve', 'Reload', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
-			'Left'].forEach(function (id) { el[id] = $('#' + id); });
+			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall', 'MarkLeft', 'MarkRight',
+			'ExDotLeft', 'ExDotRight', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage'].forEach(function (id) { el[id] = $('#' + id); });
 
 		loadArt(el.Hud);
 

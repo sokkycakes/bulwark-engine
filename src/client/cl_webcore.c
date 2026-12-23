@@ -598,6 +598,14 @@ static bool gecko_navigate(int i, const char *uri)
 	int view;
 	if (!Str_NICmp(uri, "cmd:", 4))
 		return true; /* transparent, opaque, focus: views are always transparent here */
+	/* "javascript:<code>" runs the code in the page that is open, as a
+	 * browser's address bar does: Stiletto's hud.qc pushes the arena
+	 * snapshot this way (WebCoreHud_PushArena), countdownOnly included */
+	if (!Str_NICmp(uri, "javascript:", 11)) {
+		if (gecko[i].view)
+			UI_Eval(gecko[i].view, uri + 11);
+		return gecko[i].view != 0;
+	}
 	view = open_page(uri, UI_EMBED);
 	if (!view)
 		return false;
@@ -847,6 +855,13 @@ static void q_gethud(strbuf_t *out)
 					SB_Append(out, s, 1);
 			SB_AppendStr(out, "\"");
 		}
+	}
+	/* the Duel warmup header: app.js applyHudData reads duelWarmup as a
+	 * boolean, from the cvar hud.qc WebCoreHud_Draw sets */
+	{
+		cvar_t *dw = Cvar_Find("webcore_hud_duel_warmup");
+		SB_Printf(out, "%s\"duelWarmup\":%s", first ? "" : ",", dw && atof(dw->string) != 0 ? "true" : "false");
+		first = false;
 	}
 	/* Unified groove gauge resource/resourceMax matching Nuclide's app.js
 	 * (groove 0 = Drive, 1 = EX, 2 = Rage). */

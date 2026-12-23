@@ -2579,6 +2579,46 @@ static void bi_pointsound(qcvm_t *vm)
 		write_sound(0, 0, idx, QC_PFLOAT(vm, 2), QC_PFLOAT(vm, 3), 100, 0, QC_PVEC(vm, 0));
 }
 
+/* ex_localsound(client, sample): fteextensions.qc documents it as a sound
+ * for one player only, "full volume, unattenuated, unaffected by reverb".
+ * Sent as an svc_sound on the world entity, auto channel, attenuation 0,
+ * flagged no-spatialise + no-reverb (SOUNDFLAG_* 4 | 32), to that player's
+ * connection only. Nuclide's arena director plays its countdown with it. */
+static void bi_ex_localsound(qcvm_t *vm)
+{
+	client_t *c = SV_ClientForEdict(QC_PENT(vm, 0)), *conn;
+	const char *s = QC_PSTR(vm, 1);
+	int idx = SV_SoundIndex(s, false);
+	static const float org[3] = {0, 0, 0};
+	const int flags = 4 | 32;
+	LOCALMSG(m, 64);
+	if (!c || c->state != CS_SPAWNED)
+		return;
+	if (!idx) {
+		if (*s)
+			Con_DPrintf("ex_localsound: %s was not precached\n", s);
+		return;
+	}
+	if (c->link) {
+		SV_LinkSound(c, 0, 0, idx, 1, 0, 100, flags, org);
+		return;
+	}
+	conn = conn_of(c);
+	if (c->bot || conn->bot || conn->state != CS_SPAWNED)
+		return;
+	MSG_WriteByte(&m, svc_sound);
+	MSG_WriteEntity(&m, 0);
+	MSG_WriteByte(&m, 0);
+	MSG_WriteVarUInt(&m, (uint32_t)idx);
+	MSG_WriteByte(&m, 255);
+	MSG_WriteByte(&m, 0);
+	MSG_WriteByte(&m, 100);
+	MSG_WriteByte(&m, flags);
+	for (int i = 0; i < 3; i++)
+		MSG_WriteCoord(&m, org[i]);
+	sb_write(&conn->datagram, &m);
+}
+
 static void bi_setpause(qcvm_t *vm) { SV_SetPaused(QC_PFLOAT(vm, 0) != 0); }
 
 void SV_RunStandardPlayerPhysics(int e);
@@ -2597,7 +2637,7 @@ const qc_builtin_t sv_client_builtins[] = {
 	{"stuffcmdflags", bi_stuffcmdflags}, {"clientcommand", bi_clientcommand}, {"infokey", bi_infokey},
 	{"infokeyf", bi_infokeyf}, {"forceinfokey", bi_forceinfokey}, {"setspawnparms", bi_setspawnparms},
 	{"clienttype", bi_clienttype}, {"spawnclient", bi_spawnclient}, {"dropclient", bi_dropclient},
-	{"checkclient", bi_checkclient}, {"setsendneeded", bi_setsendneeded}, {"sound", bi_sound},
+	{"checkclient", bi_checkclient}, {"setsendneeded", bi_setsendneeded}, {"sound", bi_sound}, {"ex_localsound", bi_ex_localsound},
 	{"pointsound", bi_pointsound}, {"pointsound_proper", bi_pointsound}, {"setpause", bi_setpause},
 	{"runstandardplayerphysics", bi_runstandardplayerphysics},
 	{NULL, NULL}};
