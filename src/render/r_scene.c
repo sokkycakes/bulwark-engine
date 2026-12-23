@@ -325,6 +325,15 @@ static void resolve_player_colors(rentity_t *e, int colormap)
 	}
 }
 
+/* the local player's colours, for a model drawn outside the world (model
+ * shots): player-colour layers left at the default white wash the model out */
+void R_LocalPlayerColors(rentity_t *e)
+{
+	parse_player_color("0", e->uppercolor);
+	parse_player_color("0", e->lowercolor);
+	resolve_player_colors(e, cl.playerslot + 1);
+}
+
 static float efloat(qcvm_t *vm, int e, int ofs, float def) { return ofs < 0 ? def : QC_EFloat(vm, e, ofs); }
 
 /* Sequence blending, as GoldSrc does it: when a skeletal model's sequence

@@ -157,6 +157,7 @@ static void draw(rmodel_t *m, int frame, float time, float yaw, const float *cen
 	if ((e = R_AllocEntity())) {
 		float a[3] = {0, yaw, 0};
 		e->model = m;
+		R_LocalPlayerColors(e);
 		e->frame = e->frame2 = alias_frame(m, frame, time);
 		e->frame1time = e->frame2time = time;
 		AnglesToAxis(a, e->axis);

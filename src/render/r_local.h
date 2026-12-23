@@ -387,6 +387,8 @@ extern unsigned r_framenum; /* counts R_BeginFrame calls */
 
 void R_ClearScene(void);
 rentity_t *R_AllocEntity(void);
+/* sets e's player-colour layers to the local player's top/bottom colours */
+void R_LocalPlayerColors(rentity_t *e);
 void R_RenderScene(void);
 void R_DrawModelEntity(rentity_t *e, bool translucentpass);
 /* r_srcworld.c: a Source map's prop_static models */
