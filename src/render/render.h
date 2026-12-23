@@ -47,7 +47,8 @@ extern const qc_builtin_t r_qclight_builtins[]; /* r_rtlights.c: dynamiclight_* 
 /* a client game entity drawn every frame from now on (makestatic) */
 void R_MakeStatic(struct qcvm_s *vm, int e);
 void R_SpawnFlash(const float *org, float radius, float lifetime, const float *rgb);
-void R_TrailParticles(int index, const float *start, const float *end);
+/* key names the trail state: the entity it follows (see r_part.c) */
+void R_TrailParticles(int index, int key, const float *start, const float *end);
 
 /* a click on a showpic picture with a command; true if it ran one */
 bool R_ShowpicTouch(float x, float y);
