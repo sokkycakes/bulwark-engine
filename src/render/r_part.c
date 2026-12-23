@@ -66,6 +66,7 @@ typedef struct ptype_s {
 	float soundvol, soundattn, soundpitch;
 	float beamtexstep, beamtexspeed;
 	float countextra; /* count's third value: spawned every time, whatever the count asked for */
+	bool hascount;    /* count was written: a trail with no step spawns count a second */
 	/* "model": each particle is drawn as a frame of this sprite instead */
 	char modelname[128];
 	struct rmodel_s *model;
@@ -325,6 +326,7 @@ static void parse_property(ptype_t *t, const ptok_t *a, int n)
 		t->count[0] = argf(a, n, 1, 1);
 		t->count[1] = argf(a, n, 2, t->count[0]);
 		t->countextra = argf(a, n, 3, 0);
+		t->hascount = true;
 	} else if (IS("alpha"))
 		t->alpha = argf(a, n, 1, 1);
 	else if (IS("alpharand"))
@@ -975,11 +977,67 @@ static void spawn_effect(ptype_t *head, const float *org, const float *dir, floa
 	}
 }
 
-static void spawn_trail(ptype_t *head, const float *start, const float *end)
+/* Trail state, one per entity and effect, as trailparticles(effect, ent, ...)
+ * passes the entity. Behaviour measured on FTE with a CSQC probe, see
+ * docs/spec/particles.md "Trail state":
+ * - a step trail keeps the distance left over from the last call, so short
+ *   segments drawn every frame still put one particle every step units;
+ * - a trail with count and no step spawns count particles a second (count
+ *   times the frame time each call), not count each call.
+ * Without state (r_trail) a call stands alone, as before. */
+#define TRAIL_STATES 512
+#define TRAIL_CHAIN 16
+typedef struct {
+	int key, effect;
+	unsigned frame;
+	double time;
+	float carry[TRAIL_CHAIN]; /* per chained type: distance to the next particle, or particles owed */
+} trailstate_t;
+static trailstate_t trailstates[TRAIL_STATES];
+static unsigned trailframe;
+static double trailtime, trailprev;
+
+static float trail_frametime(void)
 {
-	for (ptype_t *t = head; t; t = t->chain) {
+	if (trailframe != r_framenum) {
+		trailframe = r_framenum;
+		trailprev = trailtime;
+		trailtime = r_time;
+	}
+	if (trailprev <= 0 || trailtime <= trailprev)
+		return 0;
+	return (float)BW_MIN(0.1, trailtime - trailprev);
+}
+
+static trailstate_t *trail_state(int key, int effect)
+{
+	unsigned h = ((unsigned)key * 2654435761u) ^ ((unsigned)effect * 40503u);
+	trailstate_t *oldest = NULL;
+	for (int i = 0; i < 8; i++) {
+		trailstate_t *st = &trailstates[(h + i) % TRAIL_STATES];
+		if (st->frame && st->key == key && st->effect == effect) {
+			/* not drawn for half a second or more: start over */
+			if (r_time - st->time > 0.5 || r_time < st->time)
+				memset(st->carry, 0, sizeof(st->carry));
+			st->frame = r_framenum, st->time = r_time;
+			return st;
+		}
+		if (!oldest || !st->frame || (oldest->frame && st->frame < oldest->frame))
+			oldest = st;
+	}
+	memset(oldest, 0, sizeof(*oldest));
+	oldest->key = key, oldest->effect = effect, oldest->frame = r_framenum, oldest->time = r_time;
+	return oldest;
+}
+
+static void spawn_trail(ptype_t *head, const float *start, const float *end, trailstate_t *st)
+{
+	int link = 0;
+	for (ptype_t *t = head; t; t = t->chain, link++) {
 		float d[3], len, step, travelled = 0, side[3], up[3];
-		int i = 0;
+		float *carry = st && link < TRAIL_CHAIN ? &st->carry[link] : NULL;
+		int i = 0, limit = 4096;
+		bool persecond = false;
 		for (int k = 0; k < 3; k++)
 			d[k] = end[k] - start[k];
 		len = VectorNormalize(d);
@@ -994,13 +1052,31 @@ static void spawn_trail(ptype_t *head, const float *start, const float *end)
 		}
 		if (t->kind == PT_DECAL || t->kind == PT_UDECAL)
 			continue;
-		step = rrange(t->step[0], t->step[1]);
-		if (step <= 0)
-			step = len / BW_MAX(1.0f, rrange(t->count[0], t->count[1]));
-		if (step <= 0.01f)
-			step = 0.01f;
-		step /= BW_MAX(0.01f, r_part_density ? r_part_density->value : 1);
 		spawn_light(t, end);
+		step = rrange(t->step[0], t->step[1]);
+		if (step <= 0 && carry && t->hascount) {
+			/* count a second: what this frame owes, spread along the segment */
+			float density = BW_MAX(0.01f, r_part_density ? r_part_density->value : 1);
+			*carry += rrange(t->count[0], t->count[1]) * density * trail_frametime();
+			limit = (int)*carry;
+			*carry -= limit;
+			if (limit <= 0)
+				continue;
+			persecond = true;
+			carry = NULL;
+			step = len / limit;
+		} else {
+			if (step <= 0) {
+				/* neither step nor count: count's default of 1, every call */
+				step = len / BW_MAX(1.0f, rrange(t->count[0], t->count[1]));
+				carry = NULL;
+			}
+			if (step <= 0.01f)
+				step = 0.01f;
+			step /= BW_MAX(0.01f, r_part_density ? r_part_density->value : 1);
+			if (carry)
+				travelled = *carry;
+		}
 		{
 			float upv[3] = {0, 0, 1};
 			if (fabsf(d[2]) > 0.9f)
@@ -1009,7 +1085,7 @@ static void spawn_trail(ptype_t *head, const float *start, const float *end)
 			VectorNormalize(side);
 			CrossProduct(side, d, up);
 		}
-		while (travelled <= len && i < 4096) {
+		while ((persecond || (carry ? travelled < len : travelled <= len)) && i < limit) {
 			particle_t *p = new_particle(t);
 			if (!p)
 				break;
@@ -1033,6 +1109,8 @@ static void spawn_trail(ptype_t *head, const float *start, const float *end)
 			travelled += step;
 			i++;
 		}
+		if (carry)
+			*carry = travelled - len;
 	}
 }
 
@@ -1049,11 +1127,11 @@ void R_PointParticles(int index, const float *org, const float *dir, float count
 	spawn_effect(t, org, dir ? dir : zero, count > 0 ? count : 1, 0);
 }
 
-void R_TrailParticles(int index, const float *start, const float *end)
+void R_TrailParticles(int index, int key, const float *start, const float *end)
 {
 	ptype_t *t = effect_by_index(index);
 	if (t)
-		spawn_trail(t, start, end);
+		spawn_trail(t, start, end, trail_state(key, index));
 }
 
 const char *R_ParticleEffectName(int index)
@@ -1423,6 +1501,9 @@ static void draw_particle(const particle_t *p)
 	if (t->kind == PT_NORMAL) {
 		if (outside_view(p->org, fabsf(size) * 1.5f))
 			return;
+		/* scale is the diameter of the circle through the quad's corners: on
+		 * FTE a scale-40 quad is 28 units on a side (docs/spec/particles.md) */
+		size *= (float)M_SQRT1_2;
 		float a = p->rot * (float)M_PI / 180, cs = cosf(a) * size, sn = sinf(a) * size, r[3], u[3];
 		for (int k = 0; k < 3; k++) {
 			r[k] = r_scene.right[k] * cs + r_scene.up[k] * sn;
@@ -1753,7 +1834,7 @@ static void trail_f(int argc, const char **argv)
 		start[k] = r_scene.mainorigin[k] + r_scene.mainforward[k] * 16;
 		end[k] = r_scene.mainorigin[k] + r_scene.mainforward[k] * (argc > 2 ? (float)atof(argv[2]) : 256);
 	}
-	spawn_trail(t, start, end);
+	spawn_trail(t, start, end, NULL);
 }
 
 static bool write_text(const char *rel, const char *text, size_t len)

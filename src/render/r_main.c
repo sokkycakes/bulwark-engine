@@ -985,8 +985,9 @@ static void r_pointparticles(qcvm_t *vm)
 
 static void r_trailparticles(qcvm_t *vm)
 {
-	/* trailparticles(effect, entity, start, end) */
-	R_TrailParticles((int)QC_PFLOAT(vm, 0), QC_PVEC(vm, 2), QC_PVEC(vm, 3));
+	/* trailparticles(effect, entity, start, end): the entity keeps the trail's
+	 * state between frames (world shares one) */
+	R_TrailParticles((int)QC_PFLOAT(vm, 0), 0x40000000 | (QC_PENT(vm, 1) & 0x3fffffff), QC_PVEC(vm, 2), QC_PVEC(vm, 3));
 }
 
 static void r_particleeffectquery(qcvm_t *vm)
