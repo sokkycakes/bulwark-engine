@@ -1362,15 +1362,43 @@ static void lag_restore(lagrestore_t *restore)
 {
 	int n = BW_MIN(svs.maxclients, 256);
 	for (int i = 0; i < n; i++) {
-		float *org;
 		if (!restore[i].moved)
 			continue;
-		org = &QC_EdictFields(sv.vm, svs.clients[i].edict)[F.origin].f;
-		/* if the command moved them (knockback etc.) keep the new position */
-		if (org[0] == restore[i].rewound[0] && org[1] == restore[i].rewound[1] && org[2] == restore[i].rewound[2])
-			VectorCopy(restore[i].saved, org);
+		VectorCopy(restore[i].saved, &QC_EdictFields(sv.vm, svs.clients[i].edict)[F.origin].f);
 		SV_LinkEdict(svs.clients[i].edict, false);
 	}
+}
+
+/* The command being run, so a MOVE_LAGGED trace inside it rewinds to what
+ * that command's client saw. */
+static client_t *lag_client;
+static const usercmd_t *lag_cmd;
+static lagrestore_t lag_saved[256];
+static int lag_depth;
+
+/* MOVE_LAGGED (fteextensions): only that one trace sees the other players
+ * where passent's client saw them. Everything else, the mover's own
+ * collision included, sees where they are now: with the whole command
+ * rewound, a player walked up to where another had been, and once the other
+ * was put back the two stood inside each other for good. */
+void SV_LagTraceBegin(int passent)
+{
+	client_t *c = NULL;
+	if (lag_depth++ || passent <= 0)
+		return;
+	for (int i = 0; i < svs.maxclients && i < 256; i++)
+		if (svs.clients[i].state == CS_SPAWNED && svs.clients[i].edict == passent)
+			c = &svs.clients[i];
+	memset(lag_saved, 0, sizeof(lag_saved));
+	/* a bot sees the world as it is; it has no latency to undo */
+	if (c && !c->bot)
+		lag_rewind(c, c == lag_client && lag_cmd ? lag_cmd : &c->lastucmd, lag_saved);
+}
+
+void SV_LagTraceEnd(void)
+{
+	if (lag_depth > 0 && !--lag_depth)
+		lag_restore(lag_saved);
 }
 
 void SV_RunStandardPlayerPhysics(int e);
@@ -1399,7 +1427,6 @@ static void keep_bot_input(usercmd_t *cmd)
 static void run_usercmd_now(client_t *c, const usercmd_t *u)
 {
 	qcvm_t *vm = sv.vm;
-	lagrestore_t restore[256];
 	usercmd_t cmd = *u;
 	func_t f;
 	/* speedhack guard: a client cannot submit more movement than real time allows */
@@ -1425,13 +1452,13 @@ static void run_usercmd_now(client_t *c, const usercmd_t *u)
 	QC_SetGFloat(vm, G.frametime, cmd.msec);
 	QC_SetGInt(vm, G.self, c->edict);
 	QC_SetGInt(vm, G.other, 0);
-	lag_rewind(c, &cmd, restore);
+	lag_client = c, lag_cmd = &cmd;
 	f = QC_FindFunction(vm, "SV_RunClientCommand");
 	if (f)
 		QC_Execute(vm, f);
 	else
 		SV_RunStandardPlayerPhysics(c->edict);
-	lag_restore(restore);
+	lag_client = NULL, lag_cmd = NULL;
 	QC_SetGFloat(vm, G.frametime, sv.frametime);
 	if (c->bot)
 		keep_bot_input(&cmd);
@@ -2653,7 +2680,7 @@ void SV_InitClients(void)
 	sv_playerslots = Cvar_Get("sv_playerslots", sv_maxclients->string, 0, "Player slots, the same as maxplayers");
 	sv_maxclients_alias = Cvar_Get("maxclients", sv_maxclients->string, 0, "Player slots, the same as maxplayers");
 	sv_timeout = Cvar_Get("sv_timeout", "30", 0, "Seconds without packets before a client is dropped");
-	sv_unlag = Cvar_Get("sv_unlag", "1", CVAR_SERVERINFO, "Rewind other players to what a client saw when running its commands");
+	sv_unlag = Cvar_Get("sv_unlag", "1", CVAR_SERVERINFO, "Rewind other players to what a client saw, for its MOVE_LAGGED traces");
 	sv_maxunlag = Cvar_Get("sv_maxunlag", "0.5", 0, "Longest rewind for lag compensation, seconds");
 	sv_minupdaterate = Cvar_Get("sv_minupdaterate", "10", 0, "Lowest snapshot rate a client may ask for");
 	sv_maxupdaterate = Cvar_Get("sv_maxupdaterate", "100", 0, "Highest snapshot rate a client may ask for");

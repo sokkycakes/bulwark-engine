@@ -970,14 +970,22 @@ static void move(const float *start, const float *mins, const float *maxs, const
 void SV_Move(const float *start, const float *mins, const float *maxs, const float *end, int type, int passent, svtrace_t *tr)
 {
 	enter();
+	if (type & MOVE_LAGGED)
+		SV_LagTraceBegin(passent);
 	move(start, mins, maxs, end, type, passent, tr, false);
+	if (type & MOVE_LAGGED)
+		SV_LagTraceEnd();
 }
 
 void SV_MoveWater(const float *start, const float *mins, const float *maxs, const float *end, int type, int passent,
                   svtrace_t *tr)
 {
 	enter();
+	if (type & MOVE_LAGGED)
+		SV_LagTraceBegin(passent);
 	move(start, mins, maxs, end, type, passent, tr, true);
+	if (type & MOVE_LAGGED)
+		SV_LagTraceEnd();
 }
 
 void SV_SetTraceGlobals(const svtrace_t *tr)
