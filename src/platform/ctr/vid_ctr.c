@@ -82,6 +82,7 @@ void *VID_GetProcAddress(const char *name) { return CTRGL_GetProc(name); }
 void VID_SetMouseGrab(bool grab) { grabbed = grab; }
 void VID_SetCaption(const char *text) { (void)text; }
 bool VID_SetClipboard(const char *text) { (void)text; return false; }
+bool VID_GetClipboard(char *out, size_t size) { (void)out; (void)size; return false; }
 
 void VID_GetMousePos(float *x, float *y)
 {

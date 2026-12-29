@@ -70,6 +70,13 @@ key's binding (`con_suggestions 0` turns the list off and prints the
 matches when Tab can't go further, as before). After a command or cvar
 with nothing to list, the line shows what it is.
 
+Ctrl+V (or Shift+Insert) pastes the system clipboard at the cursor. Each
+line break in the pasted text runs the line so far, as Enter would, so a
+copied block of commands runs line by line; the last line stays in the
+input. Tabs become spaces and characters outside ASCII are dropped. Ctrl+C
+copies the input line (the console has no selection). Platforms without a
+clipboard (3DS, Xbox, headless) paste nothing.
+
 ## Files the commands write
 
 | What | Where | Notes |

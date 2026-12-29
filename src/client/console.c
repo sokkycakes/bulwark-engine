@@ -12,6 +12,7 @@
 #include "client.h"
 #include "console.h"
 #include "keys.h"
+#include "vid.h"
 
 static char lines[CON_LINES][256];
 static double linetimes[CON_LINES];
@@ -519,9 +520,39 @@ const char *Con_Suggestion(int i, char *info, size_t size, bool *selected)
 	return name;
 }
 
+/* types the clipboard's text at the cursor; each line break runs the line
+ * so far, as Enter would, so a pasted block of commands runs */
+static void paste(void)
+{
+	static char text[8192];
+	if (!VID_GetClipboard(text, sizeof(text)))
+		return;
+	for (const char *c = text; *c; c++) {
+		if (*c == '\r')
+			continue;
+		if (*c == '\n') {
+			if (c[1])
+				Con_KeyEvent(K_ENTER, 0);
+			continue;
+		}
+		Con_KeyEvent(0, *c == '\t' ? ' ' : (unsigned char)*c);
+	}
+}
+
 void Con_KeyEvent(int key, int unicode)
 {
 	size_t len = strlen(input);
+	bool ctrl = Key_IsDown(K_LCTRL);
+	if ((ctrl && (key == 'v' || key == 'V')) || (key == K_INS && Key_IsDown(K_LSHIFT))) {
+		paste();
+		return;
+	}
+	if (ctrl && (key == 'c' || key == 'C')) {
+		/* copies the input line (the console has no selection) */
+		if (input[0])
+			VID_SetClipboard(input);
+		return;
+	}
 	if (key != K_TAB && key != K_LSHIFT)
 		cycle = -1;
 	switch (key) {

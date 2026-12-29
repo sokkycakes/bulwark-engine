@@ -12,6 +12,7 @@ void *VID_GetProcAddress(const char *name) { return NULL; }
 void VID_SetMouseGrab(bool grab) {}
 void VID_SetCaption(const char *text) {}
 bool VID_SetClipboard(const char *text) { return false; }
+bool VID_GetClipboard(char *out, size_t size) { (void)out; (void)size; return false; }
 void VID_GetMousePos(float *x, float *y) { *x = *y = 0; }
 void VID_SetMousePos(float x, float y) {}
 void VID_Rumble(int dev, float low, float high, float seconds) {}
