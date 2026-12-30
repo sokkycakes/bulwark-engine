@@ -28,22 +28,22 @@
 				<Panel class="pm-focus-edge pm-focus-edge-bottom" hittest="false" />
 			</Panel>
 
-			<Button id="Item0" class="pm-row pm-row-0" onactivate="PauseMenu.Click(0)" onmouseover="PauseMenu.Select(0)">
+			<Button id="Item0" class="pm-row" onactivate="PauseMenu.Click(0)" onmouseover="PauseMenu.Select(0)">
 				<Label text="Return to Game" hittest="false" />
 			</Button>
-			<Button id="Item1" class="pm-row pm-row-1" onactivate="PauseMenu.Click(1)" onmouseover="PauseMenu.Select(1)">
+			<Button id="Item1" class="pm-row" onactivate="PauseMenu.Click(1)" onmouseover="PauseMenu.Select(1)">
 				<Label text="Host Menu" hittest="false" />
 			</Button>
-			<Button id="Item2" class="pm-row pm-row-2" onactivate="PauseMenu.Click(2)" onmouseover="PauseMenu.Select(2)">
-				<Label text="Change Team" hittest="false" />
+			<Button id="Item2" class="pm-row" onactivate="PauseMenu.Click(2)" onmouseover="PauseMenu.Select(2)">
+				<Label text="Change Character/Team" hittest="false" />
 			</Button>
-			<Button id="Item3" class="pm-row pm-row-3" onactivate="PauseMenu.Click(3)" onmouseover="PauseMenu.Select(3)">
+			<Button id="Item3" class="pm-row" onactivate="PauseMenu.Click(3)" onmouseover="PauseMenu.Select(3)">
 				<Label text="Call a Vote" hittest="false" />
 			</Button>
-			<Button id="Item4" class="pm-row pm-row-4" onactivate="PauseMenu.Click(4)" onmouseover="PauseMenu.Select(4)">
+			<Button id="Item4" class="pm-row" onactivate="PauseMenu.Click(4)" onmouseover="PauseMenu.Select(4)">
 				<Label text="Settings" hittest="false" />
 			</Button>
-			<Button id="Item5" class="pm-row pm-row-5" onactivate="PauseMenu.Click(5)" onmouseover="PauseMenu.Select(5)">
+			<Button id="Item5" class="pm-row" onactivate="PauseMenu.Click(5)" onmouseover="PauseMenu.Select(5)">
 				<Label text="Leave Game" hittest="false" />
 			</Button>
 

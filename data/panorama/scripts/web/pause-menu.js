@@ -17,10 +17,12 @@ var PauseMenu = (function ()
 	// and leaving forfeits the set (src/client/cl_setflow.c)
 	var inSet = false;
 	var OFF_IN_SET = { 1: true, 2: true, 3: true };
-	// rows that are off: those above in a set, and Host Menu for anyone whose
-	// game isn't the server (the client game publishes _cl_host,
-	// src/client/vgui_hostmenu.qc, as the WebCore pause page reads it)
+	// rows that are off (dimmed): those above in a set
 	var off = {};
+	// rows that are gone: Host Menu for anyone whose game isn't the server
+	// (the client game publishes _cl_host, src/client/vgui_hostmenu.qc, as
+	// the WebCore pause page reads it); the rows below move up
+	var gone = {};
 	try
 	{
 		var flow = JSON.parse( fte_query( "getflow" ) || "null" );
@@ -37,10 +39,26 @@ var PauseMenu = (function ()
 	try
 	{
 		if ( String( fte_query( "cvar:_cl_host" ) || "" ) === "0" )
-			off[ 1 ] = true;
+			gone[ 1 ] = true;
 	} catch ( e ) {}
 	for ( var o in off )
 		$( "#Item" + o ).SetHasClass( "is-off", true );
+	// each shown row takes the next slot down (pause-menu.css .pm-slot-N)
+	var slot = [];
+	for ( var n = 0, at = 0; n < COMMANDS.length; n++ )
+	{
+		var row = $( "#Item" + n );
+		if ( gone[ n ] )
+		{
+			row.SetHasClass( "pm-gone", true );
+			slot[ n ] = -1;
+			continue;
+		}
+		slot[ n ] = at;
+		row.SetHasClass( "pm-slot-" + at, true );
+		at++;
+	}
+	function skip( i ) { return off[ i ] || gone[ i ]; }
 
 	function cbuf( cmd )
 	{
@@ -53,12 +71,14 @@ var PauseMenu = (function ()
 	{
 		if ( index < 0 ) index = 0;
 		if ( index >= COMMANDS.length ) index = COMMANDS.length - 1;
-		while ( off[ index ] && index < COMMANDS.length - 1 )
+		while ( skip( index ) && index > 0 && index < COMMANDS.length - 1 )
 			index += dir || 1;
+		if ( skip( index ) )
+			return;
 		selected = index;
 		for ( var i = 0; i < COMMANDS.length; i++ )
 		{
-			stage.SetHasClass( "sel-" + i, i === selected );
+			stage.SetHasClass( "sel-" + i, i === slot[ selected ] );
 			$( "#Item" + i ).SetHasClass( "is-sel", i === selected );
 		}
 	}
@@ -84,7 +104,7 @@ var PauseMenu = (function ()
 
 	function activate()
 	{
-		if ( off[ selected ] )
+		if ( skip( selected ) )
 			return;
 		COMMANDS[ selected ].forEach( function ( cmd ) { cbuf( cmd ); } );
 	}
@@ -117,7 +137,7 @@ var PauseMenu = (function ()
 			// a clicked button keeps focus and Panorama would activate it on
 			// Enter too; keys go through the handler above only
 			$.GetContextPanel().SetFocus();
-			if ( off[ i ] )
+			if ( skip( i ) )
 				return;
 			select( i );
 			activate();

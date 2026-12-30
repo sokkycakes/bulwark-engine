@@ -95,19 +95,20 @@
 .sel-4 .pm-focus { y: 188.68px; }
 .sel-5 .pm-focus { y: 220.35px; }
 
-/* List - Lobby Menu: rows 31.67 apart from (155, 66.59) */
+/* List - Lobby Menu: rows 31.67 apart from (155, 66.59). The script puts
+   each shown row in the next slot; a row that's gone collapses */
 .pm-row
 {
 	x: 155px;
 	width: 543.58px;
 	height: 31.67px;
 }
-.pm-row-0 { y: 66.59px; }
-.pm-row-1 { y: 98.26px; }
-.pm-row-2 { y: 129.93px; }
-.pm-row-3 { y: 161.6px; }
-.pm-row-4 { y: 193.27px; }
-.pm-row-5 { y: 224.94px; }
+.pm-slot-0 { y: 66.59px; }
+.pm-slot-1 { y: 98.26px; }
+.pm-slot-2 { y: 129.93px; }
+.pm-slot-3 { y: 161.6px; }
+.pm-slot-4 { y: 193.27px; }
+.pm-slot-5 { y: 224.94px; }
 
 .pm-row Label
 {
@@ -122,6 +123,7 @@
 }
 .pm-row.is-sel Label { color: #efefef; }
 .pm-row.is-off Label { color: #adadad40; }
+.pm-row.pm-gone { visibility: collapse; }
 
 /* keyStripe */
 .pm-keystripe
