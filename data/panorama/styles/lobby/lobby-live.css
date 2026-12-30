@@ -41,8 +41,11 @@
 .my-status {
 	color: #b4b4b4;
 }
-/* the open row's name on its light tab: dark, so it needs no shadow */
+/* the open row's name on its light tab: dark, so it needs no shadow. In
+   standard 07_57, whose pixels are an eighth of its size */
 .od-tab-title {
+	font-family: "standard_07_57", "Liberation Sans", sans-serif;
+	font-size: 16px;
 	color: var(--lk-on-light);
 	text-shadow: none;
 }
@@ -733,7 +736,7 @@
 }
 
 /* Setback's pixels are 0.075 of its size: two screen pixels each at 1080p */
-.rc-row .rc-label, .od-row .od-label, .my-row .my-label, .od-tab-title {
+.rc-row .rc-label, .od-row .od-label, .my-row .my-label {
 	font-size: 17.78px;
 }
 .rc-row .rc-label {
