@@ -340,7 +340,6 @@ var LobbyLive = ( function ()
 			var step = Math.min( 30, Math.floor( room / Math.max( 1, count ) ) );
 			for ( i = 0; i < count; i++ )
 				rows.push( slim( rosterEl, party[ i + first ], y + step * i, step - ( step > 24 ? 4 : 2 ) ) );
-			make( "Panel", rosterEl, "rc-bracket", { y: 69, h: ( first ? 124 : 0 ) + ( n - first ) * step + ( first && n > 1 ? 3 : 0 ) - ( n > first ? 4 : 0 ) } );
 		}
 		roster = K.List( { rows: rows, focus: Math.min( keep, rows.length - 1 ), wraps: false, click: true,
 			onFocus: function ( i ) { if ( rosterOn ) moved( "roster", i ); showDetails( i ); },
