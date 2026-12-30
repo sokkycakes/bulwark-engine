@@ -286,7 +286,6 @@ var LobbyLive = ( function ()
 		label( strip, "pl-number", number( p ) );
 		label( strip, "pl-name", p.name );
 		make( "Panel", c, "pl-stripes" );
-		label( c, "pl-role", role( p ) );
 		make( "Panel", c, "pl-focus" );
 		return c;
 	}

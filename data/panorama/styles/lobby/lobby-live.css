@@ -336,13 +336,6 @@
 	background-image: url("file://{images}/lobby/stripes.png");
 	background-size: 100% 100%;
 }
-.pl-role {
-	x: 130px;
-	y: 100px;
-	font-size: 12px;
-	letter-spacing: 1px;
-	color: #ffffff;
-}
 .pl-big .pl-focus {
 	x: 36px;
 	width: 285px;
