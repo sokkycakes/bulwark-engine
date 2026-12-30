@@ -233,7 +233,7 @@ var LobbyLive = ( function ()
 	}
 
 	// --- the party --------------------------------------------------------------------------
-	var roster = null, rosterOn = false, rosterKey = "", rosterCols = 1, party = [];
+	var roster = null, rosterOn = false, rosterKey = "", rosterCols = 1, rosterTop = 0, party = [];
 
 	function icon( parent, cls, name )
 	{
@@ -302,7 +302,7 @@ var LobbyLive = ( function ()
 	// a crowd: two columns of sixteen
 	function miniPlate( parent, p, i )
 	{
-		var c = make( "Button", parent, "pl-mini" + ( p === s.me ? " me" : "" ) + ( p.host ? " host" : "" ), { x: 141 * ( i % 2 ), y: 30 * Math.floor( i / 2 ), hit: true } );
+		var c = make( "Button", parent, "pl-mini" + ( p.host ? " host" : "" ), { x: 141 * ( i % 2 ), y: 30 * Math.floor( i / 2 ), hit: true } );
 		var pic = make( "Panel", c, "pl-pic" );
 		if ( p.ready ) icon( pic, "pl-check", "check" );
 		if ( p.host ) mark( c, "pl-crown", "crown" );
@@ -316,24 +316,31 @@ var LobbyLive = ( function ()
 		var head = make( "Panel", make( "Panel", rosterEl, "pl-head" ), "pl-count" );
 		label( head, "", String( n ) );
 		label( head, "pl-max", "/ " + max );
-		var first = kind === "nameplate" && s.me ? 1 : 0;
-		var crowd = n - first > 7, box;
-		// two columns: the leader comes first, with the crown inside the plate
-		if ( crowd )
-			party.sort( function ( a, b ) { return ( b.host ? 1 : 0 ) - ( a.host ? 1 : 0 ); } );
+		var crowd = n > ( kind === "nameplate" ? 8 : 7 );
+		// the local player stands above the list: on the big plate, or on a plain one over a crowd
+		var first = s.me && ( crowd || kind === "nameplate" ) ? 1 : 0;
 		rosterCols = crowd ? 2 : 1;
+		rosterTop = first;
 		if ( crowd )
-			first = 0;
+		{
+			// you, the leader, everyone else
+			var rank = function ( p ) { return p === s.me ? 0 : p.host ? 1 : 2; };
+			party.sort( function ( a, b ) { return rank( a ) - rank( b ); } );
+			if ( first )
+				rows.push( plate( make( "Panel", rosterEl, "pl-solo" ), party[ 0 ], 0 ) );
+		}
 		else if ( first )
 			rows.push( bigPlate( rosterEl, party[ 0 ], 66 ) );
-		box = make( "Panel", rosterEl, "pl-list" + ( crowd ? " crowd" : "" ), { y: first ? 197 : 66 } );
+		var top = !first ? 66 : crowd ? 118 : 197;
+		var box = make( "Panel", rosterEl, "pl-list" + ( crowd ? " crowd" : "" ), { y: top } );
 		make( "Panel", box, "pl-hatch" );
-		// the crown's tab stands beside the leader's plate, as it does on the big one
-		for ( i = first; i < n && !crowd; i++ )
-			if ( party[ i ].host )
-				mark( make( "Panel", rosterEl, "pl-side pl-tab", { y: ( first ? 200 : 69 ) + 47 * ( i - first ) } ), "pl-crown", "crown" );
+		// a crown's tab stands left of the leader's plate, as it does on the big one;
+		// the small plates of a crowd carry the crown inside
+		for ( i = 0; i < n; i++ )
+			if ( party[ i ].host && ( crowd ? first && !i : i >= first ) )
+				mark( make( "Panel", rosterEl, "pl-side pl-tab", { y: crowd ? 66 : top + 3 + 47 * ( i - first ) } ), "pl-crown", "crown" );
 		for ( i = first; i < n; i++ )
-			rows.push( crowd ? miniPlate( box, party[ i ], i ) : plate( box, party[ i ], 47 * ( i - first ) ) );
+			rows.push( crowd ? miniPlate( box, party[ i ], i - first ) : plate( box, party[ i ], 47 * ( i - first ) ) );
 		return rows;
 	}
 
@@ -402,6 +409,22 @@ var LobbyLive = ( function ()
 			} );
 		} );
 		roster.setActive( rosterOn );
+	}
+
+	// up, down, left and right in the player list; false when there is nothing that way
+	function moveRoster( a )
+	{
+		var i = roster.focus, g = i - rosterTop;
+		if ( rosterCols < 2 )
+			return a === "up" || a === "down" ? ( roster.move( a === "up" ? -1 : 1 ), true ) : false;
+		if ( g < 0 )
+			return a === "down" ? ( roster.move( 1 ), true ) : a === "up";
+		if ( a === "up" ) roster.set( g < 2 ? ( rosterTop ? 0 : i ) : i - 2 );
+		else if ( a === "down" ) roster.move( 2 );
+		else if ( a === "right" && g % 2 === 0 ) roster.move( 1 );
+		else if ( a === "left" && g % 2 ) roster.move( -1 );
+		else return false;
+		return true;
 	}
 
 	function pickPlayer( i )
@@ -1038,13 +1061,15 @@ var LobbyLive = ( function ()
 
 	K.input.push( { id: "lobby", on: function ( a )
 	{
-		var l = rosterOn ? roster : list, step = rosterOn ? rosterCols : 1;
+		var l = rosterOn ? roster : list;
+		if ( rosterOn && /^(up|down|left|right)$/.test( a ) && moveRoster( a ) )
+			return true;
 		switch ( a )
 		{
-			case "up": l.move( -step ); break;
-			case "down": l.move( step ); break;
-			case "right": if ( rosterOn && step > 1 && l.focus % 2 === 0 ) l.move( 1 ); else setRoster( true ); break;
-			case "left": if ( rosterOn && step > 1 && l.focus % 2 ) l.move( -1 ); else setRoster( false ); break;
+			case "up": l.move( -1 ); break;
+			case "down": l.move( 1 ); break;
+			case "right": setRoster( true ); break;
+			case "left": setRoster( false ); break;
 			case "accept": l.confirm(); break;
 			case "back": if ( rosterOn ) setRoster( false ); else { M.sound( "back" ); askLeave(); } break;
 			case "x": if ( s.canReady || s.canCancel ) { M.sound( "accept" ); toggleReady(); } break;

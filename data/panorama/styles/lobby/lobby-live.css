@@ -162,7 +162,7 @@
 	y: 450px;
 	width: 228px;
 }
-.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-tab, .look-odst .pl-list {
+.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-tab, .look-odst .pl-solo, .look-odst .pl-list {
 	margin-left: 766px;
 }
 
@@ -369,8 +369,18 @@
 	border: 3px solid #333333;
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #333333 ), color-stop( 0.317, #333333 ), to( #c2c2c200 ) );
 }
+.pl-solo {
+	x: 40px;
+	y: 66px;
+	width: 285px;
+	height: 44px;
+}
+.pl-solo .pl-row {
+	width: 285px;
+}
 .pl-list.crowd {
-	height: 486px;
+	overflow: clip;
+	height: 434px;
 }
 .pl-hatch {
 	width: 279px;
@@ -436,12 +446,6 @@
 }
 .pl-mini.host .pl-name {
 	max-width: 90px;
-}
-.pl-mini.me {
-	background-color: #d9d9d9;
-}
-.pl-mini.me .pl-name {
-	color: #4a4a4a;
 }
 
 /* --- flyouts -------------------------------------------------------------------------- */
