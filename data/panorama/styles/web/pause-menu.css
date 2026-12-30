@@ -22,6 +22,19 @@
 	overflow: noclip;
 }
 
+/* the red the lobby lays behind an open flyout (lobby-live.css .ll-flytint:
+   the Figma submenu layer, rgba( 103, 0, 0, 0.74 ) in hard light, which for
+   so dark a colour is this multiply), over the whole game behind the page */
+.pm-tint
+{
+	x: -1280px;
+	y: -720px;
+	width: 3840px;
+	height: 2160px;
+	background-color: #db4242;
+	-mix-blend-mode: multiply;
+}
+
 /* lobbypanelbg: grey gradient, 79% opaque, to the right edge */
 .pm-panelbg
 {
