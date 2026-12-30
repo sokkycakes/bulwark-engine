@@ -273,7 +273,6 @@ var LobbyLive = ( function ()
 		var c = make( "Button", parent, "rc-slot ll-slot" + ( p ? "" : " open" ), { y: y, h: h, hit: true } );
 		if ( p )
 		{
-			make( "Panel", c, "ll-slot-color", { style: "background-color:" + color( p ) + ";" } );
 			if ( p.host ) icon( c, "ll-slot-crown", "crown" );
 			if ( p.ready ) icon( c, "ll-slot-check", "check" );
 		}

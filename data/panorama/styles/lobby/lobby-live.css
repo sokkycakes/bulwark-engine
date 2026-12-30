@@ -212,11 +212,6 @@
 .od-card.focused .ll-card-check {
 	wash-color: #3c7a1c;
 }
-.ll-slot-color {
-	x: 0px;
-	width: 4px;
-	height: 100%;
-}
 .ll-slot .rc-slot-name {
 	x: 14px;
 }
