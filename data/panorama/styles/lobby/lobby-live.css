@@ -41,6 +41,11 @@
 .my-status {
 	color: #b4b4b4;
 }
+/* the open row's name on its light tab: dark, so it needs no shadow */
+.od-tab-title {
+	color: var(--lk-on-light);
+	text-shadow: none;
+}
 .od-opt.chosen .lk-t {
 	color: #000000;
 	font-weight: bold;

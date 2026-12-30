@@ -15,14 +15,14 @@ var LobbyLive = ( function ()
 		image: "rc-map", help: "rc-help", hints: "rc-hints", lines: [ 393 ],
 		row: "rc-row", label: "rc-label", value: "rc-value", rows: [ 395, 423, 451, 479, 507, 535 ],
 		// a flyout: its tab over the row, the grey list, the dark column
-		fly: { tab: 214, list: 440, col: 700, end: 980, step: 26, rowH: 28, top: 96, bottom: 648 },
+		fly: { tab: 214, list: 440, col: 700, end: 980, step: 26, inset: 1, top: 96, bottom: 660 },
 		slides: true
 	};
 	var ODST = {
 		page: "look-odst", canvas: true, channel: "od-channel", block: "lk-layer lk-slide", title: "od-title", info: "ll-od-info",
 		status: "od-status", image: "od-image", help: "ll-od-help", hints: "od-hints", lines: [ 83, 136, 238, 270, 549, 602 ],
 		row: "od-row", label: "od-label", value: "od-value", rows: [ 85, 110, 138, 163, 188, 242 ], colon: true,
-		fly: { tab: 73, list: 304, col: 580, end: 856, step: 25, rowH: 25, top: 45, bottom: 612 },
+		fly: { tab: 73, list: 304, col: 580, end: 856, step: 25, inset: 0, top: 45, bottom: 612 },
 		roster: "cards"
 	};
 	var MYTHIC = {
@@ -497,7 +497,7 @@ var LobbyLive = ( function ()
 	function openFly( id, y, build )
 	{
 		closeFly();
-		var f = fly = { id: id, y: y, build: build, inCol: false, focus: -1, colFocus: 0 };
+		var f = fly = { id: id, y: y + look.fly.inset, build: build, inCol: false, focus: -1, colFocus: 0 };
 		f.catcher = make( "Button", flyLayer, "ll-catcher", { hit: true } );
 		f.catcher.SetPanelEvent( "onactivate", function () { M.sound( "back" ); closeFly(); } );
 		f.el = make( "Panel", flyLayer, "od-fly ll-layer lk-out" );
@@ -532,17 +532,20 @@ var LobbyLive = ( function ()
 				if ( m.items[ i ].chosen )
 					f.focus = i;
 		f.focus = Math.min( f.focus, n - 1 );
-		// tall enough for the longest list, and moved up when it would run off the screen
+		// tall enough for the longest list, and starting at its row unless that runs off the screen
 		var twoLevel = m.items.some( function ( it ) { return it.col || it.enter; } );
 		var h = Math.max( n * g.step + ( twoLevel ? 74 : 0 ), 150 );
 		m.items.forEach( function ( it ) { if ( it.col ) h = Math.max( h, it.col.length * g.step ); } );
-		var top = Math.max( g.top, Math.min( f.y, g.bottom - h ) );
+		// up by whole rows, so that one of them still lines up with the tab
+		var top = f.y;
+		while ( top + h > g.bottom && top - g.step >= g.top )
+			top -= g.step;
 		f.top = top;
 		f.el.RemoveAndDeleteChildren();
 		make( "Panel", f.el, "od-darkcol ll-darkcol", { x: g.col, y: top, w: g.end - g.col, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.list, y: top, w: g.col - g.list, h: h } );
-		make( "Panel", f.el, "od-grey", { x: g.tab, y: f.y, w: g.list - g.tab, h: g.rowH } );
-		label( f.el, "od-tab-title", m.title, { x: g.tab + 10, y: f.y + ( g.rowH > 25 ? 6 : 4 ) } );
+		make( "Panel", f.el, "od-grey", { x: g.tab, y: f.y, w: g.list - g.tab, h: g.step } );
+		label( f.el, "od-tab-title", m.title, { x: g.tab + 10, y: f.y + ( g.inset ? 5 : 4 ) } );
 		make( "Panel", f.el, "od-fly-line", { x: g.list, y: top + n * g.step, w: g.col - g.list } );
 		if ( n * g.step + 1 < h )
 			make( "Panel", f.el, "od-fly-fade", { x: g.list, y: top + n * g.step + 1, w: g.col - g.list, h: h - n * g.step - 1 } );
