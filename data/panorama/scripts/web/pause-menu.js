@@ -75,6 +75,8 @@ var PauseMenu = (function ()
 			index += dir || 1;
 		if ( skip( index ) )
 			return;
+		if ( index !== selected )
+			flyClose();
 		selected = index;
 		for ( var i = 0; i < COMMANDS.length; i++ )
 		{
@@ -100,13 +102,216 @@ var PauseMenu = (function ()
 	}
 	setDevice( query( "cvar:in_lastdevice" ) === "1" );
 
-	function back() { cbuf( "webcore_closemenu" ); }
+	// --- the host flyout: Host Menu opens it beside the list --------------------------
+	// (src/client/cl_hostmenu.c answers gethostmenu and does host_action:)
+	var HOST = 1;
+	var ROW_H = 31.67, VISIBLE = 9;     // pause-menu.css .pm-fly-rows
+	var fly = { open: false, level: null, items: [], focus: 0, top: 0, topFocus: 0, info: null, note: "" };
+	var flyEl = $( "#Fly" ), flyRows = $( "#FlyRows" ), flyFocus = $( "#FlyFocus" );
+
+	function hostInfo()
+	{
+		try { return JSON.parse( query( "gethostmenu" ) || "null" ); } catch ( e ) { return null; }
+	}
+	function act( what )
+	{
+		return query( "host_action:" + what ) === "ok";
+	}
+	function nameOf( list, id )
+	{
+		for ( var i = 0; list && i < list.length; i++ )
+			if ( String( list[ i ].id ).toUpperCase() === String( id ).toUpperCase() )
+				return list[ i ].name;
+		return id;
+	}
+
+	// the rows of a level: [ { text, value, chosen, locked, pick } ]
+	function levelItems( level )
+	{
+		var h = fly.info || {};
+		if ( level === "maps" )
+			return ( h.maps || [] ).map( function ( m )
+			{
+				return { text: m.name, chosen: m.id === h.map, pick: function () { act( "map " + m.id ); } };
+			} );
+		if ( level === "rules" )
+			return ( h.rulesets || [] ).map( function ( r )
+			{
+				return { text: r.name, chosen: String( r.id ).toUpperCase() === h.ruleset, locked: r.available === false,
+					pick: function () { act( "rules " + r.id ); } };
+			} );
+		if ( level === "kick" )
+		{
+			var out = [];
+			( h.players || [] ).forEach( function ( p )
+			{
+				if ( !p.me )
+					out.push( { text: p.name, value: p.bot ? "Bot" : "", pick: function ()
+					{
+						if ( act( "kick " + p.slot ) )
+							note( ( p.bot ? "Removed " : "Kicked " ) + p.name + "." );
+						refresh( "top" );
+					} } );
+			} );
+			if ( !out.length )
+				out.push( { text: "Nobody else is here", locked: true } );
+			return out;
+		}
+		return [
+			{ text: "Change Map", value: h.mapTitle || h.map, open: "maps" },
+			{ text: "Change Rules", value: nameOf( h.rulesets, h.ruleset ), open: "rules" },
+			{ text: "Kick Player", open: "kick" },
+			{ text: "Add Bot", pick: function () { if ( act( "addbot" ) ) note( "Bot added." ); } },
+			{ text: "Remove Bot", pick: function () { if ( act( "removebot" ) ) note( "Bot removed." ); } },
+			{ text: "Restart Map", pick: function () { act( "restart" ); } }
+		];
+	}
+
+	function note( text )
+	{
+		fly.note = text;
+		$( "#FlyNote" ).text = text;
+	}
+
+	function drawHeader()
+	{
+		var h = fly.info || {};
+		$( "#FlyMapName" ).text = h.mapTitle || h.map || "";
+		$( "#FlyRules" ).text = String( nameOf( h.rulesets, h.ruleset ) || "" ).toUpperCase();
+		$( "#FlyMapArt" ).style.backgroundImage = h.map ? 'url("file://{game}/data/web/lobby-menu/thumbnails/' + h.map + '.png")' : "none";
+	}
+
+	function drawRows()
+	{
+		flyRows.RemoveAndDeleteChildren();
+		var n = fly.items.length;
+		if ( fly.focus < fly.top ) fly.top = fly.focus;
+		if ( fly.focus >= fly.top + VISIBLE ) fly.top = fly.focus - VISIBLE + 1;
+		for ( var i = fly.top; i < n && i < fly.top + VISIBLE; i++ )
+		{
+			var it = fly.items[ i ];
+			var row = $.CreatePanel( "Button", flyRows, "", { "class": "pm-row pm-fly-row" + ( it.locked ? " is-off" : "" ) +
+				( i === fly.focus ? " is-sel" : "" ) + ( it.chosen ? " is-chosen" : "" ),
+				style: "y: " + ( ( i - fly.top ) * ROW_H ).toFixed( 2 ) + "px;" } );
+			$.CreatePanel( "Label", row, "", { text: it.text + ( it.open ? "" : "" ), hittest: "false" } );
+			if ( it.value )
+				$.CreatePanel( "Label", row, "", { "class": "pm-fly-value", text: it.value, hittest: "false" } );
+			( function ( k )
+			{
+				row.SetPanelEvent( "onmouseover", function () { if ( fly.focus !== k ) { fly.focus = k; drawFocus(); markRows(); } } );
+				row.SetPanelEvent( "onactivate", function () { $.GetContextPanel().SetFocus(); fly.focus = k; flyAccept(); } );
+			} )( i );
+		}
+		$( "#FlyMore" ).SetHasClass( "pm-hidden", fly.top + VISIBLE >= n );
+		$( "#FlyLess" ).SetHasClass( "pm-hidden", fly.top === 0 );
+		drawFocus();
+	}
+	function markRows()
+	{
+		for ( var c = 0; c < flyRows.GetChildCount(); c++ )
+			flyRows.GetChild( c ).SetHasClass( "is-sel", c + fly.top === fly.focus );
+	}
+	function drawFocus()
+	{
+		flyFocus.style.transform = "translateY( " + ( ( fly.focus - fly.top ) * ROW_H ).toFixed( 2 ) + "px )";
+	}
+
+	function refresh( level, keepFocus )
+	{
+		fly.info = hostInfo() || fly.info;
+		if ( level === "top" && fly.level !== "top" )
+			fly.focus = fly.topFocus;
+		else if ( !keepFocus )
+		{
+			fly.focus = 0;
+			// a list opens on what's chosen now
+			var items = levelItems( level );
+			for ( var i = 0; i < items.length; i++ )
+				if ( items[ i ].chosen ) fly.focus = i;
+		}
+		fly.level = level;
+		fly.top = 0;
+		fly.items = levelItems( level );
+		if ( fly.focus >= fly.items.length ) fly.focus = Math.max( 0, fly.items.length - 1 );
+		$( "#FlyTitle" ).text = { top: "Host Menu", maps: "Change Map", rules: "Change Rules", kick: "Kick Player" }[ level ];
+		drawHeader();
+		drawRows();
+	}
+
+	function flyOpen()
+	{
+		if ( fly.open )
+			return;
+		fly.open = true;
+		fly.topFocus = 0;
+		note( "" );
+		stage.SetHasClass( "fly-open", true );
+		refresh( "top" );
+	}
+	function flyClose()
+	{
+		if ( !fly.open )
+			return;
+		fly.open = false;
+		stage.SetHasClass( "fly-open", false );
+	}
+	function flyBack()
+	{
+		if ( fly.level === "top" )
+			flyClose();
+		else
+			refresh( "top" );
+	}
+	function flyAccept()
+	{
+		var it = fly.items[ fly.focus ];
+		if ( !it || it.locked )
+			return;
+		if ( it.open )
+		{
+			fly.topFocus = fly.focus;
+			note( "" );
+			refresh( it.open );
+		}
+		else if ( it.pick )
+		{
+			it.pick();
+			if ( fly.level === "top" )
+				refresh( "top", true );
+		}
+	}
+	function flyMove( d )
+	{
+		var n = fly.items.length, i = fly.focus;
+		do { i += d; } while ( i >= 0 && i < n && fly.items[ i ].locked && fly.level !== "kick" );
+		if ( i < 0 || i >= n )
+			return;
+		fly.focus = i;
+		drawRows();
+	}
+
+	function back()
+	{
+		if ( fly.open )
+			flyBack();
+		else
+			cbuf( "webcore_closemenu" );
+	}
 
 	function activate()
 	{
 		if ( skip( selected ) )
 			return;
+		if ( selected === HOST )
+			return flyOpen();
 		COMMANDS[ selected ].forEach( function ( cmd ) { cbuf( cmd ); } );
+	}
+	function accept()
+	{
+		if ( fly.open )
+			flyAccept();
+		else
+			activate();
 	}
 
 	Bulwark.On( "key", function ( e )
@@ -116,13 +321,28 @@ var PauseMenu = (function ()
 		var key = e.key, bind = String( e.bind || "" ).toUpperCase();
 		if ( bind && bind.indexOf( "MOUSE" ) !== 0 && bind.indexOf( "MWHEEL" ) !== 0 )
 			setDevice( bind.indexOf( "GP_" ) === 0 );
-		if ( key === "ArrowUp" || key === "w" || key === "W" || key === "WheelUp" || bind === "GP_DPAD_UP" )
+		var up = key === "ArrowUp" || key === "w" || key === "W" || key === "WheelUp" || bind === "GP_DPAD_UP";
+		var down = key === "ArrowDown" || key === "s" || key === "S" || key === "WheelDown" || bind === "GP_DPAD_DOWN";
+		var left = key === "ArrowLeft" || key === "a" || key === "A" || bind === "GP_DPAD_LEFT";
+		var right = key === "ArrowRight" || key === "d" || key === "D" || bind === "GP_DPAD_RIGHT";
+		if ( bind === "GP_START" || bind === "GP_MENU" )
+			cbuf( "webcore_closemenu" );
+		else if ( fly.open )
+		{
+			if ( up ) flyMove( -1 );
+			else if ( down ) flyMove( 1 );
+			else if ( key === "Enter" || key === " " || bind === "GP_A" || ( right && fly.items[ fly.focus ] && fly.items[ fly.focus ].open ) )
+				flyAccept();
+			else if ( key === "Escape" || bind === "GP_B" || left )
+				flyBack();
+		}
+		else if ( up )
 			select( selected - 1, -1 );
-		else if ( key === "ArrowDown" || key === "s" || key === "S" || key === "WheelDown" || bind === "GP_DPAD_DOWN" )
+		else if ( down )
 			select( selected + 1, 1 );
-		else if ( key === "Enter" || key === " " || bind === "GP_A" )
+		else if ( key === "Enter" || key === " " || bind === "GP_A" || ( right && selected === HOST ) )
 			activate();
-		else if ( key === "Escape" || bind === "GP_B" || bind === "GP_START" || bind === "GP_MENU" )
+		else if ( key === "Escape" || bind === "GP_B" )
 			back();
 	} );
 
@@ -130,7 +350,7 @@ var PauseMenu = (function ()
 
 	return {
 		Select: select,
-		Accept: function () { $.GetContextPanel().SetFocus(); activate(); },
+		Accept: function () { $.GetContextPanel().SetFocus(); accept(); },
 		Back: back,
 		Click: function ( i )
 		{

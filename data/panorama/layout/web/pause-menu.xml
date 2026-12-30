@@ -23,7 +23,7 @@
 				<Label class="pm-header-text" text="Pause" hittest="false" />
 			</Panel>
 
-			<Panel id="FocusBar" class="pm-focus" hittest="false">
+			<Panel id="FocusBar" class="pm-focus pm-main-focus" hittest="false">
 				<Panel class="pm-focus-edge" hittest="false" />
 				<Panel class="pm-focus-edge pm-focus-edge-bottom" hittest="false" />
 			</Panel>
@@ -46,6 +46,26 @@
 			<Button id="Item5" class="pm-row" onactivate="PauseMenu.Click(5)" onmouseover="PauseMenu.Select(5)">
 				<Label text="Leave Game" hittest="false" />
 			</Button>
+
+			<!-- Host Menu's flyout: the frame's menuRight with its imgHeader -->
+			<Panel id="Fly" class="pm-fly" hittest="false">
+				<Panel class="pm-fly-bg" hittest="false" />
+				<Panel class="pm-fly-header" hittest="false">
+					<Panel id="FlyMapArt" class="pm-fly-art" hittest="false" />
+					<Panel class="pm-fly-shade" hittest="false" />
+					<Label id="FlyRules" class="pm-fly-rules" text="" hittest="false" />
+					<Label id="FlyMapName" class="pm-fly-mapname" text="" hittest="false" />
+				</Panel>
+				<Label id="FlyTitle" class="pm-fly-title" text="Host Menu" hittest="false" />
+				<Panel id="FlyFocus" class="pm-focus pm-fly-focus" hittest="false">
+					<Panel class="pm-focus-edge" hittest="false" />
+					<Panel class="pm-focus-edge pm-focus-edge-bottom" hittest="false" />
+				</Panel>
+				<Panel id="FlyRows" class="pm-fly-rows" hittest="false" />
+				<Label id="FlyLess" class="pm-fly-more pm-fly-less pm-hidden" text="▲" hittest="false" />
+				<Label id="FlyMore" class="pm-fly-more pm-hidden" text="▼" hittest="false" />
+				<Label id="FlyNote" class="pm-fly-note" text="" hittest="false" />
+			</Panel>
 
 			<Panel class="pm-keystripe" hittest="false">
 				<Button id="KeySelect" class="pm-key" onactivate="PauseMenu.Accept()">

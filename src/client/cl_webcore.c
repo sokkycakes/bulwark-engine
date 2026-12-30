@@ -745,6 +745,8 @@ const qc_builtin_t cl_webcore_builtins[] = {
 	{"gecko_keyevent", bi_gecko_keyevent}, {"gecko_mousemove", bi_gecko_mousemove},
 	{"hud_drawnative", bi_hud_drawnative}, {NULL, NULL}};
 
+bool HostMenu_Query(const char *req, strbuf_t *out); /* cl_hostmenu.c */
+
 /* --- the bridge: fte_query ---------------------------------------------------------- */
 
 /* the console commands pages may run, exactly as written */
@@ -1097,6 +1099,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		;
 	else if (!strcmp(req, "takedisconnect"))
 		q_takedisconnect(out);
+	else if ((!strcmp(req, "gethostmenu") || !strncmp(req, "host_action:", 12)) && HostMenu_Query(req, out))
+		; /* the pause page's host flyout, cl_hostmenu.c */
 	else if (!strcmp(req, "arenaselector"))
 		SB_AppendStr(out, wc.selector); /* menu_webcore arena <selector>: team, class or hero */
 	else if (!strcmp(req, "gethub") || !strncmp(req, "hub:", 4)) {
