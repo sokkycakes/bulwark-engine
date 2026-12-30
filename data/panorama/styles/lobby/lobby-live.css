@@ -2,12 +2,11 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
-/* Titles are Trade Gothic, as on Stiletto's title menu and HUD, row labels
-   Setback (a pixel font) and everything else Arial's metrics. The game
-   carries the first two (webcore_fonts.cfg); without them the next face is
+/* Titles are Akzidenz-Grotesk Extended, row labels Setback (a pixel font) and
+   everything else has Arial's metrics. The game carries the first two (webcore_fonts.cfg); without them the next face is
    used. */
 .LobbyLive {
-	--lk-head: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	--lk-head: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
 	--lk-sub: "Setback", "hooge 05_57", "Liberation Sans", sans-serif;
 	--lk-body: "Arial", "Liberation Sans", sans-serif;
 }
@@ -407,4 +406,12 @@
 }
 .od-row .od-label, .my-row .my-label {
 	margin-top: 3px;
+}
+
+/* Akzidenz-Grotesk sits high in its line */
+.rc-title, .od-title, .my-title {
+	margin-top: 10px;
+}
+.rc-d-name {
+	margin-top: 6px;
 }
