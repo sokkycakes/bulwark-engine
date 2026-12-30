@@ -306,11 +306,7 @@ var LobbyLive = ( function ()
 		if ( kind === "cards" || kind === "slots" )
 			label( rosterEl, kind === "cards" ? "od-count" : "my-count", plural( n, "Player" ) + " (" + max + " max)" );
 		else
-		{
-			var head = make( "Panel", rosterEl, "rc-header" );
-			label( head, "", "MY PARTY" );
-			label( head, "rc-header-count", n + "/" + max );
-		}
+			label( rosterEl, "ll-count", plural( n, "Player" ) );
 		if ( kind === "cards" )
 			for ( i = 0; i < max; i++ )
 				rows.push( card( rosterEl, party[ i ], 803, 82 + 132 * i ) );

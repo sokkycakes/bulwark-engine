@@ -2,6 +2,15 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
+/* Trade Gothic, as on Stiletto's title menu and HUD, with 04b_03b (an 8 px
+   pixel font, drawn at 16 px) for the row labels. The game carries Trade
+   Gothic (webcore_fonts.cfg); without it the next face is used. */
+.LobbyLive {
+	--lk-head: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	--lk-sub: "04b_03b", "hooge 05_57", "Liberation Sans", sans-serif;
+	--lk-body: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+}
+
 /* the game's backdrop map shows through, over the whole window */
 .ll-backdrop {
 	width: 100%;
@@ -35,6 +44,13 @@
 	width: 3840px;
 	height: 2160px;
 	background-color: #00000059;
+}
+
+.ll-count {
+	x: 33px;
+	y: 43px;
+	font-size: 16px;
+	color: #e6eaf0;
 }
 
 /* map pictures: over the NO PREVIEW stand-in once they are there */
@@ -142,7 +158,7 @@
 	y: 450px;
 	width: 228px;
 }
-.look-odst .rc-header, .look-odst .rc-slot, .look-odst .rc-bracket {
+.look-odst .ll-count, .look-odst .rc-slot, .look-odst .rc-bracket {
 	margin-left: 760px;
 }
 

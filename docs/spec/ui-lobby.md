@@ -68,8 +68,10 @@ A lobby with a password asks the guest for it here.
 - `styles/lobby/lobby-live.css`, with the template's styles under it.
 - `layout/lobby/live.xml`.
 
-The page uses `images/hub-icons` (Lucide, ISC) and the open fonts in the
-repository. No Halo art or fonts are used or included. A map without a
+Text is Trade Gothic (`Trade Gothic Next LT Pro BdCn`) and the row labels
+04b_03b at 16 px. The game carries both files and `webcore_fonts.cfg`
+registers them; without them the page uses Liberation Sans and hooge 05_57.
+The icons are `images/hub-icons` (Lucide, ISC). No Halo art or fonts are used or included. A map without a
 picture shows NO PREVIEW.
 
 ## Testing
