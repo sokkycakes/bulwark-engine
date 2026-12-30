@@ -17,6 +17,7 @@
 	<Panel id="Page" class="pm-page" hittest="false" bwdesignheight="720" bwdesignwidth="1280">
 		<Panel id="Stage" class="pm-stage" hittest="false">
 			<Panel class="pm-panelbg" hittest="false" />
+			<Panel class="pm-banner" hittest="false" />
 
 			<Panel class="pm-header" hittest="false">
 				<Label class="pm-header-text" text="Pause" hittest="false" />

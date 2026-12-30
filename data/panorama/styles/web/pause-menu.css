@@ -22,14 +22,30 @@
 	overflow: noclip;
 }
 
-/* lobbypanelbg: grey gradient, 79% opaque, to the right edge */
+/* lobbypanelbg: grey gradient, 79% opaque, out to both edges as in the
+   lobby, so the striped banner on the left sits on it too */
 .pm-panelbg
 {
-	x: 149px;
+	x: -1280px;
 	y: 53px;
-	width: 1771px;
+	width: 3200px;
 	height: 667px;
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.899, #494949c9 ), to( #494949c9 ) );
+}
+
+/* the lobby's striped banner (images/lobby/banner.png at the lobby's
+   size), left of the menu down to the key stripe */
+.pm-banner
+{
+	x: -272px;
+	y: 53px;
+	width: 421px;
+	height: 536px;
+	overflow: clip;
+	background-image: url("file://{images}/lobby/banner.png");
+	background-size: 421px 612px;
+	background-position: 0px 0px;
+	background-repeat: no-repeat;
 }
 
 /* menuHeader: "PAUSE" reading upwards left of the panel, its end level
