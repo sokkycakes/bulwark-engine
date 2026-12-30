@@ -192,10 +192,8 @@ var LobbyLive = ( function ()
 	{
 		if ( !s.active )
 			return "";
-		var t = s.network === "online" ? ( s.room ? "Room code " + s.room : "Online lobby" )
-			: s.network === "lan" ? "This lobby is on the local network." : "This lobby is offline.";
-		if ( s.locked ) t += s.network === "online" ? " - password needed" : " It needs a password.";
-		return t;
+		// only what friends need to join; no line about what kind of lobby it is
+		return s.room ? "Room code " + s.room + ( s.locked ? " - password needed" : "" ) : "";
 	}
 	function statusText()
 	{
