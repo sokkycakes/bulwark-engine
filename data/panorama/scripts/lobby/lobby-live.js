@@ -12,7 +12,7 @@ var LobbyLive = ( function ()
 
 	var REACH = {
 		page: "look-reach", block: "rc-block", title: "rc-title", info: "rc-privacy", status: "rc-status", count: "rc-countdown",
-		image: "rc-map", help: "rc-help", hints: "rc-hints", lines: [ 393 ],
+		image: "rc-map", hints: "rc-hints", lines: [ 393 ],
 		row: "rc-row", label: "rc-label", value: "rc-value", rows: [ 395, 423, 451, 479, 507, 535 ],
 		// a flyout: its tab over the row, the grey list, the dark column
 		fly: { tab: 214, list: 440, col: 700, end: 980, step: 26, inset: 1, top: 96, bottom: 660 },
@@ -20,14 +20,14 @@ var LobbyLive = ( function ()
 	};
 	var ODST = {
 		page: "look-odst", canvas: true, channel: "od-channel", block: "lk-layer lk-slide", title: "od-title", info: "ll-od-info",
-		status: "od-status", image: "od-image", help: "ll-od-help", hints: "od-hints", lines: [ 83, 136, 238, 270, 549, 602 ],
+		status: "od-status", image: "od-image", hints: "od-hints", lines: [ 83, 136, 238, 270, 549, 602 ],
 		row: "od-row", label: "od-label", value: "od-value", rows: [ 85, 110, 138, 163, 188, 242 ], colon: true,
 		fly: { tab: 73, list: 304, col: 580, end: 856, step: 25, inset: 0, top: 45, bottom: 612 },
 		roster: "cards"
 	};
 	var MYTHIC = {
 		page: "look-mythic", canvas: true, channel: "my-channel", block: "lk-layer lk-slide", title: "my-title", info: "ll-my-info",
-		status: "my-status", image: "my-map", help: "ll-my-help", hints: "my-hints", lines: [],
+		status: "my-status", image: "my-map", hints: "my-hints", lines: [],
 		row: "my-row", label: "my-label", value: "my-value", rows: [ 85, 111, 137, 163, 189, 220 ], colon: true,
 		fly: ODST.fly, roster: "slots"
 	};
@@ -40,13 +40,6 @@ var LobbyLive = ( function ()
 	var look = LOOKS[ M.query( "cvar:lobby_style" ) ] || LOOKS.combined;
 
 	var ROWS = [ [ "ruleset", "RULES" ], [ "map", "MAP" ], [ "limits", "LIMITS" ], [ "bots", "BOTS" ], [ "server", "SERVER" ], [ "start", "" ] ];
-	var ROW_HELP = {
-		ruleset: "Choose the rules the match is played with.",
-		map: "Choose the map.",
-		limits: "End the match on time or on frags.",
-		bots: "Choose how many bots join the match.",
-		server: "Choose where the match runs, how many can join, its name and its password."
-	};
 	var RULES_HELP = {
 		DUEL: "One on one. The winner stays in and the next player steps up.",
 		DEATHMATCH: "Everyone for themselves. The most frags wins.",
@@ -121,7 +114,6 @@ var LobbyLive = ( function ()
 	var countEl = look.count ? label( block, look.count, "" ) : null;
 	look.lines.forEach( function ( y ) { make( "Panel", block, look.canvas ? "od-line" : "rc-rule", { y: y } ); } );
 	var rowsEl = make( "Panel", block, "ll-layer" );
-	var helpEl = label( block, "lk-wrap " + look.help, "" );
 	if ( !look.channel )
 		make( "Panel", root, "ll-keystripe" );
 	var hintsEl = make( "Panel", root, "lk-hints " + look.hints );
@@ -215,14 +207,10 @@ var LobbyLive = ( function ()
 
 	function renderText()
 	{
-		var id = ROWS[ list.focus ][ 0 ];
 		setText( statusEl, statusText() );
 		statusEl.SetHasClass( "bad", !!( s.error || M.offline || notice && !good ) );
 		if ( countEl )
 			setText( countEl, s.phase === "COUNTDOWN" ? String( s.left ) : "" );
-		setText( helpEl, id !== "start" ? ( s.host ? ROW_HELP[ id ] : "Only the party leader can change this." )
-			: s.host ? "Start now, or press Ready: the match starts by itself once everyone is ready."
-			: "The match starts once everyone is ready." );
 	}
 
 	function renderHints()

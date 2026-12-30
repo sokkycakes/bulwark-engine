@@ -29,7 +29,7 @@
 .rc-status, .rc-countdown, .rc-d-val {
 	color: #ececec;
 }
-.rc-help, .rc-d-sub, .rc-d-key {
+.rc-d-sub, .rc-d-key {
 	color: #c4c4c4;
 }
 .my-row .my-label {
@@ -289,12 +289,6 @@
 }
 .look-mythic .od-line {
 	visibility: collapse;
-}
-.ll-od-help, .ll-my-help {
-	x: 89px;
-	y: 306px;
-	width: 440px;
-	color: var(--lk-help);
 }
 .look-odst .ll-chat, .look-mythic .ll-chat {
 	x: 560px;
