@@ -15,11 +15,19 @@ joining from the title menu or the hub, a finished duel set):
 
 | Value | |
 |---|---|
-| `combined` (default) | the Reach layout, with ODST's nameplate for the first player |
-| `reach` | the Reach layout, slim roster rows |
-| `odst` | the ODST layout with tall nameplates; a lobby of more than four seats uses one nameplate and slim rows |
+| `combined` (default) | the Reach layout, with a big plate for the local player over the player list |
+| `reach` | the Reach layout, the player list alone |
+| `odst` | the ODST layout with tall nameplates; a lobby of more than four seats uses the player list |
 | `mythic` | the Halo 3 layout with player cards |
 | `classic` | the page before this one, `layout/web/lobby-menu.xml` |
+
+The player list follows sokky's Figma file (playerListHeader,
+playerNameplateBig, playerListSmall, playerListbigTeam): players over seats, a
+light plate for the local player, a plate in the seat's colour for each of the
+others, with the seat number behind the name. Past eight players it becomes two
+columns of small plates with room for 32 (a lobby holds 16 today); left and
+right move between the columns. Ready is a check in the picture's place. The art
+is `images/lobby/`.
 
 An unknown value draws `combined`. A look is an entry in `LOOKS` in
 `lobby-live.js` (class names and roster kind) plus its stylesheet, so all of

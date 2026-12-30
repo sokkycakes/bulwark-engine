@@ -46,13 +46,6 @@
 	background-color: #00000059;
 }
 
-.ll-count {
-	x: 33px;
-	y: 43px;
-	font-size: 16px;
-	color: #e6eaf0;
-}
-
 /* map pictures: over the NO PREVIEW stand-in once they are there */
 .ll-image {
 	overflow: clip;
@@ -126,8 +119,19 @@
 	x: 365px;
 }
 .look-reach .ll-chat {
-	x: 829px;
-	y: 486px;
+	x: 839px;
+	y: 560px;
+	width: 285px;
+	height: 126px;
+}
+.look-reach .ll-chat-lines {
+	height: 92px;
+}
+.look-reach .ll-chat-text {
+	y: 98px;
+}
+.look-reach .ll-chat-hint {
+	y: 102px;
 }
 
 /* --- ODST and Halo 3 --------------------------------------------------------------- */
@@ -158,8 +162,8 @@
 	y: 450px;
 	width: 228px;
 }
-.look-odst .ll-count, .look-odst .rc-slot {
-	margin-left: 760px;
+.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-list {
+	margin-left: 766px;
 }
 
 /* --- cards and slots --------------------------------------------------------------- */
@@ -212,25 +216,6 @@
 .od-card.focused .ll-card-check {
 	wash-color: #3c7a1c;
 }
-.ll-slot .rc-slot-name {
-	x: 14px;
-}
-.ll-slot-crown {
-	x: 238px;
-	vertical-align: center;
-	wash-color: var(--lk-accent);
-}
-.ll-slot-check {
-	x: 264px;
-	vertical-align: center;
-	wash-color: var(--lk-talking);
-}
-.ll-slot.focused .ll-slot-crown {
-	wash-color: #8a6a10;
-}
-.ll-slot.focused .ll-slot-check {
-	wash-color: #3c7a1c;
-}
 .ll-my-crown {
 	x: 236px;
 	y: 7px;
@@ -246,6 +231,220 @@
 }
 .look-mythic .my-slot-tag {
 	x: 14px;
+}
+
+/* --- the player list ------------------------------------------------------------------
+   From sokky's Figma file: playerListHeader, playerNameplateBig, playerListSmall
+   and, past eight players, playerListbigTeam. Sizes are the design's own (1280x720). */
+.pl-head {
+	x: 83px;
+	y: 29px;
+	width: 242px;
+	height: 37px;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #3a3a3a00 ), color-stop( 0.51, #3a3a3a ), to( #3a3a3a ) );
+}
+.pl-count {
+	horizontal-align: right;
+	height: 100%;
+	margin-right: 10px;
+	flow-children: right;
+}
+.pl-head .lk-t {
+	vertical-align: center;
+	font-size: 19px;
+	color: #eaeef8;
+}
+.pl-head .pl-max {
+	margin-left: 6px;
+	color: #adc4df;
+}
+.pl-pic {
+	width: 86px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3d3d3d ), to( #949494 ) );
+}
+.pl-focus {
+	width: 100%;
+	height: 100%;
+	border: 2px solid #ffffff;
+	opacity: 0;
+}
+.focused .pl-focus {
+	opacity: 1;
+}
+.pl-check {
+	width: 22px;
+	height: 22px;
+	horizontal-align: center;
+	vertical-align: center;
+	wash-color: #b6f07a;
+}
+.pl-crown {
+	width: 25.6px;
+	height: 24.8px;
+}
+.pl-number {
+	font-family: var(--lk-head);
+	horizontal-align: right;
+	vertical-align: center;
+	margin-top: 22px;
+	margin-right: 4px;
+	font-size: 44px;
+	color: #00000038;
+}
+
+.pl-big {
+	width: 321px;
+	height: 123px;
+}
+.pl-side {
+	width: 36px;
+	height: 123px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3d3d3d3b ), to( #9494943b ) );
+}
+.pl-side .pl-crown {
+	x: 5px;
+	y: 5px;
+}
+.pl-one {
+	x: 6px;
+	y: 94px;
+	width: 24px;
+	height: 24px;
+	background-color: #a0a0a0;
+}
+.pl-big .pl-pic {
+	x: 36px;
+}
+.pl-big .pl-check {
+	width: 34px;
+	height: 34px;
+}
+.pl-strip {
+	x: 122px;
+	width: 199px;
+	height: 45px;
+	overflow: clip;
+	background-color: #d9d9d9;
+}
+.pl-stripes {
+	x: 122px;
+	y: 45px;
+	width: 199px;
+	height: 78px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #777777f2 ), to( #525252f2 ) );
+	background-image: url("file://{images}/lobby/stripes.png");
+	background-size: 100% 100%;
+}
+.pl-role {
+	x: 130px;
+	y: 100px;
+	font-size: 12px;
+	letter-spacing: 1px;
+	color: #ffffff;
+}
+.pl-big .pl-focus {
+	x: 36px;
+	width: 285px;
+}
+.pl-name {
+	x: 94px;
+	vertical-align: center;
+	font-size: 17px;
+	color: #ffffff;
+	max-width: 180px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.pl-strip .pl-name {
+	x: 8px;
+	color: #6a6a6a;
+}
+
+.pl-list {
+	x: 40px;
+	width: 285px;
+	height: 332px;
+	border: 3px solid #333333;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #333333 ), color-stop( 0.317, #333333 ), to( #c2c2c200 ) );
+}
+.pl-list.crowd {
+	height: 486px;
+}
+.pl-hatch {
+	width: 279px;
+	height: 480px;
+	background-image: url("file://{images}/lobby/hatch.png");
+	background-size: 100% 100%;
+}
+.pl-row {
+	width: 279px;
+	height: 44px;
+	overflow: clip;
+}
+.pl-row .pl-crown {
+	x: 6px;
+	vertical-align: center;
+}
+.pl-c0 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #d9843cf2 ), to( #8a4510f2 ) );
+}
+.pl-c1 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3698e2f2 ), to( #14568ff2 ) );
+}
+.pl-c2 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #e05050f2 ), to( #a81a1af2 ) );
+}
+.pl-c3 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #6b9244f2 ), to( #355c12f2 ) );
+}
+.pl-c4 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #c9ab35f2 ), to( #7a6209f2 ) );
+}
+.pl-c5 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #9a6bd6f2 ), to( #51298af2 ) );
+}
+.pl-c6 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #35aca5f2 ), to( #0d615cf2 ) );
+}
+.pl-c7 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #d8608ff2 ), to( #8a1f4bf2 ) );
+}
+.pl-mini {
+	width: 138px;
+	height: 27px;
+	background-color: gradient( linear, 100% 0%, 0% 100%, from( #858585 ), to( #535353 ) );
+}
+.pl-mini .pl-pic {
+	width: 20px;
+}
+.pl-mini .pl-check {
+	width: 16px;
+	height: 16px;
+}
+.pl-mini .pl-crown {
+	x: 23px;
+	width: 16px;
+	height: 15.5px;
+	vertical-align: center;
+}
+.pl-mini .pl-name {
+	x: 0px;
+	margin-right: 6px;
+	max-width: 108px;
+	horizontal-align: right;
+	font-size: 12px;
+	letter-spacing: 0.9px;
+	text-transform: uppercase;
+}
+.pl-mini.host .pl-name {
+	max-width: 90px;
+}
+.pl-mini.me {
+	background-color: #d9d9d9;
+}
+.pl-mini.me .pl-name {
+	color: #4a4a4a;
 }
 
 /* --- flyouts -------------------------------------------------------------------------- */

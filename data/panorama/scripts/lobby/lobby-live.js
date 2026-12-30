@@ -233,7 +233,7 @@ var LobbyLive = ( function ()
 	}
 
 	// --- the party --------------------------------------------------------------------------
-	var roster = null, rosterOn = false, rosterKey = "", party = [];
+	var roster = null, rosterOn = false, rosterKey = "", rosterCols = 1, party = [];
 
 	function icon( parent, cls, name )
 	{
@@ -268,16 +268,68 @@ var LobbyLive = ( function ()
 		return c;
 	}
 
-	function slim( parent, p, y, h )
+	// the player list (sokky's "playerList" design): a header, one big plate for the
+	// local player, a coloured plate each for the rest
+	var ART = "file://{images}/lobby/";
+	function mark( parent, cls, file ) { return make( "Image", parent, cls, { src: ART + file + ".svg" } ); }
+	function number( p ) { return ( p.seat < 9 ? "0" : "" ) + ( p.seat + 1 ); }
+
+	function bigPlate( parent, p, y )
 	{
-		var c = make( "Button", parent, "rc-slot ll-slot" + ( p ? "" : " open" ), { y: y, h: h, hit: true } );
-		if ( p )
-		{
-			if ( p.host ) icon( c, "ll-slot-crown", "crown" );
-			if ( p.ready ) icon( c, "ll-slot-check", "check" );
-		}
-		label( c, "rc-slot-name", p ? p.name : "Open" );
+		var c = make( "Button", parent, "pl-big", { x: 4, y: y, hit: true } );
+		var side = make( "Panel", c, "pl-side" );
+		if ( p.host ) mark( side, "pl-crown", "crown" );
+		mark( side, "pl-one", "player1" );
+		var pic = make( "Panel", c, "pl-pic" );
+		if ( p.ready ) icon( pic, "pl-check", "check" );
+		var strip = make( "Panel", c, "pl-strip" );
+		label( strip, "pl-number", number( p ) );
+		label( strip, "pl-name", p.name );
+		make( "Panel", c, "pl-stripes" );
+		label( c, "pl-role", role( p ) );
+		make( "Panel", c, "pl-focus" );
 		return c;
+	}
+	function plate( parent, p, y )
+	{
+		var c = make( "Button", parent, "pl-row pl-c" + p.seat % 8, { y: y, hit: true } );
+		var pic = make( "Panel", c, "pl-pic" );
+		if ( p.host ) mark( pic, "pl-crown", "crown" );
+		if ( p.ready ) icon( pic, "pl-check", "check" );
+		label( c, "pl-number", number( p ) );
+		label( c, "pl-name", p.name );
+		make( "Panel", c, "pl-focus" );
+		return c;
+	}
+	// a crowd: two columns of sixteen
+	function miniPlate( parent, p, i )
+	{
+		var c = make( "Button", parent, "pl-mini" + ( p === s.me ? " me" : "" ) + ( p.host ? " host" : "" ), { x: 141 * ( i % 2 ), y: 30 * Math.floor( i / 2 ), hit: true } );
+		var pic = make( "Panel", c, "pl-pic" );
+		if ( p.ready ) icon( pic, "pl-check", "check" );
+		if ( p.host ) mark( c, "pl-crown", "crown" );
+		label( c, "pl-name", p.name );
+		make( "Panel", c, "pl-focus" );
+		return c;
+	}
+	function playerList( kind, max )
+	{
+		var n = party.length, rows = [], i;
+		var head = make( "Panel", make( "Panel", rosterEl, "pl-head" ), "pl-count" );
+		label( head, "", String( n ) );
+		label( head, "pl-max", "/ " + max );
+		var first = kind === "nameplate" && s.me ? 1 : 0;
+		var crowd = n - first > 7, box;
+		rosterCols = crowd ? 2 : 1;
+		if ( crowd )
+			first = 0;
+		else if ( first )
+			rows.push( bigPlate( rosterEl, party[ 0 ], 66 ) );
+		box = make( "Panel", rosterEl, "pl-list" + ( crowd ? " crowd" : "" ), { y: first ? 197 : 66 } );
+		make( "Panel", box, "pl-hatch" );
+		for ( i = first; i < n; i++ )
+			rows.push( crowd ? miniPlate( box, party[ i ], i ) : plate( box, party[ i ], 47 * ( i - first ) ) );
+		return rows;
 	}
 
 	function buildRoster()
@@ -285,7 +337,7 @@ var LobbyLive = ( function ()
 		var kind = look.roster;
 		var max = Math.max( s.max, s.players.length );
 		party = s.players.slice();
-		// ODST's four cards only hold four; a bigger party gets one card and slim rows
+		// ODST's four cards only hold four; a bigger party gets the player list
 		if ( kind === "cards" && max > 4 )
 			kind = "nameplate";
 		if ( kind === "nameplate" && s.me )
@@ -304,8 +356,7 @@ var LobbyLive = ( function ()
 		}
 		if ( kind === "cards" || kind === "slots" )
 			label( rosterEl, kind === "cards" ? "od-count" : "my-count", plural( n, "Player" ) + " (" + max + " max)" );
-		else
-			label( rosterEl, "ll-count", plural( n, "Player" ) );
+		rosterCols = 1;
 		if ( kind === "cards" )
 			for ( i = 0; i < max; i++ )
 				rows.push( card( rosterEl, party[ i ], 803, 82 + 132 * i ) );
@@ -329,17 +380,7 @@ var LobbyLive = ( function ()
 			}
 		}
 		else
-		{
-			var first = kind === "nameplate" && n ? 1 : 0;
-			if ( first )
-				rows.push( card( rosterEl, party[ 0 ], 33, 69 ) );
-			var y = first ? 196 : 69, room = 474 - y;
-			// every player shows; empty seats only as far as there is room
-			var count = Math.max( n - first, Math.min( max - first, Math.floor( room / 30 ) ) );
-			var step = Math.min( 30, Math.floor( room / Math.max( 1, count ) ) );
-			for ( i = 0; i < count; i++ )
-				rows.push( slim( rosterEl, party[ i + first ], y + step * i, step - ( step > 24 ? 4 : 2 ) ) );
-		}
+			rows = playerList( kind, max );
 		roster = K.List( { rows: rows, focus: Math.min( keep, rows.length - 1 ), wraps: false, click: true,
 			onFocus: function ( i ) { if ( rosterOn ) moved( "roster", i ); showDetails( i ); },
 			onConfirm: pickPlayer } );
@@ -992,13 +1033,13 @@ var LobbyLive = ( function ()
 
 	K.input.push( { id: "lobby", on: function ( a )
 	{
-		var l = rosterOn ? roster : list;
+		var l = rosterOn ? roster : list, step = rosterOn ? rosterCols : 1;
 		switch ( a )
 		{
-			case "up": l.move( -1 ); break;
-			case "down": l.move( 1 ); break;
-			case "right": setRoster( true ); break;
-			case "left": setRoster( false ); break;
+			case "up": l.move( -step ); break;
+			case "down": l.move( step ); break;
+			case "right": if ( rosterOn && step > 1 && l.focus % 2 === 0 ) l.move( 1 ); else setRoster( true ); break;
+			case "left": if ( rosterOn && step > 1 && l.focus % 2 ) l.move( -1 ); else setRoster( false ); break;
 			case "accept": l.confirm(); break;
 			case "back": if ( rosterOn ) setRoster( false ); else { M.sound( "back" ); askLeave(); } break;
 			case "x": if ( s.canReady || s.canCancel ) { M.sound( "accept" ); toggleReady(); } break;
