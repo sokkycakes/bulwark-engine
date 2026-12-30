@@ -11,6 +11,10 @@
  * Only a listen server's own client may act, and only on what the lobby's
  * catalog (scripts/lobby.txt) lists and the scoreboard shows, so a page can't
  * put anything else on the console. ISC licence, see LICENSE. */
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "client.h"
 #include "lobby.h"
 #include "../common/cmd.h"
