@@ -7,6 +7,7 @@
 #include "../common/common.h"
 #include "../net/net.h"
 #include "../qcvm/qcvm.h"
+#include "../common/json.h"
 
 typedef enum {
 	LOBBY_IDLE,
@@ -53,6 +54,14 @@ void Lobby_ClientDisconnecting(const netadr_t *from);
 /* the WebCore bridge requests: getlobby, getlobbychat, lobby_action:<a>,
  * hostcache_refresh, gethostcache; false for other requests */
 bool Lobby_Query(const char *request, strbuf_t *reply);
+
+/* the lobby's catalog (scripts/lobby.txt) for the pause page's host
+ * flyout: [{id, name}] maps and [{id, name, map, available}] rulesets */
+json_t *Lobby_MapsJSON(void);
+json_t *Lobby_RulesetsJSON(void);
+bool Lobby_MapListed(const char *id);
+const char *Lobby_MapTitle(const char *id); /* the id itself when unlisted */
+bool Lobby_RulesetRuns(const char *id);
 
 /* MenuQC: lobby_registermode, lobby_addteam */
 extern const qc_builtin_t lobby_builtins[];

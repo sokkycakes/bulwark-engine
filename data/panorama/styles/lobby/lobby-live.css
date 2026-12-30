@@ -2,11 +2,121 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
-/* the game's backdrop map shows through, over the whole window */
+/* Titles are Akzidenz-Grotesk Extended, everything else has
+   Arial's metrics. The game carries the first (webcore_fonts.cfg); without it the
+   next face is used. */
+.LobbyLive {
+	--lk-head: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	--lk-sub: "Arial", "Liberation Sans", sans-serif;
+	--lk-body: "Arial", "Liberation Sans", sans-serif;
+
+	/* text is neutral grey, not the template's blue grey */
+	--lk-text: #dedede;
+	--lk-title: #efefef;
+	--lk-row: #b4b4b4;
+	--lk-count: #c4c4c4;
+	--lk-status: #c4c4c4;
+	--lk-help: #c8c8c8;
+	--lk-hints: #cccccc;
+	--lk-muted: #969696;
+	--lk-on-light: #1e1e1e;
+	--lk-on-light-body: #2a2a2a;
+	--lk-on-focus: #181818;
+}
+.rc-title, .rc-d-name {
+	color: #f4f4f4;
+}
+.rc-status, .rc-countdown, .rc-d-val {
+	color: #ececec;
+}
+.rc-d-sub, .rc-d-key {
+	color: #c4c4c4;
+}
+.my-row .my-label {
+	color: #cccccc;
+}
+.my-row.focused .my-label {
+	color: var(--lk-on-focus);
+}
+.my-status {
+	color: #b4b4b4;
+}
+/* the open row's name on its light tab: dark, so it needs no shadow */
+.od-tab-title {
+	color: var(--lk-on-light);
+	text-shadow: none;
+}
+.od-opt.chosen .lk-t {
+	color: #000000;
+	font-weight: bold;
+}
+.od-opt.focused.chosen .lk-t {
+	color: #ffffff;
+}
+
+/* sokky's Figma "bg", over the whole window: a dark glow from the top centre on grey.
+   The game's backdrop map shows through, as it does on the title menu */
 .ll-backdrop {
 	width: 100%;
 	height: 100%;
-	background-color: #171b22d9;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #5c5c5c ), to( #c2c2c2 ) );
+	opacity: 0.67;
+}
+.ll-backdrop-glow {
+	width: 100%;
+	height: 100%;
+	background-color: gradient( radial, 50% 4.1%, 0% 0%, 55.63% 55.63%, from( #00000069 ), to( #66666669 ) );
+}
+/* the same file's lobbypanelbg and keyStripe: light text needs them on the grey.
+   They run on to the left edge of a screen wider than 16:9 */
+.ll-panelbg {
+	x: -1280px;
+	y: 24px;
+	width: 1940px;
+	height: 696px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.9, #494949c9 ), to( #494949c9 ) );
+}
+/* lobbyPanelBanner: stripes up to the menu's edge, the title reading upwards on them */
+.ll-banner {
+	x: -220px;
+	y: 32px;
+	width: 421px;
+	height: 612px;
+	background-image: url("file://{images}/lobby/banner.png");
+	background-size: 100% 100%;
+}
+.ll-banner-turn {
+	x: -20px;
+	y: 217px;
+	width: 400px;
+	height: 48px;
+	transform: rotateZ( -90deg );
+}
+.ll-banner-turn .lk-t {
+	horizontal-align: right;
+	vertical-align: center;
+	margin-top: 8px;
+	font-family: var(--lk-head);
+	font-size: 32px;
+	color: #efefef;
+}
+.ll-keystripe {
+	x: -1280px;
+	y: 650px;
+	width: 1940px;
+	height: 46px;
+	border-top: 2px solid #afafaf;
+	border-bottom: 2px solid #afafaf;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #5b5b5b ), to( #3f3f3f ) );
+}
+.no-lobby .ll-keystripe {
+	visibility: collapse;
+}
+.has-lines .ll-chat-lines {
+	background-color: #1c1c1cb3;
+}
+.ll-chat-row {
+	margin-left: 6px;
 }
 .LobbyLive .lk-stage {
 	background-color: #00000000;
@@ -37,6 +147,25 @@
 	background-color: #00000059;
 }
 
+/* an open flyout turns everything behind it red: the Figma file's submenu
+   layer, rgba( 103, 0, 0, 0.74 ) in hard light. For a colour this dark hard
+   light is a multiply, 0.26 + 0.74 * 2 * c, which is the colour here */
+.ll-flytint {
+	x: -1280px;
+	y: -720px;
+	width: 3840px;
+	height: 2160px;
+	background-color: #db4242;
+	-mix-blend-mode: multiply;
+	opacity: 0;
+	transition-property: opacity;
+	transition-duration: 0.15s;
+	transition-timing-function: ease-out;
+}
+.flyout-open .ll-flytint {
+	opacity: 1;
+}
+
 /* map pictures: over the NO PREVIEW stand-in once they are there */
 .ll-image {
 	overflow: clip;
@@ -60,6 +189,25 @@
 .bad {
 	color: #ffb3a0;
 }
+/* Xelu's prompts have a wide clear edge: 32 px draws a 23 px key */
+.lk-hints, .lk-hint {
+	height: 32px;
+}
+.lk-hints {
+	margin-top: -6px;
+}
+.lk-hint {
+	margin-right: 12px;
+}
+.lk-glyph {
+	width: 32px;
+	height: 32px;
+	margin-right: 2px;
+}
+.ll-chat-hint .lk-glyph {
+	width: 26px;
+	height: 26px;
+}
 .lk-hint-button {
 	background-color: #00000001;
 }
@@ -80,7 +228,7 @@
 }
 .look-reach .rc-privacy .lk-t {
 	font-size: 13px;
-	color: #aeb7c4;
+	color: #c4c4c4;
 }
 .look-reach .rc-row.disabled .lk-t {
 	opacity: 0.35;
@@ -110,8 +258,19 @@
 	x: 365px;
 }
 .look-reach .ll-chat {
-	x: 829px;
-	y: 486px;
+	x: 839px;
+	y: 560px;
+	width: 285px;
+	height: 126px;
+}
+.look-reach .ll-chat-lines {
+	height: 92px;
+}
+.look-reach .ll-chat-text {
+	y: 98px;
+}
+.look-reach .ll-chat-hint {
+	y: 98px;
 }
 
 /* --- ODST and Halo 3 --------------------------------------------------------------- */
@@ -131,19 +290,13 @@
 .look-mythic .od-line {
 	visibility: collapse;
 }
-.ll-od-help, .ll-my-help {
-	x: 89px;
-	y: 306px;
-	width: 440px;
-	color: var(--lk-help);
-}
 .look-odst .ll-chat, .look-mythic .ll-chat {
 	x: 560px;
 	y: 450px;
 	width: 228px;
 }
-.look-odst .rc-header, .look-odst .rc-slot, .look-odst .rc-bracket {
-	margin-left: 760px;
+.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-tab, .look-odst .pl-solo, .look-odst .pl-list {
+	margin-left: 766px;
 }
 
 /* --- cards and slots --------------------------------------------------------------- */
@@ -196,30 +349,6 @@
 .od-card.focused .ll-card-check {
 	wash-color: #3c7a1c;
 }
-.ll-slot-color {
-	x: 0px;
-	width: 4px;
-	height: 100%;
-}
-.ll-slot .rc-slot-name {
-	x: 14px;
-}
-.ll-slot-crown {
-	x: 238px;
-	vertical-align: center;
-	wash-color: var(--lk-accent);
-}
-.ll-slot-check {
-	x: 264px;
-	vertical-align: center;
-	wash-color: var(--lk-talking);
-}
-.ll-slot.focused .ll-slot-crown {
-	wash-color: #8a6a10;
-}
-.ll-slot.focused .ll-slot-check {
-	wash-color: #3c7a1c;
-}
 .ll-my-crown {
 	x: 236px;
 	y: 7px;
@@ -237,9 +366,225 @@
 	x: 14px;
 }
 
+/* --- the player list ------------------------------------------------------------------
+   From sokky's Figma file: playerListHeader, playerNameplateBig, playerListSmall
+   and, past eight players, playerListbigTeam. Sizes are the design's own (1280x720). */
+.pl-head {
+	x: 83px;
+	y: 29px;
+	width: 242px;
+	height: 37px;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #3a3a3a00 ), color-stop( 0.51, #3a3a3a ), to( #3a3a3a ) );
+}
+.pl-count {
+	horizontal-align: right;
+	height: 100%;
+	margin-right: 10px;
+	flow-children: right;
+}
+.pl-head .lk-t {
+	vertical-align: center;
+	font-size: 19px;
+	color: #efefef;
+}
+.pl-head .pl-max {
+	margin-left: 6px;
+	color: #b4b4b4;
+}
+.pl-pic {
+	width: 86px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3d3d3d ), to( #949494 ) );
+}
+.pl-focus {
+	width: 100%;
+	height: 100%;
+	border: 2px solid #ffffff;
+	opacity: 0;
+}
+.focused .pl-focus {
+	opacity: 1;
+}
+.pl-check {
+	width: 22px;
+	height: 22px;
+	horizontal-align: center;
+	vertical-align: center;
+	wash-color: #b6f07a;
+}
+.pl-crown {
+	width: 25.6px;
+	height: 24.8px;
+}
+.pl-number {
+	font-family: var(--lk-head);
+	horizontal-align: right;
+	vertical-align: center;
+	margin-top: 22px;
+	margin-right: 4px;
+	font-size: 44px;
+	color: #00000038;
+}
+
+.pl-big {
+	width: 321px;
+	height: 123px;
+}
+.pl-side {
+	width: 36px;
+	height: 123px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3d3d3d3b ), to( #9494943b ) );
+}
+.pl-side .pl-crown {
+	x: 5px;
+	y: 5px;
+}
+.pl-tab {
+	x: 4px;
+	height: 44px;
+}
+.pl-tab .pl-crown {
+	y: 0px;
+	vertical-align: center;
+}
+.pl-one {
+	x: 6px;
+	y: 94px;
+	width: 24px;
+	height: 24px;
+	background-color: #a0a0a0;
+}
+.pl-big .pl-pic {
+	x: 36px;
+}
+.pl-big .pl-check {
+	width: 34px;
+	height: 34px;
+}
+.pl-strip {
+	x: 122px;
+	width: 199px;
+	height: 45px;
+	overflow: clip;
+	background-color: #d9d9d9;
+}
+.pl-stripes {
+	x: 122px;
+	y: 45px;
+	width: 199px;
+	height: 78px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #777777f2 ), to( #525252f2 ) );
+	background-image: url("file://{images}/lobby/stripes.png");
+	background-size: 100% 100%;
+}
+.pl-big .pl-focus {
+	x: 36px;
+	width: 285px;
+}
+.pl-name {
+	x: 94px;
+	vertical-align: center;
+	font-size: 17px;
+	color: #ffffff;
+	max-width: 180px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.pl-strip .pl-name {
+	x: 8px;
+	color: #6a6a6a;
+}
+
+.pl-list {
+	x: 40px;
+	width: 285px;
+	height: 332px;
+	border: 3px solid #333333;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #333333 ), color-stop( 0.317, #333333 ), to( #c2c2c200 ) );
+}
+.pl-solo {
+	x: 40px;
+	y: 66px;
+	width: 285px;
+	height: 44px;
+}
+.pl-solo .pl-row {
+	width: 285px;
+}
+.pl-list.crowd {
+	overflow: clip;
+	height: 434px;
+}
+.pl-hatch {
+	width: 279px;
+	height: 480px;
+	background-image: url("file://{images}/lobby/hatch.png");
+	background-size: 100% 100%;
+}
+.pl-row {
+	width: 279px;
+	height: 44px;
+	overflow: clip;
+}
+.pl-c0 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #d9843cf2 ), to( #8a4510f2 ) );
+}
+.pl-c1 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3698e2f2 ), to( #14568ff2 ) );
+}
+.pl-c2 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #e05050f2 ), to( #a81a1af2 ) );
+}
+.pl-c3 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #6b9244f2 ), to( #355c12f2 ) );
+}
+.pl-c4 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #c9ab35f2 ), to( #7a6209f2 ) );
+}
+.pl-c5 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #9a6bd6f2 ), to( #51298af2 ) );
+}
+.pl-c6 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #35aca5f2 ), to( #0d615cf2 ) );
+}
+.pl-c7 {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #d8608ff2 ), to( #8a1f4bf2 ) );
+}
+.pl-mini {
+	width: 138px;
+	height: 27px;
+	background-color: gradient( linear, 100% 0%, 0% 100%, from( #858585 ), to( #535353 ) );
+}
+.pl-mini .pl-pic {
+	width: 20px;
+}
+.pl-mini .pl-check {
+	width: 16px;
+	height: 16px;
+}
+.pl-mini .pl-name {
+	x: 0px;
+	margin-right: 6px;
+	max-width: 108px;
+	horizontal-align: right;
+	font-size: 12px;
+	letter-spacing: 0.9px;
+	text-transform: uppercase;
+}
+.pl-mini .pl-crown {
+	x: 24px;
+	width: 16px;
+	height: 15.5px;
+	vertical-align: center;
+}
+.pl-mini.host .pl-name {
+	max-width: 90px;
+}
+
 /* --- flyouts -------------------------------------------------------------------------- */
-.ll-darkcol {
-	background-color: #0b0e13f2;
+/* where a flyout describes the focused item: under its list, or beside it */
+.ll-darkcol, .ll-fly-note {
+	background-color: #2c2c2c;
 }
 .ll-opt {
 	height: 26px;
@@ -249,10 +594,10 @@
 .ll-opt .ll-opt-value {
 	horizontal-align: right;
 	text-transform: none;
-	color: #3d4a58;
+	color: #4a4a4a;
 }
 .ll-opt.focused .ll-opt-value {
-	color: #c9d2df;
+	color: #d4d4d4;
 }
 
 /* --- typing ------------------------------------------------------------------------------ */
@@ -373,10 +718,41 @@
 }
 .ll-chat-hint {
 	x: 6px;
-	y: 136px;
-	height: 18px;
+	y: 132px;
+	height: 26px;
 	flow-children: right;
 }
 .chatting .ll-chat-hint {
 	visibility: collapse;
+}
+
+/* row labels are Arial, their values standard 07_57: a pixel font, whose
+   pixels are an eighth of its size */
+.rc-row .rc-label {
+	vertical-align: center;
+	margin-top: 0px;
+}
+.od-row .od-label, .my-row .my-label {
+	margin-top: 3px;
+	font-size: 15px;
+}
+.rc-row .rc-value, .od-row .ll-value, .my-row .ll-value {
+	font-family: "standard_07_57", "Liberation Sans", sans-serif;
+	font-size: 16px;
+	letter-spacing: 0px;
+}
+.od-row .ll-value, .my-row .ll-value {
+	margin-top: 1px;
+}
+.look-odst .od-tab-title, .look-mythic .od-tab-title {
+	font-size: 15px;
+	letter-spacing: 0.4px;
+}
+
+/* Akzidenz-Grotesk sits high in its line */
+.rc-title, .od-title, .my-title {
+	margin-top: 10px;
+}
+.rc-d-name {
+	margin-top: 6px;
 }

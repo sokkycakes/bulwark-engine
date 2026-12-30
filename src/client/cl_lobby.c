@@ -2415,6 +2415,33 @@ static void lobby_action(const char *a, strbuf_t *out)
 	reply(out, false, "unknown action");
 }
 
+/* the same catalog for the pause page's host flyout (cl_hostmenu.c) */
+json_t *Lobby_MapsJSON(void) { return maps_json(); }
+json_t *Lobby_RulesetsJSON(void) { return rulesets_json(); }
+bool Lobby_MapListed(const char *id)
+{
+	load_catalog();
+	for (int i = 0; i < cat.nummaps; i++)
+		if (!Str_ICmp(cat.maps[i].id, id))
+			return true;
+	return false;
+}
+const char *Lobby_MapTitle(const char *id)
+{
+	load_catalog();
+	for (int i = 0; i < cat.nummaps; i++)
+		if (!Str_ICmp(cat.maps[i].id, id))
+			return cat.maps[i].name;
+	return id;
+}
+bool Lobby_RulesetRuns(const char *id)
+{
+	bool listed = find_ruleset(id) != NULL;
+	for (int i = 0; i < nummodes && !listed; i++)
+		listed = !Str_ICmp(modes[i].id, id);
+	return listed && ruleset_runs(id);
+}
+
 bool Lobby_Query(const char *req, strbuf_t *out)
 {
 	if (!strcmp(req, "getlobby")) {
