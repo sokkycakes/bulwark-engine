@@ -170,6 +170,25 @@
 .bad {
 	color: #ffb3a0;
 }
+/* Xelu's prompts have a wide clear edge: 32 px draws a 23 px key */
+.lk-hints, .lk-hint {
+	height: 32px;
+}
+.lk-hints {
+	margin-top: -6px;
+}
+.lk-hint {
+	margin-right: 12px;
+}
+.lk-glyph {
+	width: 32px;
+	height: 32px;
+	margin-right: 2px;
+}
+.ll-chat-hint .lk-glyph {
+	width: 26px;
+	height: 26px;
+}
 .lk-hint-button {
 	background-color: #00000001;
 }
@@ -232,7 +251,7 @@
 	y: 98px;
 }
 .look-reach .ll-chat-hint {
-	y: 102px;
+	y: 98px;
 }
 
 /* --- ODST and Halo 3 --------------------------------------------------------------- */
@@ -685,8 +704,8 @@
 }
 .ll-chat-hint {
 	x: 6px;
-	y: 136px;
-	height: 18px;
+	y: 132px;
+	height: 26px;
 	flow-children: right;
 }
 .chatting .ll-chat-hint {

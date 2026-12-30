@@ -82,11 +82,11 @@ var LobbyLive = ( function ()
 
 	// --- prompts: the pad in use, or the keyboard ---------------------------------------
 	var pad = M.query( "cvar:in_lastdevice" ) === "1";
-	var KEYS = { A: "Enter", B: "Esc", X: "X", Y: "Y", START: "Tab" };
+	var KEYS = { A: "enter", B: "esc", X: "x", Y: "y", START: "tab" };    // Xelu's, as in the hub menu
 	K.skin.glyph = function ( key, file )
 	{
 		if ( !pad )
-			return { cap: KEYS[ key ] };
+			return KEYS[ key ] ? { src: ICONS + "kb/" + KEYS[ key ] + ".png" } : null;
 		return file ? { src: "file://{images}/glyphs/" + ( M.query( "cvar:in_padglyphs" ) || "xbox" ) + "/" + file + ".png" } : null;
 	};
 	function setDevice( on )
