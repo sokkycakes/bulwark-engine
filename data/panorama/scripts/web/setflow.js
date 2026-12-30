@@ -267,15 +267,14 @@ var SetFlow = ( function ()
 		var canPick = me >= 0 && !locks[ me ];
 		if ( !picked && f.myhero )
 			picked = f.myhero;
+		/* v2 shows it as the help panel's heading (no banner there) */
 		$( "#SelectTitle" ).text = counter ? ( st.counterSide === mySide ? "Counterpick" : "Opponent may counterpick" ) :
+			V2 ? ( st.runbacks && st.game === 1 ? "Runback - blind pick" : "Blind pick" ) :
 			( st.runbacks && st.game === 1 ? "Runback - choose your fighter" : "Choose your fighter" );
 		$( "#SelectSub" ).text = counter ?
 			( st.counterSide === mySide ? "You lost the last game: keep your hero or change it" : "You won the last game: your hero stays" ) :
 			"Blind pick: your opponent sees your hero when you both lock in";
 		$( "#Select" ).SetHasClass( "is-locked", !canPick );
-		if ( V2 )
-			$( "#SelectMode" ).text = "CASUAL DUEL  -  FIRST TO " + st.firstTo + "  -  GAME " + Math.max( 1, st.game ) +
-				( st.runbacks ? "  -  RUNBACK " + st.runbacks : "" );
 		$( "#LockLabel" ).text = canPick ? "LOCK IN" : "LOCKED";
 		$( "#LockBtn" ).enabled = canPick;
 		var t = parseInt( f.arena.deadline, 10 );

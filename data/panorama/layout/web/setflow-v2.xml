@@ -37,13 +37,9 @@
 		<!-- hero select, laid out loosely after Deadlock's pre-alpha hero
 		     select: the hero's name, line, blurb and kit on the left, the hero
 		     large in the middle, help on the right, the roster strip with
-		     Lock In along the bottom and key hints in the footer -->
+		     Lock In along the bottom -->
 		<Panel id="Select" class="screen select v2 hidden">
 			<Panel class="dim v2-dim" hittest="false" />
-			<Label id="SelectMode" class="v2-mode" text="" hittest="false" />
-			<Panel class="v2-badge" hittest="false">
-				<Label id="SelectTitle" class="v2-badge-text" text="CHOOSE YOUR FIGHTER" hittest="false" />
-			</Panel>
 			<Label id="SelectTimer" class="v2-timer" text="20" hittest="false" />
 
 			<!-- left: the hero -->
@@ -65,7 +61,7 @@
 
 			<!-- right: how this pick works -->
 			<Panel class="v2-help" hittest="false">
-				<Label class="v2-help-head" text="BLIND PICK" hittest="false" />
+				<Label id="SelectTitle" class="v2-help-head" text="BLIND PICK" hittest="false" />
 				<Label id="SelectSub" class="v2-help-text" text="" hittest="false" />
 				<Label class="v2-help-text" text="Game 2 and on: the player who lost the last game may change hero. The winner keeps theirs." hittest="false" />
 				<Panel class="v2-help-rule" hittest="false" />
@@ -78,22 +74,6 @@
 				<Label id="LockLabel" text="LOCK IN" hittest="false" />
 			</Button>
 			<Panel id="HeroGrid" class="v2-strip" />
-
-			<!-- footer: keys -->
-			<Panel class="v2-footer" hittest="false">
-				<Panel class="v2-key-group" hittest="false">
-					<Label class="v2-key" text="LEFT / RIGHT" hittest="false" />
-					<Label class="v2-key-text" text="Choose hero" hittest="false" />
-				</Panel>
-				<Panel class="v2-key-group" hittest="false">
-					<Label class="v2-key" text="ENTER" hittest="false" />
-					<Label class="v2-key-text" text="Lock in" hittest="false" />
-				</Panel>
-				<Panel class="v2-key-group" hittest="false">
-					<Label class="v2-key" text="MOUSE" hittest="false" />
-					<Label class="v2-key-text" text="Click a hero, then Lock In" hittest="false" />
-				</Panel>
-			</Panel>
 		</Panel>
 
 		<!-- the reveal: both heroes -->

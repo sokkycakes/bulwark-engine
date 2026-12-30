@@ -24,7 +24,7 @@ the glue to Bulwark Live live in the engine.
    to the grid in `setflow.xml`): the hero's name, line, blurb and kit on
    the left, the hero large in the middle, how the pick works and the
    opponent's status on the right, the roster strip with Lock In along the
-   bottom, key hints below. The middle is the hero's model, posed in its
+   bottom. The middle is the hero's model, posed in its
    idle and drawn live into a render target (`$rt:heropreview`), and the
    roster tiles and the reveal show portraits shot from each model
    (`$rt:portrait_<hero>`); see Hero pictures below.

@@ -1,5 +1,5 @@
 /* Hero select laid out loosely after Deadlock's pre-alpha hero select, in
-   Stiletto's look (#333, red, standard_07_57 / hooge_05_57). Loaded after
+   Stiletto's look (#333, red, Trade Gothic Next Bold Condensed). Loaded after
    setflow.css; only the select screen (.select.v2) changes. Horizontal
    positions are percentages of the view so wide and 4:3 views both work;
    vertical ones are on the 1080-line view. */
@@ -9,34 +9,7 @@
 	background-color: gradient( linear, 0% 0%, 100% 0%, from( #141414f4 ), color-stop( 0.38, #1a1a1ad0 ), color-stop( 0.62, #1a1a1ad0 ), to( #141414f4 ) );
 }
 
-.v2-mode
-{
-	x: 3%;
-	y: 100px;
-	font-family: "hooge_05_57";
-	font-size: 24px;
-	color: #bfbfbf;
-}
 
-.v2-badge
-{
-	x: 50%;
-	margin-left: -260px;
-	y: 96px;
-	width: 520px;
-	height: 58px;
-	background-color: #8a0f12;
-	border: 3px solid #e0262b;
-}
-.v2-badge-text
-{
-	horizontal-align: center;
-	vertical-align: center;
-	font-size: 30px;
-	letter-spacing: -1px;
-	text-transform: uppercase;
-	color: #ffffff;
-}
 
 .v2-timer
 {
@@ -78,7 +51,7 @@
 {
 	margin-top: 22px;
 	width: 100%;
-	font-family: "hooge_05_57";
+	font-family: "Trade Gothic Next LT Pro BdCn";
 	font-size: 24px;
 	line-height: 34px;
 	color: #c8c8c8;
@@ -129,7 +102,7 @@
 {
 	horizontal-align: center;
 	vertical-align: center;
-	font-family: "hooge_05_57";
+	font-family: "Trade Gothic Next LT Pro BdCn";
 	font-size: 16px;
 	color: #333333;
 }
@@ -137,7 +110,7 @@
 {
 	horizontal-align: center;
 	margin-top: 8px;
-	font-family: "hooge_05_57";
+	font-family: "Trade Gothic Next LT Pro BdCn";
 	font-size: 17px;
 	color: #bfbfbf;
 	text-align: center;
@@ -190,6 +163,7 @@
 }
 .v2-help-head
 {
+	text-transform: uppercase;
 	margin-top: 6px;
 	font-size: 32px;
 	letter-spacing: -1px;
@@ -199,7 +173,7 @@
 {
 	margin-top: 10px;
 	width: 100%;
-	font-family: "hooge_05_57";
+	font-family: "Trade Gothic Next LT Pro BdCn";
 	font-size: 20px;
 	line-height: 28px;
 	color: #bfbfbf;
@@ -289,7 +263,7 @@
 	width: 100%;
 	padding: 2px 0px 2px 0px;
 	background-color: #1a1a1acc;
-	font-family: "hooge_05_57";
+	font-family: "Trade Gothic Next LT Pro BdCn";
 	font-size: 15px;
 	color: #bfbfbf;
 	text-align: center;
@@ -297,39 +271,6 @@
 }
 .v2-strip .tile.is-picked .tile-name { background-color: #8a0f12e0; }
 .v2-strip .tile.is-picked .tile-name { color: #ffffff; }
-
-/* footer: keys */
-.v2-footer
-{
-	y: 1028px;
-	horizontal-align: center;
-	height: 40px;
-	flow-children: right;
-}
-.v2-key-group
-{
-	margin-left: 30px;
-	margin-right: 30px;
-	height: 40px;
-	flow-children: right;
-}
-.v2-key
-{
-	vertical-align: center;
-	padding: 4px 10px 4px 10px;
-	background-color: #d9d4ca;
-	font-family: "hooge_05_57";
-	font-size: 16px;
-	color: #333333;
-}
-.v2-key-text
-{
-	vertical-align: center;
-	margin-left: 12px;
-	font-family: "hooge_05_57";
-	font-size: 20px;
-	color: #bfbfbf;
-}
 
 /* the reveal: each hero's portrait at the band's outer edges, the names
    moved in beside them */
