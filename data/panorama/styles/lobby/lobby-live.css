@@ -2,12 +2,12 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
-/* Titles are Akzidenz-Grotesk Extended, row labels Setback (a pixel font) and
-   everything else has Arial's metrics. The game carries the first two (webcore_fonts.cfg); without them the next face is
-   used. */
+/* Titles are Akzidenz-Grotesk Extended, everything else has
+   Arial's metrics. The game carries the first (webcore_fonts.cfg); without it the
+   next face is used. */
 .LobbyLive {
 	--lk-head: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
-	--lk-sub: "Setback", "hooge 05_57", "Liberation Sans", sans-serif;
+	--lk-sub: "Arial", "Liberation Sans", sans-serif;
 	--lk-body: "Arial", "Liberation Sans", sans-serif;
 
 	/* text is neutral grey, not the template's blue grey */
@@ -41,11 +41,8 @@
 .my-status {
 	color: #b4b4b4;
 }
-/* the open row's name on its light tab: dark, so it needs no shadow. In
-   standard 07_57, whose pixels are an eighth of its size */
+/* the open row's name on its light tab: dark, so it needs no shadow */
 .od-tab-title {
-	font-family: "standard_07_57", "Liberation Sans", sans-serif;
-	font-size: 16px;
 	color: var(--lk-on-light);
 	text-shadow: none;
 }
@@ -735,15 +732,27 @@
 	visibility: collapse;
 }
 
-/* Setback's pixels are 0.075 of its size: two screen pixels each at 1080p */
-.rc-row .rc-label, .od-row .od-label, .my-row .my-label {
-	font-size: 17.78px;
-}
+/* row labels are Arial, their values standard 07_57: a pixel font, whose
+   pixels are an eighth of its size */
 .rc-row .rc-label {
-	margin-top: 5px;
+	vertical-align: center;
+	margin-top: 0px;
 }
 .od-row .od-label, .my-row .my-label {
 	margin-top: 3px;
+	font-size: 15px;
+}
+.rc-row .rc-value, .od-row .ll-value, .my-row .ll-value {
+	font-family: "standard_07_57", "Liberation Sans", sans-serif;
+	font-size: 16px;
+	letter-spacing: 0px;
+}
+.od-row .ll-value, .my-row .ll-value {
+	margin-top: 1px;
+}
+.look-odst .od-tab-title, .look-mythic .od-tab-title {
+	font-size: 15px;
+	letter-spacing: 0.4px;
 }
 
 /* Akzidenz-Grotesk sits high in its line */

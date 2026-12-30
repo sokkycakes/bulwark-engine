@@ -135,7 +135,7 @@ var LobbyLive = ( function ()
 		{
 			var row = make( "Button", rowsEl, look.row, { y: look.rows[ i ], hit: true } );
 			label( row, r[ 0 ] === "start" ? "lk-hidden" : look.label, r[ 1 ] + ( look.colon ? ":" : "" ) );
-			label( row, r[ 0 ] === "start" ? "" : look.value, "" );
+			label( row, r[ 0 ] === "start" ? "" : "ll-value " + ( look.value || "" ), "" );
 			return row;
 		} ),
 		focus: ROWS.length - 1, click: true,
@@ -546,7 +546,7 @@ var LobbyLive = ( function ()
 		make( "Panel", f.el, "od-darkcol ll-darkcol", { x: g.col, y: top, w: g.end - g.col, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.list, y: top, w: g.col - g.list, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.tab, y: f.y, w: g.list - g.tab, h: g.step } );
-		label( f.el, "od-tab-title", m.title, { x: g.tab + ( g.inset ? 8 : 13 ), y: f.y + ( g.inset ? 2 : 1 ) } );
+		label( f.el, "od-tab-title", m.title, { x: g.tab + ( g.inset ? 8 : 13 ), y: f.y + ( g.inset ? 4 : 3 ) } );
 		if ( n * g.step < h )
 			make( "Panel", f.el, "ll-fly-note", { x: g.list, y: top + n * g.step, w: g.col - g.list, h: h - n * g.step } );
 		f.note = twoLevel ? label( f.el, "od-help lk-wrap", "", { x: g.list + 18, y: top + n * g.step + 8, w: g.col - g.list - 30 } ) : null;
