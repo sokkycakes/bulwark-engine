@@ -547,10 +547,9 @@ var LobbyLive = ( function ()
 		make( "Panel", f.el, "od-grey", { x: g.list, y: top, w: g.col - g.list, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.tab, y: f.y, w: g.list - g.tab, h: g.step } );
 		label( f.el, "od-tab-title", m.title, { x: g.tab + 10, y: f.y + ( g.inset ? 5 : 4 ) } );
-		make( "Panel", f.el, "od-fly-line", { x: g.list, y: top + n * g.step, w: g.col - g.list } );
-		if ( n * g.step + 1 < h )
-			make( "Panel", f.el, "od-fly-fade", { x: g.list, y: top + n * g.step + 1, w: g.col - g.list, h: h - n * g.step - 1 } );
-		f.note = twoLevel ? label( f.el, "od-help od-help-dark lk-wrap", "", { x: g.list + 18, y: top + n * g.step + 8, w: g.col - g.list - 30 } ) : null;
+		if ( n * g.step < h )
+			make( "Panel", f.el, "ll-fly-note", { x: g.list, y: top + n * g.step, w: g.col - g.list, h: h - n * g.step } );
+		f.note = twoLevel ? label( f.el, "od-help lk-wrap", "", { x: g.list + 18, y: top + n * g.step + 8, w: g.col - g.list - 30 } ) : null;
 		f.right = make( "Panel", f.el, "ll-layer" );
 		f.list = K.List( { rows: m.items.map( function ( it, k ) { return option( f.el, it, g.list, top + g.step * k, g.col - g.list ); } ),
 			focus: f.focus, click: true,
