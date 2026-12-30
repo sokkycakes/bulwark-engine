@@ -19,7 +19,9 @@
 		<include src="file://{resources}/scripts/lobby/lobby-live.js" />
 	</scripts>
 	<Panel id="LobbyPage" class="LobbyKit LobbyLive" hittest="false" bwdesignheight="720" bwdesignwidth="1280">
-		<Panel id="Backdrop" class="ll-backdrop" hittest="false" />
+		<Panel id="Backdrop" class="ll-backdrop" hittest="false">
+			<Panel class="ll-backdrop-glow" hittest="false" />
+		</Panel>
 		<Panel id="Stage" class="lk-stage" hittest="false" />
 	</Panel>
 </root>

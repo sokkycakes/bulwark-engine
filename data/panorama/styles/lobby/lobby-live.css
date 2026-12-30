@@ -11,12 +11,43 @@
 	--lk-body: "Arial", "Liberation Sans", sans-serif;
 }
 
-/* the game's backdrop map shows through, over the whole window, under the title
-   menu's crimson (title-menu-v2.css .bg-red) */
+/* sokky's Figma "bg", over the whole window: a dark glow from the top centre on grey */
 .ll-backdrop {
 	width: 100%;
 	height: 100%;
-	background-color: #690002ab;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #5c5c5c ), to( #c2c2c2 ) );
+}
+.ll-backdrop-glow {
+	width: 100%;
+	height: 100%;
+	background-color: gradient( radial, 50% 4.1%, 0% 0%, 55.63% 55.63%, from( #00000069 ), to( #66666669 ) );
+}
+/* the same file's lobbypanelbg and keyStripe: light text needs them on the grey.
+   They run on to the left edge of a screen wider than 16:9 */
+.ll-panelbg {
+	x: -1280px;
+	y: 24px;
+	width: 1940px;
+	height: 696px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.9, #494949c9 ), to( #494949c9 ) );
+}
+.ll-keystripe {
+	x: -1280px;
+	y: 650px;
+	width: 1940px;
+	height: 46px;
+	border-top: 2px solid #afafaf;
+	border-bottom: 2px solid #afafaf;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #5b5b5b ), to( #3f3f3f ) );
+}
+.no-lobby .ll-keystripe {
+	visibility: collapse;
+}
+.has-lines .ll-chat-lines {
+	background-color: #1c1c1cb3;
+}
+.ll-chat-row {
+	margin-left: 6px;
 }
 .LobbyLive .lk-stage {
 	background-color: #00000000;

@@ -104,6 +104,8 @@ var LobbyLive = ( function ()
 	var block = make( "Panel", root, look.block + " lk-out" );
 	if ( look.channel )
 		make( "Panel", block, look.channel );
+	else
+		make( "Panel", block, "ll-panelbg" );
 	var image = make( "Panel", block, "lk-ph ll-image " + look.image );
 	label( image, "lk-ph-text", "NO PREVIEW" );
 	var imageArt = make( "Panel", image, "ll-image-art" );
@@ -116,6 +118,8 @@ var LobbyLive = ( function ()
 	look.lines.forEach( function ( y ) { make( "Panel", block, look.canvas ? "od-line" : "rc-rule", { y: y } ); } );
 	var rowsEl = make( "Panel", block, "ll-layer" );
 	var helpEl = label( block, "lk-wrap " + look.help, "" );
+	if ( !look.channel )
+		make( "Panel", root, "ll-keystripe" );
 	var hintsEl = make( "Panel", root, "lk-hints " + look.hints );
 	var rosterEl = make( "Panel", root, "ll-roster lk-fade lk-out" );
 	var details = look.slides ? make( "Panel", root, "rc-details" ) : null;
@@ -1027,6 +1031,7 @@ var LobbyLive = ( function ()
 			label( row, "ll-chat-name", ( m.name || "Player" ) + ":" );
 			label( row, "ll-chat-line lk-wrap", String( m.text ) );
 		} );
+		chatEl.SetHasClass( "has-lines", s.chat.length > 0 );
 		$.Schedule( 0, function () { chatLines.ScrollToBottom(); } );
 		chatText.enabled = s.canChat;
 		chatHint.RemoveAndDeleteChildren();
