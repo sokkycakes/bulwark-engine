@@ -9,6 +9,44 @@
 	--lk-head: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
 	--lk-sub: "Setback", "hooge 05_57", "Liberation Sans", sans-serif;
 	--lk-body: "Arial", "Liberation Sans", sans-serif;
+
+	/* text is neutral grey, not the template's blue grey */
+	--lk-text: #dedede;
+	--lk-title: #efefef;
+	--lk-row: #b4b4b4;
+	--lk-count: #c4c4c4;
+	--lk-status: #c4c4c4;
+	--lk-help: #c8c8c8;
+	--lk-hints: #cccccc;
+	--lk-muted: #969696;
+	--lk-on-light: #1e1e1e;
+	--lk-on-light-body: #2a2a2a;
+	--lk-on-focus: #181818;
+}
+.rc-title, .rc-d-name {
+	color: #f4f4f4;
+}
+.rc-status, .rc-countdown, .rc-d-val {
+	color: #ececec;
+}
+.rc-help, .rc-d-sub, .rc-d-key {
+	color: #c4c4c4;
+}
+.my-row .my-label {
+	color: #cccccc;
+}
+.my-row.focused .my-label {
+	color: var(--lk-on-focus);
+}
+.my-status {
+	color: #b4b4b4;
+}
+.od-opt.chosen .lk-t {
+	color: #000000;
+	font-weight: bold;
+}
+.od-opt.focused.chosen .lk-t {
+	color: #ffffff;
 }
 
 /* sokky's Figma "bg", over the whole window: a dark glow from the top centre on grey.
@@ -55,7 +93,7 @@
 	margin-top: 8px;
 	font-family: var(--lk-head);
 	font-size: 32px;
-	color: #eaeef8;
+	color: #efefef;
 }
 .ll-keystripe {
 	x: -1280px;
@@ -147,7 +185,7 @@
 }
 .look-reach .rc-privacy .lk-t {
 	font-size: 13px;
-	color: #aeb7c4;
+	color: #c4c4c4;
 }
 .look-reach .rc-row.disabled .lk-t {
 	opacity: 0.35;
@@ -310,11 +348,11 @@
 .pl-head .lk-t {
 	vertical-align: center;
 	font-size: 19px;
-	color: #eaeef8;
+	color: #efefef;
 }
 .pl-head .pl-max {
 	margin-left: 6px;
-	color: #adc4df;
+	color: #b4b4b4;
 }
 .pl-pic {
 	width: 86px;
@@ -518,10 +556,10 @@
 .ll-opt .ll-opt-value {
 	horizontal-align: right;
 	text-transform: none;
-	color: #3d4a58;
+	color: #4a4a4a;
 }
 .ll-opt.focused .ll-opt-value {
-	color: #c9d2df;
+	color: #d4d4d4;
 }
 
 /* --- typing ------------------------------------------------------------------------------ */
