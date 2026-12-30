@@ -535,6 +535,56 @@ static struct {
 	strbuf_t page;
 } handoff;
 
+/* --- going back to the lobby -----------------------------------------------------------
+ * The session is over once everyone has the game's address, but a game it
+ * started can send its players back to it (a finished duel set does,
+ * cl_setflow.c): the host opens a lobby again with the same network, map,
+ * rules and hosting options, and each guest joins it again the way it
+ * joined the first time. */
+static struct {
+	bool valid;   /* there is a lobby to go back to */
+	bool armed;   /* this client's game now is that lobby's */
+	bool arrived; /* ... and this client got into it */
+	bool host;
+	char network[8], roomcode[8], map[64], ruleset[32], timelimit[16], fraglimit[16];
+	char hostname[64], password[64];
+	bool mapchosen, listed, dedicated;
+	int bots, max;
+	char target[80], joinpass[64];
+} back;
+
+static void keep_back(void)
+{
+	memset(&back, 0, sizeof(back));
+	back.valid = back.armed = true;
+	back.host = L.host;
+	Str_Copy(back.network, L.network, sizeof(back.network));
+	Str_Copy(back.roomcode, L.roomcode, sizeof(back.roomcode));
+	Str_Copy(back.map, L.map, sizeof(back.map));
+	Str_Copy(back.ruleset, L.ruleset, sizeof(back.ruleset));
+	Str_Copy(back.timelimit, L.timelimit, sizeof(back.timelimit));
+	Str_Copy(back.fraglimit, L.fraglimit, sizeof(back.fraglimit));
+	Str_Copy(back.hostname, L.hostname, sizeof(back.hostname));
+	Str_Copy(back.password, L.password, sizeof(back.password));
+	back.mapchosen = L.mapchosen;
+	back.listed = L.listed;
+	back.dedicated = L.dedicated;
+	back.bots = L.bots;
+	back.max = L.max;
+	/* a guest that came by room code over Live finds it the same way */
+	Str_Copy(back.target, L.jointarget[0] ? L.jointarget : L.roomcode, sizeof(back.target));
+	Str_Copy(back.joinpass, L.joinpass, sizeof(back.joinpass));
+}
+
+/* the lobby's game is over for this client once it has left it */
+static void back_check(void)
+{
+	if (back.armed && back.arrived && cl.state == ca_disconnected && !Lobby_GameStarting())
+		back.armed = false;
+}
+
+bool Lobby_InLobbyGame(void) { return back.armed; }
+
 static void handoff_begin(void)
 {
 	handoff.until = Sys_Seconds() + 90;
@@ -582,6 +632,8 @@ bool Lobby_GameStarting(void)
 
 void Lobby_GameArrived(void)
 {
+	if (back.armed)
+		back.arrived = true;
 	if (handoff.until)
 		handoff_end();
 }
@@ -1491,6 +1543,7 @@ static void begin_start(void)
 	L.startdeadline = Sys_Seconds() + 30;
 	L.startsent = false;
 	changed();
+	keep_back();
 	handoff_begin();
 	/* Nuclide loads progs/<g_gametype>.dat, named in lower case */
 	for (const char *p = L.ruleset; *p && n < (int)sizeof(gametype) - 1; p++)
@@ -1691,6 +1744,7 @@ static void guest_start(const json_t *j)
 	if (nonce == L.seenstart)
 		return; /* a repeat: connect once */
 	L.seenstart = nonce;
+	keep_back();
 	/* a passworded server checks the "password" userinfo key */
 	set_client_cvar("password", JSON_GetString(j, "pass", L.joinpass));
 	handoff_begin();
@@ -1952,6 +2006,48 @@ static void LobbyStart_f(int argc, const char **argv)
 {
 	if (can_start())
 		begin_start();
+}
+
+bool Lobby_Return(void)
+{
+	if (!back.valid)
+		return false;
+	back.valid = back.armed = false;
+	if (L.phase != LOBBY_IDLE)
+		return true; /* already in a lobby */
+	if (back.host) {
+		LobbyCreate_f(2, (const char *[]){"lobby_create", back.network});
+		if (!L.host)
+			return true; /* the page shows why */
+		Str_Copy(L.map, back.map, sizeof(L.map));
+		Str_Copy(L.ruleset, back.ruleset, sizeof(L.ruleset));
+		Str_Copy(L.timelimit, back.timelimit, sizeof(L.timelimit));
+		Str_Copy(L.fraglimit, back.fraglimit, sizeof(L.fraglimit));
+		Str_Copy(L.hostname, back.hostname, sizeof(L.hostname));
+		Str_Copy(L.password, back.password, sizeof(L.password));
+		L.mapchosen = back.mapchosen;
+		L.listed = back.listed;
+		L.dedicated = back.dedicated && DedLaunch_Supported();
+		L.bots = back.bots;
+		L.max = back.max;
+		/* a room code of this lobby's own (no Live party) stays the same,
+		 * so guests that typed it find it again */
+		if (!strcmp(L.network, "online") && L.roomcode[0] && back.roomcode[0] && !Live_Connected())
+			Str_Copy(L.roomcode, back.roomcode, sizeof(L.roomcode));
+		changed();
+		Con_Printf("lobby: back in the lobby\n");
+	} else if (back.target[0]) {
+		/* the host opens it again at about the same moment: joining keeps
+		 * asking for 10 s */
+		if (back.joinpass[0])
+			LobbyJoin_f(3, (const char *[]){"lobby_join", back.target, back.joinpass});
+		else
+			LobbyJoin_f(2, (const char *[]){"lobby_join", back.target});
+		Con_Printf("lobby: going back to %s\n", back.target);
+	} else {
+		return false;
+	}
+	return true;
 }
 
 static void LobbyClose_f(int argc, const char **argv)
@@ -2358,6 +2454,7 @@ void Lobby_Frame(void)
 	double now = Sys_Seconds();
 	Lobby_ServerCheck();
 	client_check();
+	back_check();
 	receive();
 	switch (L.phase) {
 	case LOBBY_IDLE:

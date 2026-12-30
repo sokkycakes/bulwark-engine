@@ -8,6 +8,7 @@
 #include "client.h"
 #include "console.h"
 #include "hub.h"
+#include "lobby.h"
 #include "../common/cmd.h"
 #include "../common/cvar.h"
 #include "../common/fs.h"
@@ -39,6 +40,7 @@ static struct {
 	bool view_input;
 	bool set_game;      /* the game we're in plays sets */
 	bool was_set_game;  /* ... and the one we just left did */
+	bool from_lobby;    /* that game was started by a lobby: the set ends back there */
 	int serial;         /* arena_set_serial when we joined, -1 unknown */
 	bool leaving;       /* the set closed: leaving the server */
 	double leave_at;
@@ -385,6 +387,16 @@ static void after_set(bool may_search)
 	/* local games after this one aren't sets */
 	if (Cvar_Find("arena_setFirstTo"))
 		Cvar_Set("arena_setFirstTo", "0");
+	/* a set a lobby started goes back to that lobby (the host opens it
+	 * again, guests join it again); one from the Online Hub goes back to
+	 * the Hub, and one from matchmaking to the online page */
+	if (sf.from_lobby) {
+		sf.from_lobby = false;
+		if (Lobby_Return()) {
+			Cbuf_AddText("menu_webcore_lobby\n");
+			return;
+		}
+	}
 	if (Hub_WantReturn()) {
 		if (may_search && !Str_ICmp(set_after->string, "search") && sf.playlist[0] &&
 		    strcmp(sf.playlist, "cabinet_duel") != 0)
@@ -410,6 +422,7 @@ static void state_frame(void)
 			sf.serial = serial;
 			sf.leaving = false;
 			sf.my_hero[0] = 0;
+			sf.from_lobby = Lobby_InLobbyGame();
 			cvar_t *pl = Cvar_Find("live_match_playlist");
 			Str_Copy(sf.playlist, pl && pl->string[0] ? pl->string : "duel", sizeof(sf.playlist));
 		}

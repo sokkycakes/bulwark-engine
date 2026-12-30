@@ -200,6 +200,14 @@ the countdown like any other.
   dedicated server no guest has heard of yet), puts back the cvars the
   lobby set, and only then is the title page back. A dedicated server the
   guests already have keeps running, as above.
+- **Back to the lobby.** A game a lobby started can send its players back
+  to it: a finished duel set does (`Lobby_Return`, from cl_setflow.c). The
+  host opens a lobby again on the same network with the same map, rules,
+  limits and hosting options (an `online` room code of its own stays the
+  same); each guest joins it again by the address or room code it used
+  first, with the same password, and keeps asking for the usual 10 s while
+  the host's lobby comes up. A set from the Online Hub goes back to the Hub
+  instead; a lobby opened from the Hub goes back to the Hub when it closes.
 - **Online without Bulwark Live.** An `online` lobby's host whose Live isn't
   connected gets `warning` ("Online services are not connected in this
   build: this room code works on this network only."), and a room code not

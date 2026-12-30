@@ -35,6 +35,13 @@ bool Lobby_AskingPassword(void);
 bool Lobby_GameStarting(void);
 /* this client is in a real game: the hand-off is done */
 void Lobby_GameArrived(void);
+/* the game this client is in was started by a lobby (from Start until
+ * this client has left it) */
+bool Lobby_InLobbyGame(void);
+/* back to the lobby that started the last game: the host opens it again
+ * with the same settings, a guest joins it again. False when there is no
+ * such lobby; the lobby page should be opened when true */
+bool Lobby_Return(void);
 /* CL_Connect is about to connect to this server: once that is not the
  * lobby game's, the password and rcon settings the lobby set go back */
 void Lobby_ClientConnecting(const netadr_t *to);
