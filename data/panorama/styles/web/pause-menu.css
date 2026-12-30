@@ -22,20 +22,21 @@
 	overflow: noclip;
 }
 
-/* lobbypanelbg: grey gradient, 79% opaque, out to both edges as in the
-   lobby, so the striped banner on the left sits on it too */
+/* lobbypanelbg: grey gradient, 79% opaque, to the right edge */
 .pm-panelbg
 {
-	x: -1280px;
+	x: 149px;
 	y: 53px;
-	width: 3200px;
+	width: 1771px;
 	height: 667px;
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.899, #494949c9 ), to( #494949c9 ) );
 }
 
 /* the lobby's striped banner (images/lobby/banner.png), left of the menu
-   from the panel's top to the bottom of the screen; its picture keeps the
-   lobby's proportions, a little larger to cover the height */
+   from the panel's top to the bottom of the screen (the frame's
+   menuHeader), straight over the game with nothing solid behind it; its
+   picture keeps the lobby's proportions, a little larger to cover the
+   height */
 .pm-banner
 {
 	x: -310px;
