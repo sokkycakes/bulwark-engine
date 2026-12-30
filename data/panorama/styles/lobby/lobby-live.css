@@ -2,13 +2,14 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
-/* Trade Gothic, as on Stiletto's title menu and HUD, with 04b_03b (an 8 px
-   pixel font, drawn at 16 px) for the row labels. The game carries Trade
-   Gothic (webcore_fonts.cfg); without it the next face is used. */
+/* Titles are Trade Gothic, as on Stiletto's title menu and HUD, row labels
+   Setback (a pixel font) and everything else Arial's metrics. The game
+   carries the first two (webcore_fonts.cfg); without them the next face is
+   used. */
 .LobbyLive {
 	--lk-head: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
-	--lk-sub: "04b_03b", "hooge 05_57", "Liberation Sans", sans-serif;
-	--lk-body: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	--lk-sub: "Setback", "hooge 05_57", "Liberation Sans", sans-serif;
+	--lk-body: "Arial", "Liberation Sans", sans-serif;
 }
 
 /* the game's backdrop map shows through, over the whole window */
@@ -395,4 +396,15 @@
 }
 .chatting .ll-chat-hint {
 	visibility: collapse;
+}
+
+/* Setback's pixels are 0.075 of its size: two screen pixels each at 1080p */
+.rc-row .rc-label, .od-row .od-label, .my-row .my-label, .od-tab-title {
+	font-size: 17.78px;
+}
+.rc-row .rc-label {
+	margin-top: 5px;
+}
+.od-row .od-label, .my-row .my-label {
+	margin-top: 3px;
 }
