@@ -147,6 +147,25 @@
 	background-color: #00000059;
 }
 
+/* an open flyout turns everything behind it red: the Figma file's submenu
+   layer, rgba( 103, 0, 0, 0.74 ) in hard light. For a colour this dark hard
+   light is a multiply, 0.26 + 0.74 * 2 * c, which is the colour here */
+.ll-flytint {
+	x: -1280px;
+	y: -720px;
+	width: 3840px;
+	height: 2160px;
+	background-color: #db4242;
+	-mix-blend-mode: multiply;
+	opacity: 0;
+	transition-property: opacity;
+	transition-duration: 0.15s;
+	transition-timing-function: ease-out;
+}
+.flyout-open .ll-flytint {
+	opacity: 1;
+}
+
 /* map pictures: over the NO PREVIEW stand-in once they are there */
 .ll-image {
 	overflow: clip;

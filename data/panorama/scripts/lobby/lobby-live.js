@@ -128,6 +128,7 @@ var LobbyLive = ( function ()
 	var rosterEl = make( "Panel", root, "ll-roster lk-fade lk-out" );
 	var details = look.slides ? make( "Panel", root, "rc-details" ) : null;
 	var chatEl = make( "Panel", root, "ll-chat lk-fade lk-out" );
+	make( "Panel", root, "ll-flytint" );
 	var flyLayer = make( "Panel", root, "ll-layer" );
 
 	var list = K.List( { rows: ROWS.map( function ( r, i )
