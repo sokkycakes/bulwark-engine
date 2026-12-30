@@ -91,7 +91,7 @@ typedef struct {
 #ifdef BW_LOWMEM
 #define MAX_PARTICLES 8192
 #else
-#define MAX_PARTICLES 32768
+#define MAX_PARTICLES 65536 /* FTE's r_part_maxparticles default */
 #endif
 #define MAX_PLIGHTS 64
 #define MAX_EFFECT_INDEX 1024
@@ -103,7 +103,7 @@ static int numplights;
 static ptype_t *types;
 static double lastupdate;
 static image_t *dotimage;
-static material_t *dotmat;
+static material_t *dotmat, *beammat, *classicmat[2];
 static cvar_t *r_drawparticles, *r_particles_max, *r_part_density;
 
 /* files read so far, or found missing */
@@ -224,7 +224,7 @@ static void type_defaults(ptype_t *t)
 	t->soundvol = 1;
 	t->soundattn = 1;
 	t->soundpitch = 100;
-	t->beamtexstep = 64;
+	t->beamtexstep = 128; /* FTE's default: 1/128 when beamtexstep isn't set */
 }
 
 static float argf(const ptok_t *a, int n, int i, float def) { return i < n ? (float)atof(a[i].text) : def; }
@@ -718,8 +718,42 @@ static ptype_t *effect_by_index(int index)
 }
 
 /* a material for the type: the built-in soft dot when the picture is missing */
+/* FTE's built-in particle images (engine/client/renderer.c, R_InitParticleTexture) */
+static material_t *builtin_image(const char *name, int which)
+{
+	uint8_t px[64 * 64 * 4];
+	image_t *img;
+	if (which == 0) {
+		/* beamparticle: a beam with no texture is one blob across its width
+		   and the same all along it (alpha 1 - y^2), so the segments a trail
+		   adds each frame join into one line */
+		for (int y = 0; y < 64; y++) {
+			float dy = (y - 32.0f) / 31.0f, d = 256 * (1 - dy * dy);
+			for (int x = 0; x < 64; x++) {
+				uint8_t *q = px + (y * 64 + x) * 4;
+				q[0] = q[1] = q[2] = 255;
+				q[3] = (uint8_t)BW_MAX(0.0f, BW_MIN(255.0f, d));
+			}
+		}
+		img = R_ImageFromPixels(name, px, 64, 64, IMG_NOMIP);
+	} else {
+		/* classicparticle (a disc) and classicparticle_square: 32x32 of
+		   clear white with the shape in the top-left 16x16 */
+		for (int y = 0; y < 32; y++)
+			for (int x = 0; x < 32; x++) {
+				uint8_t *q = px + (y * 32 + x) * 4;
+				bool in = x < 16 && y < 16 && (which == 2 || (x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f) <= 64);
+				q[0] = q[1] = q[2] = 255;
+				q[3] = in ? 255 : 0;
+			}
+		img = R_ImageFromPixels(name, px, 32, 32, IMG_NOMIP | IMG_CLAMP);
+	}
+	return R_MaterialForImage(name, img, 0);
+}
+
 static void type_material(ptype_t *t)
 {
+	const char *tex = t->texname;
 	if (t->mat)
 		return;
 	if (!dotmat) {
@@ -733,15 +767,27 @@ static void type_material(ptype_t *t)
 			}
 		dotimage = R_ImageFromPixels("$particledot", px, 32, 32, 0);
 		dotmat = R_MaterialForImage("$particledot", dotimage, 0);
+		beammat = builtin_image("$beamparticle", 0);
+		classicmat[0] = builtin_image("$classicparticle", 1);
+		classicmat[1] = builtin_image("$classicparticle_square", 2);
+	}
+	if (!Str_NICmp(tex, "particles/", 10))
+		tex += 10;
+	if (!Str_ICmp(tex, "classicparticle") || !Str_ICmp(tex, "classicparticle_square")) {
+		/* names FTE makes itself; the effect's tcoords pick the shape */
+		t->mat = classicmat[tex[15] != 0];
+		return;
 	}
 	if (t->kind == PT_SPARK || !t->texname[0]) {
-		t->mat = dotmat;
+		t->mat = t->kind == PT_BEAM ? beammat : dotmat;
 		t->fulltc = true;
 		return;
 	}
 	t->mat = R_FindMaterial(t->texname, 0);
 	if (!t->mat->diffuse || t->mat->diffuse->missing || t->mat->diffuse == r_checkerimage) {
-		t->mat = dotmat;
+		/* as FTE: a beam whose texture is missing gets the beam blob, not
+		   the round dot, which repeated along it drew a dotted line */
+		t->mat = t->kind == PT_BEAM ? beammat : dotmat;
 		t->fulltc = true;
 	}
 }
@@ -1036,7 +1082,7 @@ static void spawn_trail(ptype_t *head, const float *start, const float *end, tra
 	for (ptype_t *t = head; t; t = t->chain, link++) {
 		float d[3], len, step, travelled = 0, side[3], up[3];
 		float *carry = st && link < TRAIL_CHAIN ? &st->carry[link] : NULL;
-		int i = 0, limit = 4096;
+		int i = 0, limit = MAX_PARTICLES;
 		bool persecond = false;
 		for (int k = 0; k < 3; k++)
 			d[k] = end[k] - start[k];
@@ -1100,17 +1146,25 @@ static void spawn_trail(ptype_t *head, const float *start, const float *end, tra
 				for (int k = 0; k < 3; k++)
 					p->vel[k] += side[k] * s * t->spawnvel[0];
 			} else {
+				/* as FTE's P_ParticleTrail: one random offset sets both where
+				   the particle starts and where it heads, so the trail
+				   spreads as an even band instead of a peaked one */
 				for (int k = 0; k < 3; k++) {
-					p->org[k] += crand() * (k == 2 ? t->spawnorg[1] : t->spawnorg[0]);
-					p->vel[k] += crand() * (k == 2 ? t->spawnvel[1] : t->spawnvel[0]);
+					float c = crand();
+					p->org[k] += c * (k == 2 ? t->spawnorg[1] : t->spawnorg[0]);
+					p->vel[k] += c * (k == 2 ? t->spawnvel[1] : t->spawnvel[0]);
 				}
 			}
 			finish_spawn(t, p, d, true);
 			travelled += step;
 			i++;
 		}
+		/* stopped short (no free particles): as FTE, drop the rest of this
+		   segment rather than owe it, or every later call on the same state
+		   (all hitscan tracers share world's) would start that far behind
+		   its start point, drawing off its line or not at all */
 		if (carry)
-			*carry = travelled - len;
+			*carry = travelled < len ? 0 : travelled - len;
 	}
 }
 
@@ -1494,29 +1548,49 @@ static void draw_particle(const particle_t *p)
 		flush(t);
 		batchmat = NULL;
 	}
-	size = p->scale * 0.5f;
-	/* scalefactor 0 keeps a constant size on screen, as at 256 units */
-	if (sf < 1)
-		size *= powf(BW_MAX(dist, 1.0f) / 256, 1 - sf);
 	if (t->kind == PT_NORMAL) {
-		if (outside_view(p->org, fabsf(size) * 1.5f))
-			return;
-		/* scale is the diameter of the circle through the quad's corners: on
-		 * FTE a scale-40 quad is 28 units on a side (docs/spec/particles.md) */
-		size *= (float)M_SQRT1_2;
-		float a = p->rot * (float)M_PI / 180, cs = cosf(a) * size, sn = sinf(a) * size, r[3], u[3];
-		for (int k = 0; k < 3; k++) {
-			r[k] = r_scene.right[k] * cs + r_scene.up[k] * sn;
-			u[k] = r_scene.up[k] * cs - r_scene.right[k] * sn;
+		/* as FTE's R_AddTexturedParticle: corners 1.5 * S from the middle
+		 * along the view's axes turned by the rotation, so rotation 0 is a
+		 * diamond (the texture turned 45 degrees). S is scale / 4, or for
+		 * a scalefactor below 1 Quake's sizing by depth: q = depth * scale
+		 * * (1 - sf) + scale * sf * 250, S = 0.25 below q 20 and
+		 * 0.25 + q / 1000 above. Above 1, scalefactor multiplies scale.
+		 * docs/spec/particles.md "Quad size". */
+		float S, a, x, y, r[3], u[3];
+		if (t->scalefactor >= 1) {
+			S = p->scale * 0.25f * BW_MAX(1.0f, t->scalefactor);
+		} else {
+			float q = dist * p->scale * (1 - sf) + p->scale * sf * 250;
+			S = q < 20 ? 0.25f : 0.25f + q * 0.001f;
 		}
+		S *= 1.5f;
+		if (outside_view(p->org, fabsf(S)))
+			return;
+		a = p->rot * (float)M_PI / 180;
+		x = sinf(a) * S, y = cosf(a) * S;
 		for (int k = 0; k < 3; k++) {
-			corners[0][k] = p->org[k] - r[k] - u[k];
-			corners[1][k] = p->org[k] - r[k] + u[k];
-			corners[2][k] = p->org[k] + r[k] + u[k];
-			corners[3][k] = p->org[k] + r[k] - u[k];
+			r[k] = r_scene.right[k];
+			u[k] = r_scene.up[k];
+		}
+		/* FTE's corners in put_quad's order: its (s1,t2), (s1,t1), (s2,t1), (s2,t2) */
+		for (int k = 0; k < 3; k++) {
+			corners[0][k] = p->org[k] - y * r[k] + x * u[k];
+			corners[1][k] = p->org[k] - x * r[k] - y * u[k];
+			corners[2][k] = p->org[k] + y * r[k] - x * u[k];
+			corners[3][k] = p->org[k] + x * r[k] + y * u[k];
 		}
 		put_quad(t, corners, p->tc, p->rgba);
 		return;
+	}
+	if (t->kind == PT_BEAM) {
+		/* FTE (GL_DrawParticleBeam) puts a beam's edges scale units either
+		   side of it and ignores scalefactor */
+		size = p->scale;
+	} else {
+		size = p->scale * 0.5f;
+		/* scalefactor 0 keeps a constant size on screen, as at 256 units */
+		if (sf < 1)
+			size *= powf(BW_MAX(dist, 1.0f) / 256, 1 - sf);
 	}
 	{
 		/* lines: sparks along their motion, beams from start to end */
@@ -1982,7 +2056,7 @@ static void converteffectinfo_f(int argc, const char **argv)
 void R_InitParticles(void)
 {
 	r_drawparticles = Cvar_Get("r_drawparticles", "1", CVAR_ARCHIVE, "Draw particle effects");
-	r_particles_max = Cvar_Get("r_particles_max", "16384", CVAR_ARCHIVE, "Most particles alive at once");
+	r_particles_max = Cvar_Get("r_particles_max", "65536", CVAR_ARCHIVE, "Most particles alive at once");
 	r_part_density = Cvar_Get("r_part_density", "1", CVAR_ARCHIVE, "Scales how many particles effects spawn");
 	Cmd_Add("r_partreload", reload_f);
 	Cmd_Add("r_effect", effect_f);
@@ -2002,5 +2076,5 @@ void R_ShutdownParticles(void)
 {
 	R_PCF_Shutdown();
 	free_scripts();
-	dotmat = NULL;
+	dotmat = beammat = classicmat[0] = classicmat[1] = NULL;
 }

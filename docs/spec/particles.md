@@ -81,17 +81,59 @@ whole count along its line, as before.
 
 ## Quad size
 
-`scale` is the diameter of the circle through a normal particle's corners,
-so the quad is scale / sqrt 2 on a side. Measured on FTE with an untextured
-white square, `rotation 0`, `scalefactor 1`: scale 10, 20, 40, 80 and 160 at
-400 units (one unit a pixel) are 6, 14, 28, 58 and 118 pixels tall; scale 80
-at 200, 400, 800 and 1600 units is 118, 58, 28 and 14. Bulwark drew a full
-scale-wide quad before 2026-12-23. Sparks and beams are unchanged.
+As FTE's `R_AddTexturedParticle` (engine/client/p_script.c): a normal
+particle's corners are 1.5 * S from its middle along the view's right and up
+axes, turned by its rotation, so at rotation 0 it is a diamond with the
+texture turned 45 degrees. S is scale / 4 (scalefactor 1). For a
+scalefactor below 1 it is Quake's sizing by depth d: q = d * scale * (1 -
+sf) + scale * sf * 250, and S is 0.25 when q is under 20, else 0.25 + q /
+1000. A scalefactor above 1 multiplies scale, as FTE does when it loads the
+effect. Measured on FTE (nuclide Tools/fteqw-linux-extract/fteqw64) with `classicparticle_square`, scale
+40, rotation 0 and 30, scalefactor 1 and 0.1, at 300 and 800 units: both
+engines light the same pixels (2026-12-30).
+
+Corrected 2026-12-30: from 2026-12-23 Bulwark drew an upright square
+scale / sqrt 2 on a side. Its height matched FTE's diamond, so the earlier
+measurement (which counted height) passed, but it covered about 1.75 times
+FTE's area and ignored the 45 degree turn. Before 2026-12-23 it drew a full
+scale-wide square. A scalefactor below 1 grew particles by
+(d / 256)^(1 - sf), about half of FTE at 300 units for Nuclide's bullet
+`weapon_shotgun.tracer` (scalefactor 0.1), which looked thin and faint.
 
 Still open (observed, not explained): with Juliet's `textures/vfx_zoo/glow`
 (white, radial alpha) FTE's glow falls off about as alpha squared, while
 Bulwark follows alpha. A white texture with a linear alpha ramp is linear on
 both, and the same colour and alpha give the same brightness on both.
+
+## Beams and bullet trails
+
+Measured against FTE with Nuclide's `weapon_nailgun.trail` (a `beam` with
+step 4 and a texture Nuclide does not ship: Collier's and Juliet's small
+shots) on a projectile moving 1000 units a second, and `weapon_shotgun.tracer`
+(the hitscan guns' `fx_path`), 2026-12-30:
+
+- A beam's edges are `scale` units either side of its line (FTE's
+  `GL_DrawParticleBeam`); scalefactor does not apply. Bulwark used half.
+- A beam whose texture is missing uses FTE's `beamparticle`: alpha 1 - y^2
+  across the width and the same all along it. Bulwark used the round dot,
+  so each frame's segment showed a slice of a circle and the trail came out
+  as dashes. `beamtexstep` defaults to 128 as on FTE (was 64).
+- `classicparticle` and `classicparticle_square` are FTE's own images
+  (32x32, a disc or a square in the top-left 16x16), so `tcoords 0 0 16 16
+  32` picks the shape as on FTE.
+- Trail particles in the default spawn mode take one random offset for both
+  where they start (`spawnorg`) and how they move (`spawnvel`), as FTE does,
+  so a tracer spreads as an even band.
+- The pool is FTE's 65,536 (`r_particles_max`, was 16,384) and one call has
+  no limit of its own (was 4,096). The tracer puts a particle every quarter
+  unit, so a 1,500-unit shot is 6,000 particles; the Beaumont fires every
+  0.07 s. When the pool is full a trail drops the rest of its segment as FTE
+  does. Bulwark used to owe it, and since every hitscan tracer draws on
+  world's trail state, the next tracers started up to a thousand units
+  behind their muzzle and, firing fast, vanished.
+- Not done: FTE fades a particle to nothing over its life when the effect
+  sets no `alphadelta`, and adds `alphadelta` to alpha where Bulwark
+  subtracts it. Bulwark trails keep their alpha until they die.
 
 ## Motion and looks
 
@@ -120,9 +162,9 @@ both, and the same colour and alpha give the same brightness on both.
   multiplied by alpha so particles still fade.
 - `tcoords s1 t1 s2 t2 [scale] [count] [step]` picks a picture from the
   texture, one of `count` along a row. `atlas n first [last]` picks a cell
-  of an n by n grid. When the texture is missing (the built-in names such as
-  `ball` and `classicparticle`, or FTE's own particle font), a soft round dot
-  is used whole.
+  of an n by n grid. When the texture is missing (built-in names such as `ball`,
+  or FTE's own particle font), a soft round dot
+  is used whole (for a beam, FTE's beam blob; see "Beams and bullet trails").
 - Not done yet: `model`, stains, rain, `flurry`, `viewspace`, the
   underwater switches, and light cubemaps and coronas.
 

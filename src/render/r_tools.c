@@ -729,8 +729,8 @@ typedef struct {
 } preset_t;
 static const preset_t presets[] = {
 	{"fast", "Fewest effects", "r_drawparticles 1; r_particles_max 2048; r_part_density 0.5; r_drawdecals 0; r_decal_max 128; gl_texturemode nearest; r_lightmapscale 2"},
-	{"normal", "The defaults", "r_drawparticles 1; r_particles_max 16384; r_part_density 1; r_drawdecals 1; r_decal_max 1024; gl_texturemode linear; r_lightmapscale 2"},
-	{"nice", "More of everything", "r_drawparticles 1; r_particles_max 32768; r_part_density 1.5; r_drawdecals 1; r_decal_max 4096; gl_texturemode linear; r_lightmapscale 2"},
+	{"normal", "The defaults", "r_drawparticles 1; r_particles_max 65536; r_part_density 1; r_drawdecals 1; r_decal_max 1024; gl_texturemode linear; r_lightmapscale 2"},
+	{"nice", "More of everything", "r_drawparticles 1; r_particles_max 65536; r_part_density 1.5; r_drawdecals 1; r_decal_max 4096; gl_texturemode linear; r_lightmapscale 2"},
 };
 
 static void FpsPreset_f(int argc, const char **argv)
