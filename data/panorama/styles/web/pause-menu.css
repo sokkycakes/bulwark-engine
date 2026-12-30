@@ -33,19 +33,17 @@
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.899, #494949c9 ), to( #494949c9 ) );
 }
 
-/* the lobby's striped banner (images/lobby/banner.png at the lobby's
-   size), left of the menu down to the key stripe */
+/* the lobby's striped banner (images/lobby/banner.png), left of the menu
+   from the panel's top to the bottom of the screen; its picture keeps the
+   lobby's proportions, a little larger to cover the height */
 .pm-banner
 {
-	x: -272px;
+	x: -310px;
 	y: 53px;
-	width: 421px;
-	height: 536px;
-	overflow: clip;
+	width: 459px;
+	height: 667px;
 	background-image: url("file://{images}/lobby/banner.png");
-	background-size: 421px 612px;
-	background-position: 0px 0px;
-	background-repeat: no-repeat;
+	background-size: 100% 100%;
 }
 
 /* menuHeader: "PAUSE" reading upwards left of the panel, its end level
