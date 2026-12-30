@@ -1,0 +1,25 @@
+<!--
+	Bulwark's pre-game lobby in the console-style looks of the lobby template:
+	Stiletto's lobby page on the real lobby (docs/spec/ui-lobby.md). The engine
+	opens it for data/web/lobby-menu/index.html unless lobby_style is "classic";
+	lobby_style picks the look (combined, reach, odst, mythic).
+	ISC, see LICENSE.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/lobby/lobby-kit.css" />
+		<include src="file://{resources}/styles/lobby/odst.css" />
+		<include src="file://{resources}/styles/lobby/reach.css" />
+		<include src="file://{resources}/styles/lobby/mythic.css" />
+		<include src="file://{resources}/styles/lobby/lobby-live.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/lobby/lobby-kit.js" />
+		<include src="file://{resources}/scripts/lobby/lobby-model.js" />
+		<include src="file://{resources}/scripts/lobby/lobby-live.js" />
+	</scripts>
+	<Panel id="LobbyPage" class="LobbyKit LobbyLive" hittest="false" bwdesignheight="720" bwdesignwidth="1280">
+		<Panel id="Backdrop" class="ll-backdrop" hittest="false" />
+		<Panel id="Stage" class="lk-stage" hittest="false" />
+	</Panel>
+</root>

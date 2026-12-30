@@ -64,7 +64,9 @@ over the game correctly. A design height that divides the screen height
 A layout can fix both for its own view: `bwdesignheight="540"` and
 `bwpixelated="1"` on the root or a top-level panel override the cvars for
 that view only, so a pixelated title menu and normal 1080-line pages can be
-open together. Glyphs are baked per scale (one font atlas per scale in use).
+open together. `bwdesignwidth="1280"` beside it is the least width the page
+needs: on a narrower screen the view is scaled down until it fits, and mouse
+positions with it. Glyphs are baked per scale (one font atlas per scale in use).
 
 ## QuakeC builtins (CSQC and the menu progs)
 
@@ -164,6 +166,13 @@ look like Qt's Fusion and QtCurve styles; see
 `styles/gtk/murrine.css` imitates GTK 2 with the Murrine engine, and
 `tools/gtkref/gtkrc2panorama.py` turns any Murrine gtkrc into a variant; see
 [ui-gtk-themes.md](ui-gtk-themes.md).
+
+## Lobby template
+
+`layout/lobby/` holds party lobbies in the Halo 3, ODST and Reach styles
+(flyouts, select screens, roster focus, team change, countdown) on a shared
+kit, `scripts/lobby/lobby-kit.js`; see
+[ui-lobby-template.md](ui-lobby-template.md).
 
 ## Not done yet
 

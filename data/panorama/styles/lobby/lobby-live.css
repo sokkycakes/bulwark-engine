@@ -1,0 +1,382 @@
+/* The party lobby on the real lobby (layout/lobby/live.xml): what the
+   template's looks (odst.css, reach.css, mythic.css) don't have, and where
+   the live rows need other places. ISC, see LICENSE. */
+
+/* the game's backdrop map shows through, over the whole window */
+.ll-backdrop {
+	width: 100%;
+	height: 100%;
+	background-color: #171b22d9;
+}
+.LobbyLive .lk-stage {
+	background-color: #00000000;
+	overflow: noclip;
+}
+.ll-layer {
+	width: 1280px;
+	height: 720px;
+	overflow: noclip;
+}
+.ll-catcher {
+	x: -64px;
+	y: -40px;
+	width: 1280px;
+	height: 720px;
+	background-color: #00000001;
+}
+.look-reach .ll-catcher {
+	x: 0px;
+	y: 0px;
+}
+
+.ll-scrim {
+	x: -1280px;
+	y: -720px;
+	width: 3840px;
+	height: 2160px;
+	background-color: #00000059;
+}
+
+/* map pictures: over the NO PREVIEW stand-in once they are there */
+.ll-image {
+	overflow: clip;
+}
+.ll-image-art {
+	width: 100%;
+	height: 100%;
+	background-size: cover;
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+}
+
+/* outside a lobby (a guest being asked for the password) only the question shows */
+.no-lobby .rc-block, .no-lobby .lk-slide, .no-lobby .ll-chat, .no-lobby .lk-hints {
+	visibility: collapse;
+}
+.no-lobby .ll-entry .lk-hints {
+	visibility: visible;
+}
+
+.bad {
+	color: #ffb3a0;
+}
+.lk-hint-button {
+	background-color: #00000001;
+}
+.lk-hint-button:hover .lk-hint-text {
+	color: #ffffff;
+}
+.ll-info {
+	background-color: #00000001;
+}
+
+/* --- Reach and combined: six rows, one above the template's five ---------------- */
+.look-reach .rc-status {
+	y: 352px;
+	width: 330px;
+}
+.look-reach .rc-countdown {
+	y: 326px;
+}
+.look-reach .rc-privacy .lk-t {
+	font-size: 13px;
+	color: #aeb7c4;
+}
+.look-reach .rc-row.disabled .lk-t {
+	opacity: 0.35;
+}
+.look-reach.flyout-open .rc-row.focused {
+	background-color: #00000000;
+}
+.look-reach.flyout-open .rc-row.focused .lk-t {
+	color: var(--lk-row);
+}
+
+/* the roster moves by x, not transform: clicks land where a panel is laid
+   out (docs/spec/ui.md) */
+.ll-roster {
+	width: 1152px;
+	height: 720px;
+	overflow: noclip;
+}
+.look-reach .ll-roster {
+	x: 799px;
+	width: 330px;
+	transition-property: x, opacity;
+	transition-duration: 0.4s;
+	transition-timing-function: cubic-bezier( 0.16, 0.84, 0.44, 1 );
+}
+.look-reach.roster-focus .ll-roster {
+	x: 365px;
+}
+.look-reach .ll-chat {
+	x: 829px;
+	y: 486px;
+}
+
+/* --- ODST and Halo 3 --------------------------------------------------------------- */
+.ll-od-info, .ll-my-info {
+	x: 89px;
+	y: 527px;
+}
+.ll-my-info {
+	y: 503px;
+}
+.ll-od-info .lk-t, .ll-my-info .lk-t {
+	color: var(--lk-status);
+}
+.look-mythic .my-status {
+	y: 258px;
+}
+.look-mythic .od-line {
+	visibility: collapse;
+}
+.ll-od-help, .ll-my-help {
+	x: 89px;
+	y: 306px;
+	width: 440px;
+	color: var(--lk-help);
+}
+.look-odst .ll-chat, .look-mythic .ll-chat {
+	x: 560px;
+	y: 450px;
+	width: 228px;
+}
+.look-odst .rc-header, .look-odst .rc-slot, .look-odst .rc-bracket {
+	margin-left: 760px;
+}
+
+/* --- cards and slots --------------------------------------------------------------- */
+.ll-icon {
+	width: 16px;
+	height: 16px;
+}
+.ll-card-model {
+	border: 1px solid var(--lk-ph-edge);
+}
+.ll-card-user {
+	width: 44px;
+	height: 44px;
+	horizontal-align: center;
+	vertical-align: center;
+	opacity: 0.8;
+}
+.ll-card-role {
+	x: 87px;
+	y: 94px;
+	font-size: 12px;
+	letter-spacing: 1px;
+	color: var(--lk-count);
+}
+.ll-card-crown {
+	x: 87px;
+	y: 52px;
+	width: 26px;
+	height: 26px;
+	wash-color: var(--lk-accent);
+}
+.ll-card-check {
+	x: 263px;
+	y: 6px;
+	width: 14px;
+	height: 14px;
+	wash-color: var(--lk-talking);
+}
+.ll-card-open {
+	horizontal-align: center;
+	vertical-align: center;
+	color: var(--lk-muted);
+}
+.od-card.focused .ll-card-role {
+	color: var(--lk-on-focus);
+}
+.od-card.focused .ll-card-crown {
+	wash-color: #8a6a10;
+}
+.od-card.focused .ll-card-check {
+	wash-color: #3c7a1c;
+}
+.ll-slot-color {
+	x: 0px;
+	width: 4px;
+	height: 100%;
+}
+.ll-slot .rc-slot-name {
+	x: 14px;
+}
+.ll-slot-crown {
+	x: 238px;
+	vertical-align: center;
+	wash-color: var(--lk-accent);
+}
+.ll-slot-check {
+	x: 264px;
+	vertical-align: center;
+	wash-color: var(--lk-talking);
+}
+.ll-slot.focused .ll-slot-crown {
+	wash-color: #8a6a10;
+}
+.ll-slot.focused .ll-slot-check {
+	wash-color: #3c7a1c;
+}
+.ll-my-crown {
+	x: 236px;
+	y: 7px;
+	wash-color: var(--lk-accent);
+}
+.ll-my-check {
+	x: 262px;
+	y: 7px;
+	wash-color: var(--lk-talking);
+}
+.look-mythic .my-slot-name {
+	x: 14px;
+}
+.look-mythic .my-slot-tag {
+	x: 14px;
+}
+
+/* --- flyouts -------------------------------------------------------------------------- */
+.ll-darkcol {
+	background-color: #0b0e13f2;
+}
+.ll-opt {
+	height: 26px;
+	padding-right: 12px;
+	background-color: #00000001;
+}
+.ll-opt .ll-opt-value {
+	horizontal-align: right;
+	text-transform: none;
+	color: #3d4a58;
+}
+.ll-opt.focused .ll-opt-value {
+	color: #c9d2df;
+}
+
+/* --- typing ------------------------------------------------------------------------------ */
+.ll-text {
+	height: 26px;
+	padding: 4px 8px;
+	border: 1px solid #ffffff40;
+	background-color: #00000080;
+	color: #ffffff;
+	font-family: var(--lk-body);
+	font-size: 14px;
+	line-height: 17px;
+}
+.ll-text:focus {
+	border: 1px solid var(--lk-focus);
+}
+.ll-entry {
+	x: 0px;
+	y: 230px;
+	width: 1280px;
+	height: 180px;
+	background-color: #10151cf7;
+}
+.ll-entry.with-keys {
+	y: 200px;
+	height: 330px;
+}
+.ll-entry-title {
+	x: 420px;
+	y: 22px;
+	font-family: var(--lk-head);
+	font-size: 28px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	color: var(--lk-title);
+}
+.ll-entry-body {
+	x: 420px;
+	y: 62px;
+	width: 440px;
+	color: var(--lk-help);
+}
+.ll-entry-text {
+	x: 420px;
+	y: 96px;
+	width: 440px;
+}
+.ll-entry-text.masked {
+	color: #00000000;
+}
+.ll-entry-stars {
+	x: 429px;
+	y: 102px;
+	font-size: 16px;
+	letter-spacing: 2px;
+}
+.ll-keys {
+	x: 420px;
+	y: 136px;
+	width: 440px;
+	height: 130px;
+}
+.ll-key {
+	background-color: #ffffff1a;
+}
+.ll-key .lk-t {
+	horizontal-align: center;
+	vertical-align: center;
+}
+.ll-key.focused {
+	background-color: var(--lk-focus);
+}
+.ll-key.focused .lk-t {
+	color: var(--lk-on-focus);
+}
+.ll-entry-hints {
+	x: 420px;
+	y: 142px;
+}
+.with-keys .ll-entry-hints {
+	y: 286px;
+}
+.ll-band {
+	background-color: #10151cf7;
+}
+
+/* --- chat ----------------------------------------------------------------------------------- */
+.ll-chat {
+	width: 292px;
+	height: 160px;
+	overflow: noclip;
+}
+.ll-chat-lines {
+	width: 100%;
+	height: 126px;
+	flow-children: down;
+	overflow: squish scroll;
+}
+.ll-chat-row {
+	width: 100%;
+	flow-children: right;
+}
+.ll-chat-name {
+	font-size: 13px;
+	font-weight: bold;
+	margin-right: 6px;
+	color: var(--lk-status);
+	line-height: 18px;
+}
+.ll-chat-line {
+	width: fill-parent-flow( 1 );
+	font-size: 13px;
+	line-height: 18px;
+}
+.ll-chat-text {
+	y: 132px;
+	width: 100%;
+}
+.ll-chat-hint {
+	x: 6px;
+	y: 136px;
+	height: 18px;
+	flow-children: right;
+}
+.chatting .ll-chat-hint {
+	visibility: collapse;
+}
