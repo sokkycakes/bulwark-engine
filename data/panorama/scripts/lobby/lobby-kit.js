@@ -57,25 +57,36 @@ var LobbyKit = ( function ()
 	// pad glyphs: the Xbox 360 set in images/glyphs/xbox360 (see its README)
 	var GLYPHS = { A: "south", B: "east", X: "west", Y: "north", LB: "lb", RB: "rb", LT: "lt", RT: "rt",
 		START: "start", BACK: "back", DPAD: "dpad", LS: "lstick", RS: "rstick" };
+	// skin.glyph( key, file ) may give another picture ({ src }) or a key cap
+	// with its name on it ({ cap }), for another pad or the keyboard
+	var skin = { glyph: null };
 	function glyph( parent, key, cls )
 	{
 		var file = GLYPHS[ key ];
-		if ( !file )
+		var other = skin.glyph && skin.glyph( key, file ) || {};
+		if ( other.cap )
+			return label( make( "Panel", parent, "lk-cap " + ( cls || "" ) ), "lk-cap-text", other.cap );
+		if ( !file && !other.src )
 			return label( parent, "lk-glyph-text " + ( cls || "" ), key );
-		return make( "Image", parent, "lk-glyph " + ( cls || "" ), { src: "file://{images}/glyphs/xbox360/" + file + ".png" } );
+		return make( "Image", parent, "lk-glyph " + ( cls || "" ), { src: other.src || "file://{images}/glyphs/xbox360/" + file + ".png" } );
 	}
 
-	// [ [ "A", "Select" ], ... ] into a row of glyph + text pairs
+	// [ [ "A", "Select" ], ... ] into a row of glyph + text pairs. A third
+	// member names an action: clicking the pair does it, for the mouse
 	function hints( parent, items )
 	{
 		parent.RemoveAndDeleteChildren();
 		for ( var i = 0; i < items.length; i++ )
 		{
-			var pair = make( "Panel", parent, "lk-hint" );
+			var action = items[ i ][ 2 ];
+			var pair = make( action ? "Button" : "Panel", parent, "lk-hint" + ( action ? " lk-hint-button" : "" ), { hit: !!action } );
 			glyph( pair, items[ i ][ 0 ] );
 			label( pair, "lk-hint-text", items[ i ][ 1 ] );
+			if ( action )
+				onclick( pair, action );
 		}
 	}
+	function onclick( pair, action ) { pair.SetPanelEvent( "onactivate", function () { act( action ); } ); }
 
 	// --- input ------------------------------------------------------------------------
 	// Keys come as Bulwark "key" events ({key, bind, down}). bind is the engine
@@ -90,6 +101,7 @@ var LobbyKit = ( function ()
 		ESCAPE: "back", BACKSPACE: "back", GP_B: "back", MOUSE2: "back",
 		X: "x", GP_X: "x", Y: "y", GP_Y: "y", F: "y",
 		TAB: "start", GP_START: "start", GP_MENU: "start",
+		MWHEELUP: "up", MWHEELDOWN: "down",
 		Q: "lb", GP_LSHOULDER: "lb", PGUP: "lb", E: "rb", GP_RSHOULDER: "rb", PGDN: "rb"
 	};
 	// DOM key names, for synthetic keys (ui_key) that carry no bind
@@ -122,9 +134,16 @@ var LobbyKit = ( function ()
 		return false;
 	}
 
+	// a page can see the keys first (typing, telling pad from keyboard):
+	// true from filter.on( e ) keeps the key from the layers
+	var filter = { on: null };
+
 	Bulwark.On( "key", function ( e )
 	{
 		if ( !e || !e.down )
+			return;
+		restMouse();
+		if ( filter.on && filter.on( e ) )
 			return;
 		var a = KEYMAP[ ( e.bind || "" ).toUpperCase() ];
 		if ( a === undefined )
@@ -143,7 +162,7 @@ var LobbyKit = ( function ()
 
 	// --- List: rows that take focus ---------------------------------------------------
 	// opts: rows (panels, built by the skin), wraps, focus, onFocus(i), onConfirm(i),
-	// disabled(i). Focus toggles "focused" on the row; a confirm on a disabled row
+	// disabled(i), click (one click both focuses and confirms). Focus toggles "focused" on the row; a confirm on a disabled row
 	// shakes it.
 
 	function List( opts )
@@ -212,10 +231,11 @@ var LobbyKit = ( function ()
 			{
 				if ( !self.active || locked > 0 )
 					return;
-				if ( self.focus === i )
-					self.confirm();
-				else
+				var was = self.focus;
+				if ( was !== i )
 					self.set( i );
+				if ( was === i || opts.click )
+					self.confirm();
 			} );
 		};
 		self.add = function ( row ) { self.rows.push( row ); self.wire( self.rows.length - 1 ); return row; };
@@ -224,8 +244,14 @@ var LobbyKit = ( function ()
 		return self;
 	}
 
-	// only real pointer movement moves focus (a resting cursor must not steal it)
+	// only real pointer movement moves focus: a cursor resting since the last
+	// key must not steal it when a flyout opens or a list is redrawn under it
 	var mouseAt = null, mouseHasMoved = false;
+	function restMouse()
+	{
+		mouseAt = [ Bulwark.MouseX(), Bulwark.MouseY() ];
+		mouseHasMoved = false;
+	}
 	function mouseMoved()
 	{
 		if ( mouseHasMoved )
@@ -352,7 +378,8 @@ var LobbyKit = ( function ()
 
 	return {
 		make: make, label: label, glyph: glyph, hints: hints, odstCard: odstCard, band: band,
-		input: { push: push, pop: pop, top: top, act: act, lock: lock, layers: layers, log: log },
-		List: List, Countdown: Countdown, stage: stage, hooks: hooks, BEAT: BEAT
+		input: { push: push, pop: pop, top: top, act: act, lock: lock, layers: layers, log: log, filter: filter },
+		skin: skin,
+		mouseMoved: mouseMoved, List: List, Countdown: Countdown, stage: stage, hooks: hooks, BEAT: BEAT
 	};
 } )();

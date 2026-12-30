@@ -38,6 +38,7 @@ reference engine's was never documented.
 | `lobby_defaultruleset` | DUEL | the rules a new lobby picks, when they can run (below) |
 | `lobby_snapshot` | | the state as JSON (read-only); also written to `lobby_snapshot.json` in the working directory while `developer` is on |
 | `lobby_hostname` / `lobby_password` / `lobby_bots` / `lobby_public` / `lobby_servertype` | (empty) / (empty) / (empty: default) / 0 / listen | what a new lobby's server settings start from |
+| `lobby_style` | combined | the lobby page's look: `combined`, `reach`, `odst`, `mythic`, or `classic` for the older page ([ui-lobby.md](ui-lobby.md)) |
 | `ded_exe` | (empty) | the dedicated server program; empty: `bulwark-ded` beside this program, else this program with `-dedicated` |
 | `ded_port` | 27500 | the first UDP port tried for it (the first free one of the next 32 is used) |
 

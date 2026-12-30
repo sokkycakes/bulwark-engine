@@ -263,6 +263,9 @@ struct View {
 	 * bwdesignheight / bwpixelated on a top-level panel); 0 / -1 follow
 	 * ui_designheight / ui_pixelated */
 	float design = 0;
+	/* bwdesignwidth: the width the layout needs; a view narrower than that
+	 * (4:3, 16:10) is scaled down to fit it instead of being cut off */
+	float design_w = 0;
 	int px = -1;
 	/* bwexacttext="13": text up to this size keeps its own pixel size */
 	float exact = 0;
@@ -314,7 +317,10 @@ float ui_scale(const View *v = nullptr)
 {
 	int w, h;
 	R_GetSize(&w, &h);
-	return h * R_Get2DScale() / design_height(v);
+	float s = h * R_Get2DScale() / design_height(v);
+	if (v && v->design_w >= 1 && !(v->flags & UI_EMBED))
+		s = std::min(s, w * R_Get2DScale() / v->design_w);
+	return s;
 }
 
 /* pixelated: the view is drawn at its design resolution (one pixel per
@@ -1167,6 +1173,11 @@ bool read_view_options(View &v)
 		auto d = n->attributes.find("bwdesignheight");
 		if (d != n->attributes.end() && atof(d->second.c_str()) >= 1) {
 			v.design = (float)atof(d->second.c_str());
+			set = true;
+		}
+		auto dw = n->attributes.find("bwdesignwidth");
+		if (dw != n->attributes.end() && atof(dw->second.c_str()) >= 1) {
+			v.design_w = (float)atof(dw->second.c_str());
 			set = true;
 		}
 		auto p = n->attributes.find("bwpixelated");

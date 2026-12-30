@@ -64,7 +64,9 @@ over the game correctly. A design height that divides the screen height
 A layout can fix both for its own view: `bwdesignheight="540"` and
 `bwpixelated="1"` on the root or a top-level panel override the cvars for
 that view only, so a pixelated title menu and normal 1080-line pages can be
-open together. Glyphs are baked per scale (one font atlas per scale in use).
+open together. `bwdesignwidth="1280"` beside it is the least width the page
+needs: on a narrower screen the view is scaled down until it fits, and mouse
+positions with it. Glyphs are baked per scale (one font atlas per scale in use).
 
 ## QuakeC builtins (CSQC and the menu progs)
 

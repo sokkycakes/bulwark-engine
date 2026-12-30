@@ -151,6 +151,23 @@
 	margin-right: 4px;
 	vertical-align: center;
 }
+.lk-cap {
+	height: 17px;
+	min-width: 17px;
+	padding: 0px 5px;
+	margin-right: 5px;
+	vertical-align: center;
+	border: 1px solid #ffffff66;
+	border-radius: 3px;
+	background-color: #ffffff1a;
+}
+.lk-cap-text {
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 11px;
+	font-weight: bold;
+	color: var(--lk-hints);
+}
 .lk-glyph-text {
 	font-size: 11px;
 	font-weight: bold;

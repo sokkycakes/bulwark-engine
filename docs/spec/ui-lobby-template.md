@@ -15,6 +15,9 @@ meant to be copied or included by a game and filled with its own content.
 Each opens with input, so it works with no map running; `ui_close all`
 closes it.
 
+The game's own lobby is built on this template: see
+[ui-lobby.md](ui-lobby.md).
+
 ## Files
 
 - `scripts/lobby/lobby-kit.js`: the shared pieces (below). No game data.
@@ -61,12 +64,15 @@ real party in through these, and tests drive the skin with
 - `make(type, parent, class, {x, y, w, h, style, text, src, hit})` creates
   a panel positioned in stage pixels. `label(...)` makes a text label.
   `glyph(parent, "A")` draws a pad button from `images/glyphs/xbox360`.
-  `hints(parent, [["A","Select"], ...])` builds a button legend.
+  `hints(parent, [["A","Select"], ...])` builds a button legend; a third
+  member names the action a click on it does. A page can set `skin.glyph`
+  to pick the picture (`{src}`) or a key cap (`{cap}`) for a button.
 - `input` is a layer stack. Keys arrive as Bulwark `key` events and are
   mapped to actions: `up` `down` `left` `right` `accept` `back` `x` `y`
   `start` `lb` `rb`. The top layer gets the action. A `modal` layer (a
   flyout, picker or dialog) keeps it from the layers below it. `lock(ms)`
-  holds input while a transition plays.
+  holds input while a transition plays. `input.filter.on`, when set, sees
+  every key first (typing).
   - Pad: d-pad, A, B, X, Y, Start/Menu, LB and RB.
   - Keyboard: arrows or WASD, Enter or Space, Escape or Backspace, X, Y (or
     F), Tab for Start, and Q/E or Page Up/Down for LB/RB.

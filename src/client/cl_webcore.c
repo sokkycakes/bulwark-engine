@@ -31,6 +31,7 @@
 typedef enum { ROUTE_NONE, ROUTE_TITLE, ROUTE_LOBBY, ROUTE_PAUSE, ROUTE_ARENA, ROUTE_ONLINE, ROUTE_SERVERS, ROUTE_HUB, ROUTE_CUSTOM } route_t;
 
 static cvar_t *webcore_menu_url, *webcore_menumap, *webcore_menu_enabled, *webcore_pause_url, *webcore_menu_music;
+static cvar_t *lobby_style;
 static cvar_t *forceqmenu;
 
 static struct {
@@ -158,6 +159,12 @@ static int open_page(const char *url, int flags)
 	SB_AppendStr(&js, ", search: ");
 	js_string(&js, query);
 	SB_AppendStr(&js, "}; window.location = location;\n");
+	/* the lobby: one page in several looks (lobby_style, docs/spec/ui-lobby.md);
+	 * "classic" is the port of Stiletto's own page. Every route to the lobby
+	 * asks for the same address, so the look is chosen here. */
+	if (!Str_ICmp(layout, "layout/web/lobby-menu.xml") && Str_ICmp(lobby_style->string, "classic") &&
+	    UI_LayoutExists("layout/lobby/live.xml"))
+		Str_Copy(layout, "layout/lobby/live.xml", sizeof(layout));
 	view = UI_OpenEx(layout, flags, js.data);
 	SB_Free(&js);
 	return view;
@@ -430,7 +437,10 @@ static void LeaveGame_f(int argc, const char **argv)
 static void MenuWebcoreTitle_f(int argc, const char **argv) { open_title(); }
 static void MenuWebcoreLobby_f(int argc, const char **argv)
 {
-	open_menu("fte://data/web/lobby-menu/index.html", ROUTE_LOBBY);
+	/* the console may be down: the engine shows it on a frame with nothing else
+	 * up, such as the one between a finished set and its lobby */
+	if (open_menu("fte://data/web/lobby-menu/index.html", ROUTE_LOBBY))
+		Con_SetActive(false);
 }
 static void MenuLobbyCreate_f(int argc, const char **argv)
 {
@@ -1144,6 +1154,8 @@ void WC_Init(void)
 {
 	webcore_menu_url = Cvar_Get("webcore_menu_url", "fte://data/web/title-menu/index.html", 0,
 	                            "The title page of the HTML menus");
+	lobby_style = Cvar_Get("lobby_style", "combined", CVAR_ARCHIVE,
+	                       "The lobby page's look: combined, reach, odst, mythic, or classic (the old page)");
 	webcore_menumap = Cvar_Get("webcore_menumap", "background02", CVAR_ARCHIVE,
 	                           "Map shown behind the title page, empty for none");
 	webcore_menu_enabled = Cvar_Get("webcore_menu_enabled", "1", 0, "0 keeps the HTML menus from opening");
