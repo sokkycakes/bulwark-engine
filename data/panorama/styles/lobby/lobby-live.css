@@ -2,12 +2,12 @@
    template's looks (odst.css, reach.css, mythic.css) don't have, and where
    the live rows need other places. ISC, see LICENSE. */
 
-/* Titles are Akzidenz-Grotesk Extended, row labels Setback (a pixel font) and
-   everything else has Arial's metrics. The game carries the first two (webcore_fonts.cfg); without them the next face is
-   used. */
+/* Titles are Akzidenz-Grotesk Extended, everything else has
+   Arial's metrics. The game carries the first (webcore_fonts.cfg); without it the
+   next face is used. */
 .LobbyLive {
 	--lk-head: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
-	--lk-sub: "Setback", "hooge 05_57", "Liberation Sans", sans-serif;
+	--lk-sub: "Arial", "Liberation Sans", sans-serif;
 	--lk-body: "Arial", "Liberation Sans", sans-serif;
 
 	/* text is neutral grey, not the template's blue grey */
@@ -29,7 +29,7 @@
 .rc-status, .rc-countdown, .rc-d-val {
 	color: #ececec;
 }
-.rc-help, .rc-d-sub, .rc-d-key {
+.rc-d-sub, .rc-d-key {
 	color: #c4c4c4;
 }
 .my-row .my-label {
@@ -145,6 +145,25 @@
 	width: 3840px;
 	height: 2160px;
 	background-color: #00000059;
+}
+
+/* an open flyout turns everything behind it red: the Figma file's submenu
+   layer, rgba( 103, 0, 0, 0.74 ) in hard light. For a colour this dark hard
+   light is a multiply, 0.26 + 0.74 * 2 * c, which is the colour here */
+.ll-flytint {
+	x: -1280px;
+	y: -720px;
+	width: 3840px;
+	height: 2160px;
+	background-color: #db4242;
+	-mix-blend-mode: multiply;
+	opacity: 0;
+	transition-property: opacity;
+	transition-duration: 0.15s;
+	transition-timing-function: ease-out;
+}
+.flyout-open .ll-flytint {
+	opacity: 1;
 }
 
 /* map pictures: over the NO PREVIEW stand-in once they are there */
@@ -270,12 +289,6 @@
 }
 .look-mythic .od-line {
 	visibility: collapse;
-}
-.ll-od-help, .ll-my-help {
-	x: 89px;
-	y: 306px;
-	width: 440px;
-	color: var(--lk-help);
 }
 .look-odst .ll-chat, .look-mythic .ll-chat {
 	x: 560px;
@@ -569,8 +582,9 @@
 }
 
 /* --- flyouts -------------------------------------------------------------------------- */
-.ll-darkcol {
-	background-color: #0b0e13f2;
+/* where a flyout describes the focused item: under its list, or beside it */
+.ll-darkcol, .ll-fly-note {
+	background-color: #2c2c2c;
 }
 .ll-opt {
 	height: 26px;
@@ -712,15 +726,27 @@
 	visibility: collapse;
 }
 
-/* Setback's pixels are 0.075 of its size: two screen pixels each at 1080p */
-.rc-row .rc-label, .od-row .od-label, .my-row .my-label, .od-tab-title {
-	font-size: 17.78px;
-}
+/* row labels are Arial, their values standard 07_57: a pixel font, whose
+   pixels are an eighth of its size */
 .rc-row .rc-label {
-	margin-top: 5px;
+	vertical-align: center;
+	margin-top: 0px;
 }
 .od-row .od-label, .my-row .my-label {
 	margin-top: 3px;
+	font-size: 15px;
+}
+.rc-row .rc-value, .od-row .ll-value, .my-row .ll-value {
+	font-family: "standard_07_57", "Liberation Sans", sans-serif;
+	font-size: 16px;
+	letter-spacing: 0px;
+}
+.od-row .ll-value, .my-row .ll-value {
+	margin-top: 1px;
+}
+.look-odst .od-tab-title, .look-mythic .od-tab-title {
+	font-size: 15px;
+	letter-spacing: 0.4px;
 }
 
 /* Akzidenz-Grotesk sits high in its line */

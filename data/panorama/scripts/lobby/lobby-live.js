@@ -12,7 +12,7 @@ var LobbyLive = ( function ()
 
 	var REACH = {
 		page: "look-reach", block: "rc-block", title: "rc-title", info: "rc-privacy", status: "rc-status", count: "rc-countdown",
-		image: "rc-map", help: "rc-help", hints: "rc-hints", lines: [ 393 ],
+		image: "rc-map", hints: "rc-hints", lines: [ 393 ],
 		row: "rc-row", label: "rc-label", value: "rc-value", rows: [ 395, 423, 451, 479, 507, 535 ],
 		// a flyout: its tab over the row, the grey list, the dark column
 		fly: { tab: 214, list: 440, col: 700, end: 980, step: 26, inset: 1, top: 96, bottom: 660 },
@@ -20,14 +20,14 @@ var LobbyLive = ( function ()
 	};
 	var ODST = {
 		page: "look-odst", canvas: true, channel: "od-channel", block: "lk-layer lk-slide", title: "od-title", info: "ll-od-info",
-		status: "od-status", image: "od-image", help: "ll-od-help", hints: "od-hints", lines: [ 83, 136, 238, 270, 549, 602 ],
+		status: "od-status", image: "od-image", hints: "od-hints", lines: [ 83, 136, 238, 270, 549, 602 ],
 		row: "od-row", label: "od-label", value: "od-value", rows: [ 85, 110, 138, 163, 188, 242 ], colon: true,
 		fly: { tab: 73, list: 304, col: 580, end: 856, step: 25, inset: 0, top: 45, bottom: 612 },
 		roster: "cards"
 	};
 	var MYTHIC = {
 		page: "look-mythic", canvas: true, channel: "my-channel", block: "lk-layer lk-slide", title: "my-title", info: "ll-my-info",
-		status: "my-status", image: "my-map", help: "ll-my-help", hints: "my-hints", lines: [],
+		status: "my-status", image: "my-map", hints: "my-hints", lines: [],
 		row: "my-row", label: "my-label", value: "my-value", rows: [ 85, 111, 137, 163, 189, 220 ], colon: true,
 		fly: ODST.fly, roster: "slots"
 	};
@@ -40,13 +40,6 @@ var LobbyLive = ( function ()
 	var look = LOOKS[ M.query( "cvar:lobby_style" ) ] || LOOKS.combined;
 
 	var ROWS = [ [ "ruleset", "RULES" ], [ "map", "MAP" ], [ "limits", "LIMITS" ], [ "bots", "BOTS" ], [ "server", "SERVER" ], [ "start", "" ] ];
-	var ROW_HELP = {
-		ruleset: "Choose the rules the match is played with.",
-		map: "Choose the map.",
-		limits: "End the match on time or on frags.",
-		bots: "Choose how many bots join the match.",
-		server: "Choose where the match runs, how many can join, its name and its password."
-	};
 	var RULES_HELP = {
 		DUEL: "One on one. The winner stays in and the next player steps up.",
 		DEATHMATCH: "Everyone for themselves. The most frags wins.",
@@ -121,20 +114,20 @@ var LobbyLive = ( function ()
 	var countEl = look.count ? label( block, look.count, "" ) : null;
 	look.lines.forEach( function ( y ) { make( "Panel", block, look.canvas ? "od-line" : "rc-rule", { y: y } ); } );
 	var rowsEl = make( "Panel", block, "ll-layer" );
-	var helpEl = label( block, "lk-wrap " + look.help, "" );
 	if ( !look.channel )
 		make( "Panel", root, "ll-keystripe" );
 	var hintsEl = make( "Panel", root, "lk-hints " + look.hints );
 	var rosterEl = make( "Panel", root, "ll-roster lk-fade lk-out" );
 	var details = look.slides ? make( "Panel", root, "rc-details" ) : null;
 	var chatEl = make( "Panel", root, "ll-chat lk-fade lk-out" );
+	make( "Panel", root, "ll-flytint" );
 	var flyLayer = make( "Panel", root, "ll-layer" );
 
 	var list = K.List( { rows: ROWS.map( function ( r, i )
 		{
 			var row = make( "Button", rowsEl, look.row, { y: look.rows[ i ], hit: true } );
 			label( row, r[ 0 ] === "start" ? "lk-hidden" : look.label, r[ 1 ] + ( look.colon ? ":" : "" ) );
-			label( row, r[ 0 ] === "start" ? "" : look.value, "" );
+			label( row, r[ 0 ] === "start" ? "" : "ll-value " + ( look.value || "" ), "" );
 			return row;
 		} ),
 		focus: ROWS.length - 1, click: true,
@@ -191,10 +184,8 @@ var LobbyLive = ( function ()
 	{
 		if ( !s.active )
 			return "";
-		var t = s.network === "online" ? ( s.room ? "Room code " + s.room : "Online lobby" )
-			: s.network === "lan" ? "This lobby is on the local network." : "This lobby is offline.";
-		if ( s.locked ) t += s.network === "online" ? " - password needed" : " It needs a password.";
-		return t;
+		// only what friends need to join; no line about what kind of lobby it is
+		return s.room ? "Room code " + s.room + ( s.locked ? " - password needed" : "" ) : "";
 	}
 	function statusText()
 	{
@@ -216,14 +207,10 @@ var LobbyLive = ( function ()
 
 	function renderText()
 	{
-		var id = ROWS[ list.focus ][ 0 ];
 		setText( statusEl, statusText() );
 		statusEl.SetHasClass( "bad", !!( s.error || M.offline || notice && !good ) );
 		if ( countEl )
 			setText( countEl, s.phase === "COUNTDOWN" ? String( s.left ) : "" );
-		setText( helpEl, id !== "start" ? ( s.host ? ROW_HELP[ id ] : "Only the party leader can change this." )
-			: s.host ? "Start now, or press Ready: the match starts by itself once everyone is ready."
-			: "The match starts once everyone is ready." );
 	}
 
 	function renderHints()
@@ -545,11 +532,10 @@ var LobbyLive = ( function ()
 		make( "Panel", f.el, "od-darkcol ll-darkcol", { x: g.col, y: top, w: g.end - g.col, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.list, y: top, w: g.col - g.list, h: h } );
 		make( "Panel", f.el, "od-grey", { x: g.tab, y: f.y, w: g.list - g.tab, h: g.step } );
-		label( f.el, "od-tab-title", m.title, { x: g.tab + 10, y: f.y + ( g.inset ? 5 : 4 ) } );
-		make( "Panel", f.el, "od-fly-line", { x: g.list, y: top + n * g.step, w: g.col - g.list } );
-		if ( n * g.step + 1 < h )
-			make( "Panel", f.el, "od-fly-fade", { x: g.list, y: top + n * g.step + 1, w: g.col - g.list, h: h - n * g.step - 1 } );
-		f.note = twoLevel ? label( f.el, "od-help od-help-dark lk-wrap", "", { x: g.list + 18, y: top + n * g.step + 8, w: g.col - g.list - 30 } ) : null;
+		label( f.el, "od-tab-title", m.title, { x: g.tab + ( g.inset ? 8 : 13 ), y: f.y + ( g.inset ? 4 : 3 ) } );
+		if ( n * g.step < h )
+			make( "Panel", f.el, "ll-fly-note", { x: g.list, y: top + n * g.step, w: g.col - g.list, h: h - n * g.step } );
+		f.note = twoLevel ? label( f.el, "od-help lk-wrap", "", { x: g.list + 18, y: top + n * g.step + 8, w: g.col - g.list - 30 } ) : null;
 		f.right = make( "Panel", f.el, "ll-layer" );
 		f.list = K.List( { rows: m.items.map( function ( it, k ) { return option( f.el, it, g.list, top + g.step * k, g.col - g.list ); } ),
 			focus: f.focus, click: true,
