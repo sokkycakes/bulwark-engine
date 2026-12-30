@@ -314,9 +314,6 @@
 	y: 0px;
 	vertical-align: center;
 }
-.pl-tab.mini {
-	height: 27px;
-}
 .pl-one {
 	x: 6px;
 	y: 94px;
@@ -430,6 +427,15 @@
 	font-size: 12px;
 	letter-spacing: 0.9px;
 	text-transform: uppercase;
+}
+.pl-mini .pl-crown {
+	x: 24px;
+	width: 16px;
+	height: 15.5px;
+	vertical-align: center;
+}
+.pl-mini.host .pl-name {
+	max-width: 90px;
 }
 .pl-mini.me {
 	background-color: #d9d9d9;

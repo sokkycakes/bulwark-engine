@@ -27,7 +27,8 @@ light plate for the local player, a plate in the seat's colour for each of the
 others, with the seat number behind the name. Past eight players it becomes two
 columns of small plates with room for 32 (a lobby holds 16 today); left and
 right move between the columns. Ready is a check in the picture's place, and
-a crown on the tab left of a plate marks the party leader. The art
+a crown on the tab left of a plate marks the party leader. In the
+two columns the leader comes first and the crown is inside the plate. The art
 is `images/lobby/`.
 
 An unknown value draws `combined`. A look is an entry in `LOOKS` in
