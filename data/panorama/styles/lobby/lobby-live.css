@@ -162,7 +162,7 @@
 	y: 450px;
 	width: 228px;
 }
-.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-list {
+.look-odst .pl-head, .look-odst .pl-big, .look-odst .pl-tab, .look-odst .pl-list {
 	margin-left: 766px;
 }
 
@@ -306,6 +306,17 @@
 	x: 5px;
 	y: 5px;
 }
+.pl-tab {
+	x: 4px;
+	height: 44px;
+}
+.pl-tab .pl-crown {
+	y: 0px;
+	vertical-align: center;
+}
+.pl-tab.mini {
+	height: 27px;
+}
 .pl-one {
 	x: 6px;
 	y: 94px;
@@ -375,10 +386,6 @@
 	height: 44px;
 	overflow: clip;
 }
-.pl-row .pl-crown {
-	x: 6px;
-	vertical-align: center;
-}
 .pl-c0 {
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #d9843cf2 ), to( #8a4510f2 ) );
 }
@@ -415,12 +422,6 @@
 	width: 16px;
 	height: 16px;
 }
-.pl-mini .pl-crown {
-	x: 23px;
-	width: 16px;
-	height: 15.5px;
-	vertical-align: center;
-}
 .pl-mini .pl-name {
 	x: 0px;
 	margin-right: 6px;
@@ -429,9 +430,6 @@
 	font-size: 12px;
 	letter-spacing: 0.9px;
 	text-transform: uppercase;
-}
-.pl-mini.host .pl-name {
-	max-width: 90px;
 }
 .pl-mini.me {
 	background-color: #d9d9d9;

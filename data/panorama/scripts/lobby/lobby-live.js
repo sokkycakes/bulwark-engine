@@ -293,7 +293,6 @@ var LobbyLive = ( function ()
 	{
 		var c = make( "Button", parent, "pl-row pl-c" + p.seat % 8, { y: y, hit: true } );
 		var pic = make( "Panel", c, "pl-pic" );
-		if ( p.host ) mark( pic, "pl-crown", "crown" );
 		if ( p.ready ) icon( pic, "pl-check", "check" );
 		label( c, "pl-number", number( p ) );
 		label( c, "pl-name", p.name );
@@ -303,10 +302,9 @@ var LobbyLive = ( function ()
 	// a crowd: two columns of sixteen
 	function miniPlate( parent, p, i )
 	{
-		var c = make( "Button", parent, "pl-mini" + ( p === s.me ? " me" : "" ) + ( p.host ? " host" : "" ), { x: 141 * ( i % 2 ), y: 30 * Math.floor( i / 2 ), hit: true } );
+		var c = make( "Button", parent, "pl-mini" + ( p === s.me ? " me" : "" ), { x: 141 * ( i % 2 ), y: 30 * Math.floor( i / 2 ), hit: true } );
 		var pic = make( "Panel", c, "pl-pic" );
 		if ( p.ready ) icon( pic, "pl-check", "check" );
-		if ( p.host ) mark( c, "pl-crown", "crown" );
 		label( c, "pl-name", p.name );
 		make( "Panel", c, "pl-focus" );
 		return c;
@@ -319,6 +317,9 @@ var LobbyLive = ( function ()
 		label( head, "pl-max", "/ " + max );
 		var first = kind === "nameplate" && s.me ? 1 : 0;
 		var crowd = n - first > 7, box;
+		// two columns: the leader comes first, so the crown has the left edge to itself
+		if ( crowd )
+			party.sort( function ( a, b ) { return ( b.host ? 1 : 0 ) - ( a.host ? 1 : 0 ); } );
 		rosterCols = crowd ? 2 : 1;
 		if ( crowd )
 			first = 0;
@@ -326,6 +327,10 @@ var LobbyLive = ( function ()
 			rows.push( bigPlate( rosterEl, party[ 0 ], 66 ) );
 		box = make( "Panel", rosterEl, "pl-list" + ( crowd ? " crowd" : "" ), { y: first ? 197 : 66 } );
 		make( "Panel", box, "pl-hatch" );
+		// the crown's tab stands beside the leader's plate, as it does on the big one
+		for ( i = first; i < n; i++ )
+			if ( party[ i ].host )
+				mark( make( "Panel", rosterEl, "pl-side pl-tab" + ( crowd ? " mini" : "" ), { y: ( first ? 200 : 69 ) + ( crowd ? 30 * Math.floor( i / 2 ) : 47 * ( i - first ) ) } ), "pl-crown", "crown" );
 		for ( i = first; i < n; i++ )
 			rows.push( crowd ? miniPlate( box, party[ i ], i ) : plate( box, party[ i ], 47 * ( i - first ) ) );
 		return rows;
