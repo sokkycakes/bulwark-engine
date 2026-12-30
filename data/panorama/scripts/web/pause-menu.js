@@ -1,5 +1,6 @@
-// Pause menu (port of data/web/pause-menu/app.js). Every item is an
-// allowlisted cbuf: command.
+// Pause menu (port of data/web/pause-menu/app.js) in the lobby's look.
+// Every item is an allowlisted cbuf: command. The key stripe shows Xelu's
+// prompts for the device in use, as the lobby does (lobby-live.js).
 var PauseMenu = (function ()
 {
 	var COMMANDS = [
@@ -55,9 +56,31 @@ var PauseMenu = (function ()
 		while ( off[ index ] && index < COMMANDS.length - 1 )
 			index += dir || 1;
 		selected = index;
-		for ( var i = 1; i < COMMANDS.length; i++ )
+		for ( var i = 0; i < COMMANDS.length; i++ )
+		{
 			stage.SetHasClass( "sel-" + i, i === selected );
+			$( "#Item" + i ).SetHasClass( "is-sel", i === selected );
+		}
 	}
+
+	// --- prompts: the pad in use, or the keyboard ------------------------------------
+	function query( q )
+	{
+		try { return typeof fte_query === "function" ? String( fte_query( q ) || "" ) : ""; } catch ( e ) { return ""; }
+	}
+	var pad = null;
+	function setDevice( on )
+	{
+		if ( on === pad )
+			return;
+		pad = on;
+		var set = "file://{images}/glyphs/" + ( query( "cvar:in_padglyphs" ) || "xbox" ) + "/";
+		$( "#GlyphSelect" ).SetImage( pad ? set + "south.png" : "file://{images}/hub-icons/kb/enter.png" );
+		$( "#GlyphBack" ).SetImage( pad ? set + "east.png" : "file://{images}/hub-icons/kb/esc.png" );
+	}
+	setDevice( query( "cvar:in_lastdevice" ) === "1" );
+
+	function back() { cbuf( "webcore_closemenu" ); }
 
 	function activate()
 	{
@@ -70,21 +93,25 @@ var PauseMenu = (function ()
 	{
 		if ( !e || !e.down )
 			return;
-		var key = e.key;
-		if ( key === "ArrowUp" || key === "w" || key === "W" || key === "WheelUp" )
+		var key = e.key, bind = String( e.bind || "" ).toUpperCase();
+		if ( bind && bind.indexOf( "MOUSE" ) !== 0 && bind.indexOf( "MWHEEL" ) !== 0 )
+			setDevice( bind.indexOf( "GP_" ) === 0 );
+		if ( key === "ArrowUp" || key === "w" || key === "W" || key === "WheelUp" || bind === "GP_DPAD_UP" )
 			select( selected - 1, -1 );
-		else if ( key === "ArrowDown" || key === "s" || key === "S" || key === "WheelDown" )
+		else if ( key === "ArrowDown" || key === "s" || key === "S" || key === "WheelDown" || bind === "GP_DPAD_DOWN" )
 			select( selected + 1, 1 );
-		else if ( key === "Enter" || key === " " )
+		else if ( key === "Enter" || key === " " || bind === "GP_A" )
 			activate();
-		else if ( key === "Escape" || e.bind === "GP_START" || e.bind === "GP_MENU" )
-			cbuf( "webcore_closemenu" );
+		else if ( key === "Escape" || bind === "GP_B" || bind === "GP_START" || bind === "GP_MENU" )
+			back();
 	} );
 
 	select( 0 );
 
 	return {
 		Select: select,
+		Accept: function () { $.GetContextPanel().SetFocus(); activate(); },
+		Back: back,
 		Click: function ( i )
 		{
 			// a clicked button keeps focus and Panorama would activate it on

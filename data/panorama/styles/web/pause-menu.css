@@ -1,103 +1,145 @@
-/* Pause menu. Percentages are of the 1280 x 720 frame, stretched over the
-   view like the page's calc(100% * n / 1280) positions; sizes the page gives
-   in 100vh / 720 are at the 1080-line design height (x 1.5). The page asks
-   for "Bahnschrift Condensed" bold; Trade Gothic Next Bold Condensed, which
-   the game ships, stands in. */
+/* The in-game pause page in the lobby's look: sokky's Figma "in-game menu"
+   frame (25:393), in its 1280 x 720 stage pixels. Its lobbypanelbg and
+   keyStripe are the lobby's (styles/lobby/lobby-live.css). Rows are Trade
+   Gothic Next Bold Condensed as the frame asks; the vertical title is the
+   lobby's title face, Akzidenz-Grotesk Extended, for the frame's Helvetica
+   Extended. Text is the lobby's neutral grey and white, not the frame's
+   blue white. ISC, see LICENSE. */
 
-.stage
+.pm-page
 {
 	width: 100%;
 	height: 100%;
-	font-family: "Trade Gothic Next LT Pro BdCn";
-	color: #ffffff;
+	font-family: "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	color: #adadad;
 }
-
-/* the main panel: a grey gradient (to 90%, then flat) with 1px light edges */
-.panel
+.pm-stage
 {
-	x: 11.6406%;
-	y: 7.3611%;
-	width: 88.3594%;
-	height: 92.5%;
-	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.9, #494949c9 ), to( #494949c9 ) );
-}
-.panel-edge
-{
-	width: 100%;
-	height: 1.5px;
-	background-color: #c9c9c9;
-}
-.panel-edge-bottom { vertical-align: bottom; }
-
-/* the dark strip on the left with the rotated "PAUSE" */
-.banner
-{
-	y: 7.3611%;
-	width: 11.4063%;
-	height: 92.6389%;
-	background-color: #1a1a1a;
-	overflow: clip;
-}
-.banner-label
-{
+	width: 1280px;
+	height: 720px;
 	horizontal-align: center;
 	vertical-align: center;
-	font-size: 72px;
-	font-weight: bold;
-	letter-spacing: 14.4px;
-	color: #b70043;
-	transform: rotateZ( -90deg );
+	overflow: noclip;
 }
 
-/* the focus bar slides to the selected item */
-.focus-bar
+/* lobbypanelbg: grey gradient, 79% opaque, to the right edge */
+.pm-panelbg
 {
-	x: 12.1094%;
-	y: 9.3056%;
-	width: 35.3125%;
-	height: 4.4444%;
-	background-color: gradient( linear, 0% 0%, 100% 0%, from( #b70043 ), color-stop( 0.32, #b70043 ), to( #34343400 ) );
+	x: 149px;
+	y: 53px;
+	width: 1771px;
+	height: 667px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.899, #494949c9 ), to( #494949c9 ) );
+}
+
+/* menuHeader: "PAUSE" reading upwards left of the panel, its end level
+   with the panel's top */
+.pm-header
+{
+	x: -165px;
+	y: 322px;
+	width: 600px;
+	height: 64px;
+	transform: rotateZ( -90deg );
+}
+.pm-header-text
+{
+	horizontal-align: right;
+	vertical-align: center;
+	font-family: "Akzidenz-Grotesk BE Ex", "Trade Gothic Next LT Pro BdCn", "Liberation Sans", sans-serif;
+	font-size: 64px;
+	font-weight: bold;
+	text-transform: uppercase;
+	color: #efefef61;
+}
+
+/* focus: crimson fading out to the right, with a light edge on the left
+   and fading edges above and below (measured off the frame's render) */
+.pm-focus
+{
+	x: 155px;
+	y: 62px;
+	width: 452px;
+	height: 38px;
+	border-left: 3px solid #b74c5c;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #650025 ), color-stop( 0.3221, #650025 ), to( #65002500 ) );
 	transition-property: position;
 	transition-duration: 0.12s;
 	transition-timing-function: cubic-bezier( 0.2, 0.8, 0.2, 1 );
 }
-.sel-1 .focus-bar { y: 13.6111%; }
-.sel-2 .focus-bar { y: 18.0556%; }
-.sel-3 .focus-bar { y: 22.5%; }
-.sel-4 .focus-bar { y: 26.8056%; }
-.sel-5 .focus-bar { y: 31.25%; }
-
-.focus-edge
+.pm-focus-edge
 {
 	width: 100%;
 	height: 3px;
-	background-color: gradient( linear, 0% 0%, 100% 0%, from( #ff8c8c ), color-stop( 0.32, #ff8c8c ), to( #ff8c8c00 ) );
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #b74c5c ), to( #b74c5c00 ) );
 }
-.focus-edge-bottom { vertical-align: bottom; }
+.pm-focus-edge-bottom { vertical-align: bottom; }
+.sel-1 .pm-focus { y: 93.67px; }
+.sel-2 .pm-focus { y: 125.34px; }
+.sel-3 .pm-focus { y: 157.01px; }
+.sel-4 .pm-focus { y: 188.68px; }
+.sel-5 .pm-focus { y: 220.35px; }
 
-.menu-item
+/* List - Lobby Menu: rows 31.67 apart from (155, 66.59) */
+.pm-row
 {
-	x: 12.1094%;
-	width: 35.3125%;
-	height: 4.4444%;
+	x: 155px;
+	width: 543.58px;
+	height: 31.67px;
 }
-.item-0 { y: 9.3056%; }
-.item-1 { y: 13.6111%; }
-.item-2 { y: 18.0556%; }
-.item-3 { y: 22.5%; }
-.item-4 { y: 26.8056%; }
-.item-5 { y: 31.25%; }
+.pm-row-0 { y: 66.59px; }
+.pm-row-1 { y: 98.26px; }
+.pm-row-2 { y: 129.93px; }
+.pm-row-3 { y: 161.6px; }
+.pm-row-4 { y: 193.27px; }
+.pm-row-5 { y: 224.94px; }
 
-.menu-item Label
+.pm-row Label
 {
-	x: 1.9912%;
-	y: 6px;
-	font-size: 34.5px;
+	x: 9px;
+	y: -5px;
+	font-size: 23.472px;
 	font-weight: bold;
-	letter-spacing: -0.75px;
+	line-height: 29px;
+	letter-spacing: -0.23px;
 	text-transform: uppercase;
-	color: #ffffff;
+	color: #adadad;
 }
+.pm-row.is-sel Label { color: #efefef; }
+.pm-row.is-off Label { color: #adadad40; }
 
-/* off in a Bulwark Live set */
-.menu-item.is-off Label { color: #ffffff40; }
+/* keyStripe */
+.pm-keystripe
+{
+	x: 149px;
+	y: 589px;
+	width: 1771px;
+	height: 46.4px;
+	padding-left: 15px;
+	flow-children: right;
+	border-top: 2px solid #afafaf;
+	border-bottom: 2px solid #afafaf;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #595959 ), to( #4a4a4a ) );
+}
+.pm-key
+{
+	height: 100%;
+	margin-right: 11.52px;
+	flow-children: right;
+	background-color: #00000001;
+}
+.pm-glyph
+{
+	width: 28px;
+	height: 28px;
+	vertical-align: center;
+	margin-right: 3.6px;
+}
+.pm-key-text
+{
+	vertical-align: center;
+	font-size: 23.472px;
+	font-weight: bold;
+	color: #adadad;
+}
+.pm-key:hover .pm-key-text { color: #ffffff; }
