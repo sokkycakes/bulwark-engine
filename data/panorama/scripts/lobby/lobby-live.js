@@ -105,7 +105,11 @@ var LobbyLive = ( function ()
 	if ( look.channel )
 		make( "Panel", block, look.channel );
 	else
+	{
 		make( "Panel", block, "ll-panelbg" );
+		make( "Panel", block, "ll-banner" );
+		label( make( "Panel", block, "ll-banner-turn" ), "", "Pregame Lobby" );
+	}
 	var image = make( "Panel", block, "lk-ph ll-image " + look.image );
 	label( image, "lk-ph-text", "NO PREVIEW" );
 	var imageArt = make( "Panel", image, "ll-image-art" );

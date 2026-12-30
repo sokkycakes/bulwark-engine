@@ -33,6 +33,30 @@
 	height: 696px;
 	background-color: gradient( linear, 0% 0%, 0% 100%, from( #272727c9 ), color-stop( 0.9, #494949c9 ), to( #494949c9 ) );
 }
+/* lobbyPanelBanner: stripes up to the menu's edge, the title reading upwards on them */
+.ll-banner {
+	x: -220px;
+	y: 32px;
+	width: 421px;
+	height: 612px;
+	background-image: url("file://{images}/lobby/banner.png");
+	background-size: 100% 100%;
+}
+.ll-banner-turn {
+	x: -20px;
+	y: 217px;
+	width: 400px;
+	height: 48px;
+	transform: rotateZ( -90deg );
+}
+.ll-banner-turn .lk-t {
+	horizontal-align: right;
+	vertical-align: center;
+	margin-top: 8px;
+	font-family: var(--lk-head);
+	font-size: 32px;
+	color: #eaeef8;
+}
 .ll-keystripe {
 	x: -1280px;
 	y: 650px;
