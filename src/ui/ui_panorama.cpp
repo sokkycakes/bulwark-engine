@@ -968,7 +968,7 @@ void cmd_ui_list(int argc, const char **argv)
 		Con_Printf("%d %s%s\n", v->num, v->layout.c_str(), (v->flags & UI_INPUT) ? " (input)" : "");
 }
 
-/* moves the pointer in window pixels to a view-relative click, for tests and
+/* moves the pointer in window (framebuffer) pixels to a view-relative click, for tests and
  * scripted runs: ui_click <x> <y> */
 void cmd_ui_click(int argc, const char **argv)
 {
@@ -1412,8 +1412,16 @@ bool UI_KeyEvent(int key, bool down, int unicode)
 	return true;
 }
 
+/* x, y in framebuffer pixels, as the window reports them. The views work
+ * in virtual pixels (to_layout turns those into layout pixels), so divide
+ * by the 2D scale first: at 960 lines and up the auto scale is 2 or more,
+ * and without this the pointer landed at 2x (3x at 1440p) its real place,
+ * so only the top-left part of a menu answered the mouse. */
 void UI_MouseMove(float x, float y)
 {
+	float sc = R_Get2DScale();
+	if (sc > 0)
+		x /= sc, y /= sc;
 	mouse_x = x;
 	mouse_y = y;
 	if (View *v = input_view()) {
