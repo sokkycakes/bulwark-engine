@@ -107,6 +107,8 @@ typedef struct {
 			bool has_time; /* true = fixed static time */
 			float fixed_time;
 			float rate;
+			int anim_param; /* >= 0: framegroup index read from this param */
+			int time_param; /* >= 0: sample time read from this param */
 		} clip;
 		struct {
 			int a, b;
@@ -435,9 +437,23 @@ animgraph_t *AnimGraph_Parse(const skelmodel_t *m, const char *path, const char 
 			n->u.clip.has_time = false;
 			n->u.clip.fixed_time = 0;
 			n->u.clip.rate = 1.0f;
+			n->u.clip.anim_param = -1;
+			n->u.clip.time_param = -1;
 			while ((np = parse_sameline(p, opt, sizeof(opt)))) {
 				p = np;
-				if (!Str_ICmp(opt, "fallback")) {
+				if (!Str_ICmp(opt, "animparam") || !Str_ICmp(opt, "timeparam")) {
+					/* The game picks the clip and/or its time each frame:
+					 * e.g. an attack drawn on the networked attack clock. */
+					char v[32];
+					if ((np = parse_sameline(p, v, sizeof(v)))) {
+						p = np;
+						if (!Str_ICmp(opt, "animparam"))
+							n->u.clip.anim_param = intern_param(g, v);
+						else
+							n->u.clip.time_param = intern_param(g, v);
+						any_dynamic = true;
+					}
+				} else if (!Str_ICmp(opt, "fallback")) {
 					char fallback[64];
 					if ((np = parse_sameline(p, fallback, sizeof(fallback)))) {
 						p = np;
@@ -1279,7 +1295,15 @@ static void eval_node_trs(animgraph_inst_t *inst, int node_idx, int depth, trs_t
 	switch (n->type) {
 	case AGN_CLIP: {
 		float t = n->u.clip.has_time ? n->u.clip.fixed_time : inst->clip_time[node_idx];
-		Skel_SampleTRS(m, n->u.clip.anim, t, n->u.clip.loop_mode, out);
+		int anim = n->u.clip.anim;
+		if (n->u.clip.time_param >= 0)
+			t = inst->params[n->u.clip.time_param];
+		if (n->u.clip.anim_param >= 0) {
+			anim = (int)inst->params[n->u.clip.anim_param];
+			if (anim < 0 || anim >= m->numanims)
+				anim = n->u.clip.anim;
+		}
+		Skel_SampleTRS(m, anim, t, n->u.clip.loop_mode, out);
 		break;
 	}
 	case AGN_BLEND: {
