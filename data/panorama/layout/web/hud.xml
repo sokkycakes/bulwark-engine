@@ -33,9 +33,17 @@
 			<Panel class="nameplate nameplate-right">
 				<Label id="NameRight" class="name f-trade" text="P2" />
 			</Panel>
-			<!-- each player's EX dot and HP mark beside the nameplates -->
-			<Panel id="ExDotLeft" class="ex-dot ex-dot-left" />
-			<Panel id="ExDotRight" class="ex-dot ex-dot-right" />
+			<!-- each player's mini EX gauge (a capsule filled to their gauge,
+			     Figma revision123126) under the nameplate, and the warning glow
+			     behind their HP mark that pulses while they are at 1 HP -->
+			<Panel id="ExCapLeft" class="ex-cap ex-cap-left">
+				<Panel id="ExCapFillLeft" class="ex-cap-fill" />
+			</Panel>
+			<Panel id="ExCapRight" class="ex-cap ex-cap-right">
+				<Panel id="ExCapFillRight" class="ex-cap-fill" />
+			</Panel>
+			<Panel id="MarkWarnLeft" class="mark-warn mark-warn-left" />
+			<Panel id="MarkWarnRight" class="mark-warn mark-warn-right" />
 			<Panel id="MarkLeft" class="hp-mark hp-mark-left mk-full">
 				<Panel class="hp-mark-back" />
 				<Image class="mk-img-full" data-asset="hpFull" scaling="stretch" />
@@ -65,6 +73,13 @@
 			</Panel>
 
 			<Panel id="CenterCluster" class="center-cluster">
+				<!-- warning panels under the quick-info glyphs (Figma
+				     revision123126): HP pulses steadily at 1 HP, ammo and the
+				     ability pulse twice when used while unavailable -->
+				<Image id="AbilityWarn" class="warn ability-warn" src="file://{images}/hud/stiletto/warn-ability.svg" scaling="stretch" />
+				<Panel id="HpWarn" class="warn hp-warn" />
+				<Image id="AmmoWarn" class="warn ammo-warn" src="file://{images}/hud/stiletto/warn-ammo.svg" scaling="stretch" />
+				<Image id="AmmoGlyph" class="ammo-glyph" src="file://{images}/hud/stiletto/ammo-charge.svg" scaling="stretch" />
 				<Panel id="HpBox" class="hp">
 					<Image class="hp-full" data-asset="hpFull" scaling="stretch" />
 					<Image class="hp-low-img" data-asset="hpLow" scaling="stretch" />
