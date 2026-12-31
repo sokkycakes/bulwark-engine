@@ -15,6 +15,17 @@ underwater/reverb effects on this sound effect"), or to menu and HUD sounds
 (the engine's own local sounds and the `localsound` builtin): the mixer
 runs the room over the world's sounds, then adds these dry.
 
+Samples are decoded whole when they first load, except an Ogg longer than
+about 12 seconds of stereo (2 MB of 16-bit frames; `SFX_STREAM_BYTES` in
+`snd_mem.c`). Those keep the compressed file, and each channel playing one
+decodes it as it mixes, through its own stb_vorbis decoder and a window of
+4096 frames (`mix_stream` in `snd_main.c`). A game's own music played with
+`sound()`/`soundupdate()`, such as Stiletto's match playlist, used to decode
+a whole track (up to 170 MB) in the frame that started it. `soundlist` marks
+streamed samples `S` and counts their compressed size. Low-memory builds
+(`BW_LOWMEM`) still decode everything. `getchannellevel` reads 0 for a
+streamed sample.
+
 ### Distance and direction
 
 Sounds fall off the way Source's do. The attenuation a game passes picks a

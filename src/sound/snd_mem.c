@@ -68,6 +68,7 @@ void S_FreeAllSfx(void)
 		while (sfxhash[i]) {
 			sfx_t *n = sfxhash[i]->next;
 			Mem_Free(sfxhash[i]->data);
+			Mem_Free(sfxhash[i]->file);
 			Mem_Free(sfxhash[i]);
 			sfxhash[i] = n;
 		}
@@ -82,7 +83,17 @@ static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); 
 typedef struct {
 	int16_t *data;
 	int frames, channels, rate, loopstart;
+	uint8_t *file; /* set instead of data for a streamed Ogg */
+	size_t filelen;
 } pcm_t;
+
+#ifndef BW_LOWMEM
+/* An Ogg whose samples would take more than this is streamed: about 12 s of
+ * 44.1 kHz stereo. Sound effects stay decoded; music tracks don't. Low-memory
+ * builds keep decoding everything (their CPUs can't afford Vorbis in the
+ * mixer, and lowmem_reduce shrinks what they keep). */
+#define SFX_STREAM_BYTES (2u << 20)
+#endif
 
 /* RIFF/WAVE with 8 or 16 bit integer PCM. A "cue " chunk marks where a
  * sample loops from, as level designers set them for ambient loops. */
@@ -124,7 +135,7 @@ static bool decode_wav(const uint8_t *buf, size_t len, pcm_t *out)
 	return true;
 }
 
-static bool decode_ogg(const uint8_t *buf, size_t len, pcm_t *out)
+static bool decode_ogg(const uint8_t *buf, size_t len, pcm_t *out, bool *keep)
 {
 	int err = 0, channels, frames = 0, cap;
 	int16_t *data;
@@ -148,6 +159,24 @@ static bool decode_ogg(const uint8_t *buf, size_t len, pcm_t *out)
 	 * generous 64 frames per compressed byte, and otherwise grow */
 	if (cap <= 0 || cap > 1 << 28 || (uint64_t)cap > (uint64_t)len * 64)
 		cap = 1 << 16;
+#ifdef SFX_STREAM_BYTES
+	else if ((uint64_t)cap * channels * sizeof(int16_t) > SFX_STREAM_BYTES) {
+		/* streamed: the length is the last granule's, which the check above
+		 * found believable; the mixer ends the sound early if it's less */
+		stb_vorbis_close(v);
+		out->data = NULL;
+		out->file = (uint8_t *)buf;
+		out->filelen = len;
+		out->frames = cap;
+		out->channels = channels;
+		out->rate = (int)info.sample_rate;
+		out->loopstart = -1;
+		*keep = true;
+		return true;
+	}
+#else
+	(void)keep;
+#endif
 	data = Mem_Alloc((size_t)cap * channels * sizeof(int16_t) + 2);
 	for (;;) {
 		static short block[1024 * 8];
@@ -286,18 +315,20 @@ static bool decode_file(const char *path, pcm_t *out)
 {
 	size_t len;
 	uint8_t *buf = (uint8_t *)FS_LoadFile(path, &len);
-	bool ok;
+	bool ok, keep = false;
 	if (!buf)
 		return false;
+	memset(out, 0, sizeof(*out));
 	if (len >= 4 && !memcmp(buf, "OggS", 4))
-		ok = decode_ogg(buf, len, out);
+		ok = decode_ogg(buf, len, out, &keep);
 	else if (len >= 4 && !memcmp(buf, "RIFF", 4))
 		ok = decode_wav(buf, len, out);
 	else
 		ok = is_mp3(buf, len) && decode_mp3(buf, len, out);
 	if (!ok)
 		Con_DPrintf("sound %s: not a PCM wav, ogg vorbis or mp3 file\n", path);
-	Mem_Free(buf);
+	if (!keep)
+		Mem_Free(buf);
 #ifdef BW_LOWMEM
 	if (ok)
 		lowmem_reduce(out);
@@ -339,9 +370,47 @@ bool S_LoadSfx(sfx_t *sfx)
 	sfx->channels = pcm.channels;
 	sfx->rate = pcm.rate;
 	sfx->loopstart = pcm.loopstart;
+	sfx->file = pcm.file;
+	sfx->filelen = pcm.filelen;
 	sfx->data = pcm.data; /* published last: the mixer checks loaded */
 	sfx->loaded = true;
 	return true;
+}
+
+/* --- streamed samples ------------------------------------------------------------ */
+
+struct s_sfxstream_s {
+	stb_vorbis *v;
+	int channels;
+};
+
+s_sfxstream_t *S_SfxStreamOpen(const sfx_t *sfx)
+{
+	int err = 0;
+	s_sfxstream_t *st;
+	stb_vorbis *v = sfx->file ? stb_vorbis_open_memory(sfx->file, (int)sfx->filelen, &err, NULL) : NULL;
+	if (!v)
+		return NULL;
+	st = Mem_Alloc(sizeof(*st));
+	st->v = v;
+	st->channels = sfx->channels;
+	return st;
+}
+
+int S_SfxStreamRead(s_sfxstream_t *st, int16_t *out, int frames)
+{
+	int got = stb_vorbis_get_samples_short_interleaved(st->v, st->channels, out, frames * st->channels);
+	return got > 0 ? got : 0;
+}
+
+void S_SfxStreamSeek(s_sfxstream_t *st, int frame) { stb_vorbis_seek(st->v, (unsigned)BW_MAX(frame, 0)); }
+
+void S_SfxStreamClose(s_sfxstream_t *st)
+{
+	if (!st)
+		return;
+	stb_vorbis_close(st->v);
+	Mem_Free(st);
 }
 
 /* --- music -------------------------------------------------------------------- */
