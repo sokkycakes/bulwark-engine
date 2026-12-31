@@ -101,6 +101,51 @@ var StilettoHud = (function ()
 		hpShakeFlashRed = hpShakeTimer > HP_SHAKE_DURATION * 0.8;
 	}
 
+	// --- warning pulses (Figma revision123126) ---
+	// Low HP: a steady 1 Hz glow (the same phase as the heart's red pulse).
+	// Ammo / ability: Halo 3's double flash when the player tries to use
+	// one that isn't available, on the press of the key bound to it.
+	var WARN_STEADY_MIN = 0.25;
+	var WARN_DOUBLE_PULSE = 0.25;   // seconds per flash, two flashes
+	var warnSteady = 0;             // 0..1, the low-HP glow this frame
+	var warnFlash = { ammo: -1, ability: -1 };   // start time (ms) or -1
+	var heldBind = { ammo: false, ability: false };
+
+	function updateWarnPulse(now)
+	{
+		var phase = (Math.sin((now / 1000) * Math.PI * 2) + 1) * 0.5;
+		warnSteady = WARN_STEADY_MIN + (1 - WARN_STEADY_MIN) * phase;
+	}
+
+	// 0 when idle, else the double flash's opacity
+	function flashLevel(which, now)
+	{
+		var start = warnFlash[which];
+		if (start < 0)
+			return 0;
+		var t = (now - start) / 1000;
+		if (t >= WARN_DOUBLE_PULSE * 2)
+		{
+			warnFlash[which] = -1;
+			return 0;
+		}
+		return Math.sin(Math.PI * (t % WARN_DOUBLE_PULSE) / WARN_DOUBLE_PULSE);
+	}
+
+	function bindDown(cmd)
+	{
+		return fteQuery('binddown:' + cmd) === '1';
+	}
+
+	// a press of the bound key while the thing is unavailable starts a flash
+	function watchAttempt(which, cmd, unavailable, now)
+	{
+		var down = bindDown(cmd);
+		if (down && !heldBind[which] && unavailable && warnFlash[which] < 0)
+			warnFlash[which] = now;
+		heldBind[which] = down;
+	}
+
 	// --- engine bridge (as the original) ---
 
 	function fteQuery(cmd)
@@ -407,8 +452,36 @@ var StilettoHud = (function ()
 		var pulse = hp === 1 ? hpLowPulseBucket : 0;
 		for (var pb = 1; pb <= 4; pb++)
 			setClass(panel, 'mark' + side + 'Pulse' + pb, 'mk-pulse-' + pb, pulse === pb);
-		var ex = Number(player.gaugeValue || 0) / Math.max(1, Number(player.gaugeMax || 1)) >= 0.9999;
-		setClass(el['ExDot' + side], 'exDot' + side, 'is-active', ex);
+		// the mini EX capsule, filled to the player's gauge
+		var frac = Math.max(0, Math.min(1, Number(player.gaugeValue || 0) / Math.max(1, Number(player.gaugeMax || 1))));
+		var capW = (EX_CAP_INNER * frac).toFixed(1) + 'px';
+		if (shown['exCapW' + side] !== capW)
+		{
+			shown['exCapW' + side] = capW;
+			el['ExCapFill' + side].style.width = capW;
+		}
+		setClass(el['ExCap' + side], 'exCapFill' + side, 'has-fill', frac > 0.0001);
+		setClass(el['ExCap' + side], 'exCapFull' + side, 'is-full', frac >= 0.9999);
+		// the warning glow behind the mark, steady while at 1 HP
+		setWarn(el['MarkWarn' + side], 'markWarn' + side, hp === 1 ? warnSteady : 0);
+	}
+
+	// inner width of the EX capsule (92.4 px less its 2.37 px border)
+	var EX_CAP_INNER = 87.66;
+
+	// shows a warning panel at the given opacity, or hides it at 0
+	function setWarn(panel, key, level)
+	{
+		var on = level > 0.01;
+		setClass(panel, key + 'On', 'is-on', on);
+		if (!on)
+			return;
+		var op = level.toFixed(2);
+		if (shown[key + 'Op'] !== op)
+		{
+			shown[key + 'Op'] = op;
+			panel.style.opacity = op;
+		}
 	}
 
 	// app.js drawBossHeader's texts
@@ -538,6 +611,14 @@ var StilettoHud = (function ()
 		setClass(hud, 'heroCollier', 'hero-collier', s.hero === 'collier');
 		setClass(hud, 'heroJuliet', 'hero-juliet', s.hero === 'juliet');
 
+		setClass(hud, 'ammoCount', 'ammo-count', cvarNum('hud_ammoCount', 0) > 0);
+		var now = Date.now();
+		var ammoOut = !hideAmmo && (Math.round(s.ammoCurrent) <= 0 || s.reloadSeconds > 0);
+		setClass(el.AmmoGlyph, 'ammoEmpty', 'is-empty', ammoOut);
+		watchAttempt('ammo', '+attack', ammoOut, now);
+		setWarn(el.AmmoWarn, 'ammoWarn', hideAmmo ? 0 : flashLevel('ammo', now));
+		setWarn(el.HpWarn, 'hpWarn', state === 'low' ? warnSteady : 0);
+
 		setText('Clip', Math.round(s.ammoCurrent) + '|');
 		setText('Reserve', String(Math.round(s.ammoMax)));
 		var pipCount = Math.min(s.abilityCharges, s.abilityChargeMax);
@@ -550,6 +631,9 @@ var StilettoHud = (function ()
 		var genericSpent = (tracksCd && s.abilityCooldown > 0) || (julietPct === 0);
 		setClass(el.AbilityGeneric, 'genReady', 'is-ready', genericReady);
 		setClass(el.AbilityGeneric, 'genSpent', 'is-spent', genericSpent);
+		var collierOut = s.hero === 'collier' && pipCount <= 0;
+		watchAttempt('ability', '+hero_tool', genericSpent || collierOut, now);
+		setWarn(el.AbilityWarn, 'abilityWarn', flashLevel('ability', now));
 		if (julietPct >= 0)
 		{
 			setText('JulietStored', String(julietPct));
@@ -589,6 +673,7 @@ var StilettoHud = (function ()
 		fitView();
 		refreshState();
 		updateHpShake(Date.now());
+		updateWarnPulse(Date.now());
 		updateCountdownAnimation(Date.now());
 		render();
 		$.Schedule(1 / 60, tick);
@@ -600,7 +685,8 @@ var StilettoHud = (function ()
 			'Clip', 'Reserve', 'Reload', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall', 'MarkLeft', 'MarkRight',
-			'ExDotLeft', 'ExDotRight', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage'].forEach(function (id) { el[id] = $('#' + id); });
+			'ExCapLeft', 'ExCapRight', 'ExCapFillLeft', 'ExCapFillRight', 'MarkWarnLeft', 'MarkWarnRight',
+			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage'].forEach(function (id) { el[id] = $('#' + id); });
 
 		loadArt(el.Hud);
 
@@ -608,5 +694,6 @@ var StilettoHud = (function ()
 	}
 
 	init();
-	return { State: HudState, Receive: applyHudData };
+	// Flash('ammo' | 'ability') starts a double pulse by hand (for testing)
+	return { State: HudState, Receive: applyHudData, Flash: function (which) { warnFlash[which] = Date.now(); } };
 })();

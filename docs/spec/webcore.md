@@ -251,6 +251,7 @@ as empty-string user cvars [INF]:
 | `getstats` | JSON array | hud (fallback), webcore-test |
 | `gethud` | JSON object or `""` | hud |
 | `getarena` | JSON object | ql-menu (arena mode) |
+| `binddown:<command>` | `1` while a key bound to `<command>` (e.g. `+attack`, `+hero_tool`) is held, else `0` | hud (Bulwark Panorama port: quick-info warning pulses) |
 | `arena_action:<action>` | JSON `{"ok":bool,...}` | ql-menu (arena mode) |
 | `hostcache_refresh` | ignored (`ok` suggested) | title-menu, title-menu-v2 |
 | `gethostcache` | JSON array | title-menu, title-menu-v2 |

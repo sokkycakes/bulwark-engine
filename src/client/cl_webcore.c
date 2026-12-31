@@ -1066,6 +1066,24 @@ static void q_glyph(const char *what, strbuf_t *out)
 	}
 }
 
+/* binddown:<command>: "1" while any key bound to exactly that command (or
+ * to a ';' list starting with it) is held, else "0". The HUD uses it to flash
+ * a quick-info glyph when the player tries to fire or use an ability that is
+ * not available (Halo 3's double pulse). */
+static void q_binddown(const char *cmd, strbuf_t *out)
+{
+	size_t n = strlen(cmd);
+	if (n && cl.state == ca_active)
+		for (int k = 0; k < K_MAX; k++) {
+			const char *b = Key_GetBinding(k);
+			if (*b && !strncmp(b, cmd, n) && (!b[n] || b[n] == ';' || b[n] == ' ') && Key_IsDown(k)) {
+				SB_AppendStr(out, "1");
+				return;
+			}
+		}
+	SB_AppendStr(out, "0");
+}
+
 static void query(int view, const char *req, strbuf_t *out)
 {
 	(void)view;
@@ -1079,6 +1097,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_cvar(req + 5, out);
 	else if (!strncmp(req, "glyph:", 6))
 		q_glyph(req + 6, out);
+	else if (!strncmp(req, "binddown:", 9))
+		q_binddown(req + 9, out);
 	else if (!strncmp(req, "get_cvar ", 9))
 		q_cvar(req + 9, out);
 	else if (!strcmp(req, "getstats"))
