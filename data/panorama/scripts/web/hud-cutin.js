@@ -19,7 +19,9 @@ var StilettoCutIn = (function ()
 	var STEP = 35;            // ms per held pose
 	var GAP = 1500;           // ms between two cut-ins
 	var ECHO_LAG = 35;        // ms the coloured afterimage trails by (one pose)
-	var NAMES = { 1: 'DOUBLE LASERS', 2: 'EX PULSE', 3: 'DRIVE PULSE', 4: 'RAGE INSTALL' };
+	var NAMES = { 1: 'DOUBLE LASERS', 2: 'EX PULSE', 3: 'DRIVE PULSE', 4: 'RAGE INSTALL', 5: 'PIERCING MAGNUM',
+		6: 'TETHER KNIFE', 7: 'SEISMIC VAULT', 8: 'PSYCHO NOVA', 9: 'GRAVITY WELL' };
+	// (the names match HeroGrooveLabel_Text; kinds are HERO_GROOVE_ACTION_* in nuclide HeroActions.h)
 	// the afterimage's colour per hero (placeholder picks), else the default
 	var COLORS = { collier: '#f7ab31', juliet: '#ff5fa2', vagrant: '#4fd2ff', clazy: '#b8a2ff',
 		beaumont: '#ffc93c', archstiletto: '#e4141f', archstiletto_boss: '#e4141f', angel: '#f3dc8f',
