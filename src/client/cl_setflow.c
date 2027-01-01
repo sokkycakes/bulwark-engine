@@ -167,6 +167,9 @@ static bool live_queued(void) { return strstr(live_state(), "\"queue\":{") != NU
 #define PREVIEW_H 608
 #define PORTRAIT_W 264
 #define PORTRAIT_H 224
+/* the HUD's Groove Action cut-in: a tall full-body shot ($rt:cutin_<hero>) */
+#define CUTIN_W 448
+#define CUTIN_H 864
 #define MAX_HEROPICS 24
 
 typedef struct {
@@ -175,6 +178,7 @@ typedef struct {
 	bool looked; /* the def was read */
 	bool drawn;  /* its portrait */
 	bool want;   /* asked for a portrait */
+	bool cutin_drawn, cutin_want; /* the same for its cut-in shot */
 } heropic_t;
 
 static heropic_t heropics[MAX_HEROPICS];
@@ -297,6 +301,14 @@ void SF_Render(void)
 			continue;
 		h->drawn = true;
 		shot(va("portrait_%s", h->id), h, 0, 15, PORTRAIT_W, PORTRAIT_H, true);
+		drawn++;
+	}
+	for (int i = 0; i < MAX_HEROPICS && drawn < 2; i++) {
+		heropic_t *h = &heropics[i];
+		if (!h->cutin_want || h->cutin_drawn)
+			continue;
+		h->cutin_drawn = true;
+		shot(va("cutin_%s", h->id), h, 0, 20, CUTIN_W, CUTIN_H, false);
 		drawn++;
 	}
 	key("arena_state", state, sizeof(state));
@@ -703,6 +715,18 @@ static void q_flow(const char *a, strbuf_t *out)
 			first = false;
 		}
 		SB_AppendStr(out, "]}");
+		return;
+	} else if (!strcmp(verb, "cutinpic")) {
+		/* id: the hero's tall cut-in shot ($rt:cutin_<id>) exists from now
+		 * on and is drawn over the next frames; says whether it has a model */
+		heropic_t *h = heropic(arg);
+		bool have = h && h->model[0] && R_Active();
+		if (have) {
+			h->cutin_want = true;
+			if (!h->cutin_drawn)
+				shot(va("cutin_%s", h->id), NULL, 0, 0, CUTIN_W, CUTIN_H, false);
+		}
+		SB_Printf(out, "{\"ok\":true,\"model\":%s}", have ? "true" : "false");
 		return;
 	} else if (!strcmp(verb, "dismiss")) {
 		sf.notice[0] = 0;

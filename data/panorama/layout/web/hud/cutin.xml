@@ -1,0 +1,45 @@
+<!--
+	Stiletto's Groove Action cut-in: the client game's second HUD view
+	("webcore_cutin", hud.qc WebCoreCutIn_Draw), drawn over the WHOLE screen
+	rather than the 4:3 HUD rectangle, so the panel can sit flush against the
+	screen's left edge at any aspect ratio. When the local player commits an
+	EX / Groove Gauge action a tall panel with the hero slams in from the left
+	edge, holds and whips back out (hud-cutin.js). It takes no input and is
+	empty while idle.
+	Back to front: the dark slab, the coloured afterimage, the panel (its
+	fill, the hero, the glint and the white flash, clipped to the panel), the
+	three ink frames that flip, the white frame flash and the action's name.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/hud.css" />
+		<include src="file://{resources}/styles/web/hud-cutin.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/hud-cutin.js" />
+	</scripts>
+	<Panel id="CutIn" class="cutin" hittest="false">
+		<Panel id="CutInRig" class="cutin-rig">
+			<Panel class="cutin-slant">
+				<Panel id="CutInShadow" class="cutin-slab cutin-shadow" />
+				<Panel id="CutInEcho" class="cutin-slab cutin-echo" />
+				<Panel id="CutInPanel" class="cutin-slab cutin-panel">
+					<Panel class="cutin-fill" />
+					<Panel class="cutin-streak cutin-streak-a" />
+					<Panel class="cutin-streak cutin-streak-b" />
+					<Panel id="CutInArt" class="cutin-art">
+						<Label id="CutInInitial" class="cutin-initial f-helv-ob" text="" />
+						<Image id="CutInHero" class="cutin-hero" scaling="stretch-to-fit-preserve-aspect" />
+					</Panel>
+					<Panel id="CutInGlint" class="cutin-glint" />
+					<Panel id="CutInFlash" class="cutin-flash" />
+				</Panel>
+				<Panel id="CutInFrame0" class="cutin-slab cutin-frame cutin-frame-0" />
+				<Panel id="CutInFrame1" class="cutin-slab cutin-frame cutin-frame-1" />
+				<Panel id="CutInFrame2" class="cutin-slab cutin-frame cutin-frame-2" />
+				<Panel id="CutInFrameFlash" class="cutin-slab cutin-frame cutin-frame-flash" />
+			</Panel>
+			<Label id="CutInName" class="cutin-name f-trade" text="" />
+		</Panel>
+	</Panel>
+</root>
