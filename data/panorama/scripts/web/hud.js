@@ -24,6 +24,7 @@ var StilettoHud = (function ()
 		resourceCount: 0,
 		resourceAtMax: false,
 		resourceType: 'ex',
+		grabStacks: -1,         // ArchStiletto's grab stacks, -1 for anyone else
 		hero: '',
 		abilityCharges: 3,
 		abilityChargeMax: 3,
@@ -326,6 +327,8 @@ var StilettoHud = (function ()
 			}
 		}
 
+		HudState.grabStacks = Math.round(cvarNum('webcore_hud_grab_stacks', -1));
+
 		var clip = cvarNum('webcore_hud_clip', -1);
 		var reserve = cvarNum('webcore_hud_ammo_max', -1);
 		if (clip >= 0) HudState.ammoCurrent = Math.round(clip);
@@ -468,6 +471,9 @@ var StilettoHud = (function ()
 
 	// inner width of the EX capsule (92.4 px less its 2.37 px border)
 	var EX_CAP_INNER = 87.66;
+
+	// from this many stacks a won grab kills (pmove.h ARCHGRAB_KILL_STACKS)
+	var GRAB_KILL_STACKS = 3;
 
 	// shows a warning panel at the given opacity, or hides it at 0
 	function setWarn(panel, key, level)
@@ -655,6 +661,11 @@ var StilettoHud = (function ()
 		setText('ExCount', String(s.resourceCount));
 		setClass(hud, 'driveMax', 'drive-max', !!s.resourceAtMax);
 
+		setClass(hud, 'grabOn', 'grab-on', s.grabStacks >= 0);
+		setClass(hud, 'grabKills', 'grab-kills', s.grabStacks >= GRAB_KILL_STACKS);
+		for (var g = 0; g < 5; g++)
+			setClass(el['Grab' + g], 'grab' + g, 'on', g < s.grabStacks);
+
 		for (var c = 0; c < 3; c++)
 		{
 			var cd = s.cooldowns[c];
@@ -686,7 +697,8 @@ var StilettoHud = (function ()
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall', 'MarkLeft', 'MarkRight',
 			'ExCapLeft', 'ExCapRight', 'ExCapFillLeft', 'ExCapFillRight', 'MarkWarnLeft', 'MarkWarnRight',
-			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage'].forEach(function (id) { el[id] = $('#' + id); });
+			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
+			'Grab0', 'Grab1', 'Grab2', 'Grab3', 'Grab4'].forEach(function (id) { el[id] = $('#' + id); });
 
 		loadArt(el.Hud);
 

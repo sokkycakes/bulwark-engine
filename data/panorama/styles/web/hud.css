@@ -686,6 +686,45 @@ Label
 }
 .drive-max .ex-max { visibility: visible; }
 
+/* ArchStiletto's grab stacks, above the gauge: five slots in its greys, the
+   last three red because a won grab kills from there (placeholder design) */
+.grab-stacks
+{
+	x: 63px;
+	y: 880px;
+	width: 340px;
+	height: 38px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.grab-on .grab-stacks { visibility: visible; }
+.grab-label
+{
+	x: 6px;
+	y: 0px;
+	width: 90px;
+	height: 38px;
+	font-size: 30px;
+	text-shadow: 0px 0px 4px 3 #00000080;
+}
+.grab-pip
+{
+	y: 11px;
+	width: 42px;
+	height: 15px;
+	border: 2.37px solid #000000;
+	border-radius: 4.35px;
+	background-color: #1c1c1cb3;
+}
+.grab-pip-0 { x: 92px; }
+.grab-pip-1 { x: 138px; }
+.grab-pip-2 { x: 184px; }
+.grab-pip-3 { x: 230px; }
+.grab-pip-4 { x: 276px; }
+.grab-pip.kills { background-color: #5a1414b3; }
+.grab-pip.on { background-color: #ffffff; }
+.grab-kills .grab-pip.on { background-color: #ff4040; }
+
 /* font families, one class per face the canvas used */
 .f-trade { font-family: "Trade Gothic Next LT Pro BdCn"; }
 .f-helv { font-family: "Helvetica Neue 97 Black Condensed"; }

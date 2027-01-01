@@ -132,7 +132,8 @@ as empty-string user cvars [INF]:
   `webcore_hud_ammo_max`, `webcore_hud_drive`, `webcore_hud_drive_max`,
   `webcore_hud_ex`, `webcore_hud_ex_max`, `webcore_hud_guard`,
   `webcore_hud_guard_hp`, `webcore_hud_guard_hp_max`, `webcore_hud_groove`,
-  `webcore_hud_mode`
+  `webcore_hud_mode`, `webcore_hud_grab_stacks` (ArchStiletto, 0..5; -1 for
+  other heroes)
 - The HUD page also reads `webcore_hud_cooldown_0..2`. No QC writes these today.
 
 ## 2. Hosting the pages (applies to every view)

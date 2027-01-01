@@ -138,6 +138,16 @@
 			</Panel>
 			<Label id="ExCount" class="ex-count f-helv-ob is-hidden" text="0" />
 			<Label class="ex-max f-helv-ob" text="MAX" />
+			<!-- ArchStiletto only: grab stacks out of 5. From the third on a won
+			     grab kills, so those are red. Placeholder until sokky's design -->
+			<Panel id="GrabStacks" class="grab-stacks">
+				<Label class="grab-label f-helv-ob" text="GRAB" />
+				<Panel id="Grab0" class="grab-pip grab-pip-0" />
+				<Panel id="Grab1" class="grab-pip grab-pip-1" />
+				<Panel id="Grab2" class="grab-pip grab-pip-2 kills" />
+				<Panel id="Grab3" class="grab-pip grab-pip-3 kills" />
+				<Panel id="Grab4" class="grab-pip grab-pip-4 kills" />
+			</Panel>
 		</Panel>
 	</Panel>
 </root>
