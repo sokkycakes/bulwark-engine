@@ -883,6 +883,17 @@ int R_UploadImage(const char *name, const uint8_t *rgba, int w, int h)
 	return handle_for(R_ImageFromPixels(name, rgba, w, h, IMG_NOMIP | IMG_CLAMP));
 }
 
+int R_UIImageHandle(const char *name)
+{
+	image_t *img = R_FindUIImage(name);
+	return img->missing ? 0 : handle_for(img);
+}
+
+int R_UploadUIImage(const char *name, const uint8_t *rgba, int w, int h)
+{
+	return handle_for(R_ImageFromPixels(name, rgba, w, h, IMG_CLAMP | IMG_UIMIP));
+}
+
 void R_UpdateImage(int handle, int x, int y, int w, int h, const uint8_t *rgba)
 {
 	image_t *img = handle > 0 && handle < numimagehandles ? imagehandles[handle] : NULL;

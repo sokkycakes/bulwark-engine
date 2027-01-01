@@ -71,6 +71,12 @@ enum { R2D_ALPHA, R2D_ADD, R2D_PREMULTIPLIED, R2D_MULTIPLY };
 
 int R_ImageHandle(const char *name);    /* image or material by name, 0 if none */
 int R_UploadImage(const char *name, const uint8_t *rgba, int w, int h); /* creates or replaces */
+/* the same for UI art, which pages draw at any size: mipmapped, so art
+ * drawn smaller than its pixels (SVGs are rasterised at 512+) is smoothed
+ * instead of sampled a few texels apart into hard, stair-stepped edges.
+ * Identical at 1:1 and when enlarged. */
+int R_UIImageHandle(const char *name);
+int R_UploadUIImage(const char *name, const uint8_t *rgba, int w, int h);
 void R_UpdateImage(int handle, int x, int y, int w, int h, const uint8_t *rgba); /* a region, tightly packed */
 void R_ImageSize(int handle, int *w, int *h);
 uint8_t *R_DecodeImageFile(const uint8_t *data, size_t len, int *w, int *h); /* PNG, JPEG, TGA...: RGBA, Mem_Free it */

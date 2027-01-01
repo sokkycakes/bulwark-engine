@@ -29,8 +29,12 @@ typedef struct image_s {
 #define IMG_CLAMP 1
 #define IMG_NOMIP 2
 #define IMG_NEAREST 4
+/* UI art drawn smaller than its pixels: a mip chain built with alpha-weighted
+ * averaging (so transparent texels don't darken edges), always trilinear */
+#define IMG_UIMIP 8
 
 image_t *R_FindImage(const char *name, int flags); /* never NULL */
+image_t *R_FindUIImage(const char *name);          /* mipmapped UI art, never NULL */
 image_t *R_ImageFromPixels(const char *name, const uint8_t *rgba, int w, int h, int flags);
 image_t *R_LoadCubemap(const char *basename);    /* basename_rt.tga ... or NULL */
 bool R_ImageExists(const char *name);
