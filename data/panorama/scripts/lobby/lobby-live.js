@@ -722,7 +722,7 @@ var LobbyLive = ( function ()
 			return { text: text, help: help, chosen: now === v, pick: function () { return say( M.setServer( { bots: v } ) ); } };
 		}
 		var items = [
-			bots( "", "Set by rules", s.seatbots ? s.rulesetName + " fills its own empty places with bots." : "Leave it to the rules and the map." ),
+			bots( "", "Set by rules", s.seatbots ? s.rulesetName + " fills its own empty places with bots." : "Leave it to the rules and the map. If you start alone, one bot joins as your opponent." ),
 			bots( "0", "None", "Players only." ) ];
 		// rules that seat their own bots only know on and off
 		if ( s.seatbots )

@@ -153,7 +153,10 @@ the countdown like any other.
   game's own quota, Nuclide's `bot_minClients`: the lobby's players plus the
   count (at most `maxplayers`), `maxplayers` for fill, 0 for none. The
   default (empty Bots) sets neither cvar, so the rules seat their own bots
-  as they do for a console `map`. A ruleset
+  as they do for a console `map`, except when the host starts alone: then
+  a ruleset without `seatbots` gets `bot_minClients 2`, one bot opponent,
+  since rules like Duel seat none and the host would wait in an empty
+  match. A ruleset
   marked `seatbots` in `scripts/lobby.txt` (a fourth word on its line; built
   in: FREEZETAG and ARCHSTILETTO) fills its own seats, and a quota would
   fight it: it gets `bot_minClients -1` and `arena_bots` 1 (any bots) or 0.

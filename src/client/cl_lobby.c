@@ -1569,7 +1569,12 @@ static void begin_start(void)
 		/* rules that seat bots themselves (Stiletto's Freeze Tag and
 		 * Archstiletto: arena_bots) would fight a quota: they get theirs
 		 * switched on or off instead */
-		if (L.bots == BOTS_DEFAULT)
+		if (L.bots == BOTS_DEFAULT && (!rs || !rs->seatbots) && occupied() <= 1)
+			/* alone with the rules' bots: rules like Duel seat none, so the
+			 * host would wait in an empty match (sokky 2027-01-01: a bot
+			 * match from the lobby did nothing). One bot opponent. */
+			SB_Printf(&sb, "set bot_minClients %d\n", BW_MIN(L.max, 2));
+		else if (L.bots == BOTS_DEFAULT)
 			; /* the default: the rules' own bots, as a console map gets them */
 		else if (rs && rs->seatbots)
 			SB_Printf(&sb, "set bot_minClients -1\nset arena_bots %d\n", L.bots != 0 ? 1 : 0);
