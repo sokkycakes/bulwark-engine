@@ -321,6 +321,13 @@ static void set_params(GLenum target, int flags)
 	bool nearest = (flags & IMG_NEAREST) || !Str_ICmp(mode, "nearest") || !Str_NICmp(mode, "gl_nearest", 10);
 	bool bilinear = !Str_ICmp(mode, "gl_linear_mipmap_nearest");
 	GLint min_filter = nearest ? GL_NEAREST : (mip ? (bilinear ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR) : GL_LINEAR);
+	if (flags & IMG_UIMIP) {
+		/* UI art: smooth when shrunk, exact at 1:1 and when enlarged,
+		 * whatever gl_texturemode the world uses */
+		nearest = false;
+		mip = false; /* no anisotropy: 2D quads face the screen */
+		min_filter = GL_LINEAR_MIPMAP_LINEAR;
+	}
 	qglTexParameteri(target, GL_TEXTURE_MIN_FILTER, min_filter);
 	qglTexParameteri(target, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
 	qglTexParameteri(target, GL_TEXTURE_WRAP_S, (flags & IMG_CLAMP) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
@@ -339,7 +346,7 @@ void R_ApplyTextureMode(void)
 			if (!img->tex || img->target != GL_TEXTURE_2D)
 				continue;
 			/* leave UI glyph atlases and 2D/clamp-nomip textures alone */
-			if (img->flags & (IMG_NOMIP | IMG_NEAREST))
+			if (img->flags & (IMG_NOMIP | IMG_NEAREST | IMG_UIMIP))
 				continue;
 			GL_BindTexture(0, GL_TEXTURE_2D, img->tex);
 			set_params(GL_TEXTURE_2D, img->flags);
@@ -355,6 +362,61 @@ static image_t *new_image(const char *name)
 	img->next = images[h];
 	images[h] = img;
 	return img;
+}
+
+/* the mip levels below rgba (w x h), each a 2x2 box of the one above with
+ * colour weighted by alpha: transparent texels carry no colour into an
+ * edge, so shrunk icons keep their own outline colour instead of a dark
+ * fringe. Odd sizes round down as GL's levels do; the last row or column
+ * is folded into its neighbour. */
+static void upload_ui_mips(const uint8_t *rgba, int w, int h)
+{
+	const uint8_t *src = rgba;
+	uint8_t *prev = NULL;
+	int sw = w, sh = h;
+	for (int level = 1; sw > 1 || sh > 1; level++) {
+		int dw = sw > 1 ? sw / 2 : 1, dh = sh > 1 ? sh / 2 : 1;
+		uint8_t *dst = Mem_Alloc((size_t)dw * dh * 4);
+		for (int y = 0; y < dh; y++) {
+			int y0 = sh > 1 ? y * 2 : 0, y1 = sh > 1 ? (y == dh - 1 ? sh - 1 : y * 2 + 1) : 0;
+			for (int x = 0; x < dw; x++) {
+				int x0 = sw > 1 ? x * 2 : 0, x1 = sw > 1 ? (x == dw - 1 ? sw - 1 : x * 2 + 1) : 0;
+				float c[3] = {0, 0, 0}, a = 0, n = 0;
+				for (int yy = y0; yy <= y1; yy++)
+					for (int xx = x0; xx <= x1; xx++) {
+						const uint8_t *p = src + ((size_t)yy * sw + xx) * 4;
+						float pa = p[3];
+						c[0] += p[0] * pa;
+						c[1] += p[1] * pa;
+						c[2] += p[2] * pa;
+						a += pa;
+						n++;
+					}
+				uint8_t *o = dst + ((size_t)y * dw + x) * 4;
+				for (int k = 0; k < 3; k++) {
+					/* fully clear: a plain average keeps filtering neutral */
+					float v = 0;
+					if (a > 0)
+						v = c[k] / a;
+					else
+						for (int yy = y0; yy <= y1; yy++)
+							for (int xx = x0; xx <= x1; xx++)
+								v += src[((size_t)yy * sw + xx) * 4 + k] / n;
+					o[k] = (uint8_t)(v + 0.5f);
+				}
+				o[3] = (uint8_t)(a / n + 0.5f);
+			}
+		}
+		qglTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, dw, dh, 0, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+		if (prev)
+			Mem_Free(prev);
+		prev = dst;
+		src = dst;
+		sw = dw;
+		sh = dh;
+	}
+	if (prev)
+		Mem_Free(prev);
 }
 
 static void upload(image_t *img, const uint8_t *rgba, int w, int h, int flags)
@@ -376,7 +438,9 @@ static void upload(image_t *img, const uint8_t *rgba, int w, int h, int flags)
 	GL_BindTexture(0, GL_TEXTURE_2D, img->tex);
 	qglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-	if (!(flags & IMG_NOMIP))
+	if (flags & IMG_UIMIP)
+		upload_ui_mips(rgba, w, h);
+	else if (!(flags & IMG_NOMIP))
 		qglGenerateMipmap(GL_TEXTURE_2D);
 	set_params(GL_TEXTURE_2D, flags);
 }
@@ -424,6 +488,31 @@ image_t *R_FindImage(const char *name, int flags)
 	}
 	upload(img, pix, w, h, flags);
 	Mem_Free(pix);
+	return img;
+}
+
+/* a picture for UI pages, which draw art at any size: mipmapped
+ * (IMG_UIMIP). A picture already loaded for 2D drawing without mips is
+ * loaded again from its file with them; one the game or engine made
+ * (no file) is left as it is. */
+image_t *R_FindUIImage(const char *name)
+{
+	image_t *img;
+	if (!name || !*name || !Str_NICmp(name, "$rt:", 4))
+		return R_FindImage(name, IMG_NOMIP | IMG_CLAMP);
+	for (img = images[name_hash(name)]; img; img = img->next)
+		if (!Str_ICmp(img->name, name))
+			break;
+	if (!img)
+		return R_FindImage(name, IMG_CLAMP | IMG_UIMIP);
+	if (!img->missing && img->target == GL_TEXTURE_2D && !img->flipy && !(img->flags & IMG_UIMIP)) {
+		int w, h;
+		uint8_t *pix = R_LoadPixels(name, &w, &h);
+		if (pix) {
+			upload(img, pix, w, h, IMG_CLAMP | IMG_UIMIP);
+			Mem_Free(pix);
+		}
+	}
 	return img;
 }
 

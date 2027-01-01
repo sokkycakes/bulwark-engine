@@ -76,6 +76,14 @@ public:
 	}
 };
 
+/* art pages name is mipmapped (ui_imagemips 1): it is stored large (SVGs
+ * at 512+ pixels, the HUD ring at 2048) and drawn small, which without mips
+ * samples a few texels far apart and gives hard, stair-stepped edges. The
+ * glyph atlas stays unmipped, so exact-size text is untouched. */
+extern cvar_t *ui_imagemips;
+static bool image_mips() { return !ui_imagemips || ui_imagemips->ivalue; }
+static int art_handle(const char *name) { return image_mips() ? R_UIImageHandle(name) : R_ImageHandle(name); }
+
 /* textures the library makes (the glyph atlas) and images it names */
 class Backend final : public PanoramaRenderBackend {
 public:
@@ -97,7 +105,7 @@ public:
 	PanoramaTextureId load_texture(std::string_view source, int &w, int &h) override
 	{
 		std::string name(source);
-		int handle = R_ImageHandle(name.c_str());
+		int handle = art_handle(name.c_str());
 		w = h = 0;
 		if (!handle)
 			return 0;
@@ -301,6 +309,7 @@ float mouse_x, mouse_y;
 int mouse_press_view;
 cvar_t *ui_designheight;
 cvar_t *ui_pixelated;
+cvar_t *ui_imagemips;
 /* time spent in UI_Frame and UI_Draw, for ui_stats */
 double stat_update, stat_draw;
 long stat_frames;
@@ -646,12 +655,15 @@ std::string data_url_image(const std::string &url)
 		h = (h ^ b) * 16777619u;
 	char name[64];
 	snprintf(name, sizeof(name), "_ui/data%08x", h);
-	if (!R_ImageHandle(name)) {
+	if (!art_handle(name)) {
 		int w = 0, ih = 0;
 		uint8_t *px = R_DecodeImageFile(bytes.data(), bytes.size(), &w, &ih);
 		if (!px)
 			return std::string();
-		R_UploadImage(name, px, w, ih);
+		if (image_mips())
+			R_UploadUIImage(name, px, w, ih);
+		else
+			R_UploadImage(name, px, w, ih);
 		Mem_Free(px);
 	}
 	return name;
@@ -1127,6 +1139,8 @@ void UI_Init(void)
 	                           "screen height, in layout pixels, that UI layouts are authored for");
 	ui_pixelated = Cvar_Get("ui_pixelated", "0", CVAR_ARCHIVE,
 	                         "1: draw UI views at ui_designheight pixels and scale them up unfiltered (a low-resolution look)");
+	ui_imagemips = Cvar_Get("ui_imagemips", "1", CVAR_ARCHIVE,
+	                        "1: smooth UI art drawn smaller than its pixels (mipmaps); 0: the old sharp-edged sampling. Applies to art loaded after the change (vid_restart)");
 	set_panorama_render_backend(&backend);
 #ifdef BW_HAVE_GDIFONT
 	ui_gdifont = Cvar_Get("ui_gdifont", "1", CVAR_ARCHIVE,
