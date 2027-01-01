@@ -668,6 +668,168 @@ var StilettoHud = (function ()
 		}
 	}
 
+	// --- EX / Groove Gauge action cut-in ---
+	// When the local player commits a Groove Action (EX Pulse, Drive Pulse,
+	// Double Lasers, the boss's Rage Install) the client game bumps
+	// webcore_hud_groove_action ("<sequence> <kind>", HeroActions_PublishHud).
+	// A band with the hero's portrait then slams in from the left edge,
+	// holds with a glint, and whips back out: 1.25 s in all. Every layer is
+	// sampled from the tables below at 35 ms steps, so it moves on held
+	// poses, like hand-drawn animation on twos, rather than smooth tweens.
+	// Only the player who used the action sees it, never while dead or
+	// spectating, and at most one starts every 1.5 s.
+	var CUTIN_LENGTH = 1250;        // ms until the overlay collapses
+	var CUTIN_STEP = 35;            // ms per held pose
+	var CUTIN_GAP = 1500;           // ms between two cut-ins
+	var CUTIN_ECHO_LAG = 35;        // ms the coloured afterimage trails by (one pose)
+	var CUTIN_NAMES = { 1: 'DOUBLE LASERS', 2: 'EX PULSE', 3: 'DRIVE PULSE', 4: 'RAGE INSTALL' };
+	// the afterimage's colour per hero (placeholder picks), else the default
+	var CUTIN_COLORS = { collier: '#f7ab31', juliet: '#ff5fa2', vagrant: '#4fd2ff', clazy: '#b8a2ff',
+		beaumont: '#ffc93c', archstiletto: '#e4141f', archstiletto_boss: '#e4141f', angel: '#f3dc8f',
+		motionblue: '#3c8cff', skipstream: '#5affb4' };
+	var CUTIN_DEFAULT_COLOR = '#e4141f';
+
+	// [ms, value] keys, linear between keys, held before the first and after the last
+	var CUTIN_KEYS = {
+		// the rig: slam in with an overshoot, hold, a small pose change for
+		// the second hold, an anticipation nudge right, then out to the left
+		x: [[0, -1100], [35, -560], [70, -150], [105, 36], [140, 12], [175, 0], [930, 0], [965, 14], [1020, 14],
+			[1055, -260], [1090, -800], [1150, -1250]],
+		y: [[0, 0], [540, 0], [552, -8]],
+		rot: [[0, 1.5], [175, -0.45], [540, -0.45], [552, 0.3], [1020, 0.3], [1150, -3]],
+		scale: [[0, 1.04], [175, 1.015], [1020, 1.015], [1150, 1.07]],
+		// the portrait starts further out and bigger, and settles (a parallax punch)
+		artX: [[0, -90], [175, 0]],
+		artScale: [[0, 1.16], [175, 1.024]],
+		shadow: [[0, 0], [175, 0.5], [930, 0.5], [1035, 0]],
+		flash: [[0, 1], [105, 1], [210, 0]],
+		// the afterimage shows on the way in and again for the exit
+		echo: [[0, 0.8], [280, 0], [930, 0], [931, 0.8], [1090, 0.5], [1150, 0]],
+		frameFlash: [[0, 0], [104, 0], [105, 0.96], [280, 0], [930, 0], [932, 0.85], [1060, 0]],
+		// two glint sweeps: down the band, then back up fainter
+		glintY: [[172, -120], [426, 420], [632, 420], [886, -120]],
+		glint: [[171, 0], [172, 1], [426, 1], [427, 0], [631, 0], [632, 0.6], [886, 0.6], [887, 0]]
+	};
+
+	// which ink frame shows when: 0 on the way in, 1 for the first hold,
+	// 2 for the second, 0 again for the exit
+	function cutInFrame(t)
+	{
+		if (t < 92) return 0;
+		if (t < 552) return 1;
+		if (t < 932) return 2;
+		return 0;
+	}
+
+	var cutIn = { seq: null, start: -1, last: -1e9, portraits: {} };
+
+	function cutInKey(name, t)
+	{
+		var keys = CUTIN_KEYS[name];
+		if (t <= keys[0][0])
+			return keys[0][1];
+		for (var i = 1; i < keys.length; i++)
+		{
+			var a = keys[i - 1], b = keys[i];
+			if (t < b[0])
+				return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);
+		}
+		return keys[keys.length - 1][1];
+	}
+
+	// the hero's entityDef name, for its portrait
+	function cutInHeroId()
+	{
+		if (HudState.hero)
+			return 'hero_' + HudState.hero;
+		var raw = fteQuery('getclient');
+		try { var hero = raw ? JSON.parse(raw).hero : ''; return hero ? String(hero) : ''; } catch (e) { return ''; }
+	}
+
+	// asks the engine for the portrait once per hero; true when it has one
+	function cutInPortrait(id)
+	{
+		if (!id)
+			return false;
+		if (cutIn.portraits[id] === undefined)
+		{
+			var have = false;
+			try { have = (JSON.parse(fteQuery('flow:portraits:' + id) || '{}').have || []).indexOf(id) >= 0; } catch (e) {}
+			cutIn.portraits[id] = have;
+		}
+		return cutIn.portraits[id];
+	}
+
+	function startCutIn(kind, now)
+	{
+		var id = cutInHeroId();
+		var short = id.replace(/^hero_/, '');
+		var have = cutInPortrait(id);
+		if (have)
+			el.CutInPortrait.SetImage('$rt:portrait_' + id);
+		el.CutInArt.SetHasClass('no-portrait', !have);
+		el.CutInInitial.text = short ? short.charAt(0).toUpperCase() : '';
+		el.CutInName.text = cvarNum('hud_cutinName', 1) > 0 ? (CUTIN_NAMES[kind] || 'GROOVE ACTION') : '';
+		el.CutInEcho.style.backgroundColor = CUTIN_COLORS[short] || CUTIN_DEFAULT_COLOR;
+		cutIn.start = now;
+		cutIn.last = now;
+		shown.cutInPose = null;
+	}
+
+	// polled with the rest of the state: a new sequence number is a new action
+	function watchCutIn(now)
+	{
+		var raw = fteQuery('cvar:webcore_hud_groove_action');
+		var parts = raw ? String(raw).split(' ') : [];
+		var seq = parseInt(parts[0]);
+		if (isNaN(seq))
+			return;
+		var previous = cutIn.seq;
+		cutIn.seq = seq;
+		// the first value seen (joining, a map change) is adopted silently;
+		// a lower one is a new player entity, not an action
+		if (previous === null || seq <= previous)
+			return;
+		if (cvarNum('hud_cutin', 1) <= 0 || HudState.countdownOnly || Math.round(HudState.health) <= 0)
+			return;
+		if (now - cutIn.last < CUTIN_GAP)
+			return;
+		startCutIn(parseInt(parts[1]) || 0, now);
+	}
+
+	function renderCutIn(now)
+	{
+		var playing = cutIn.start >= 0 && now - cutIn.start < CUTIN_LENGTH;
+		if (!playing)
+			cutIn.start = -1;
+		setClass(el.CutIn, 'cutInPlaying', 'is-playing', playing);
+		if (!playing)
+			return;
+		var t = Math.floor((now - cutIn.start) / CUTIN_STEP) * CUTIN_STEP;
+		if (shown.cutInPose === t)
+			return;
+		shown.cutInPose = t;
+		var k = shown.viewH > 0 ? shown.viewH / DESIGN_HEIGHT : 1;
+		var x = cutInKey('x', t), y = cutInKey('y', t);
+		var sc = cutInKey('scale', t) * k;
+		el.CutInRig.style.transform = 'translate3d( ' + (x * k).toFixed(1) + 'px, ' + (y * k).toFixed(1) + 'px, 0px ) rotateZ( ' +
+			cutInKey('rot', t).toFixed(2) + 'deg ) scale3d( ' + sc.toFixed(4) + ', ' + sc.toFixed(4) + ', 1 )';
+		var artS = cutInKey('artScale', t).toFixed(3);
+		el.CutInArt.style.transform = 'translate3d( ' + cutInKey('artX', t).toFixed(1) + 'px, 0px, 0px ) scale3d( ' + artS + ', ' + artS + ', 1 )';
+		// the afterimage sits where the band was a moment ago
+		var echoT = Math.max(0, t - CUTIN_ECHO_LAG);
+		el.CutInEcho.style.transform = 'translate3d( ' + (cutInKey('x', echoT) - x).toFixed(1) + 'px, 0px, 0px )';
+		el.CutInEcho.style.opacity = cutInKey('echo', t).toFixed(2);
+		el.CutInShadow.style.opacity = cutInKey('shadow', t).toFixed(2);
+		el.CutInFlash.style.opacity = cutInKey('flash', t).toFixed(2);
+		el.CutInFrameFlash.style.opacity = cutInKey('frameFlash', t).toFixed(2);
+		el.CutInGlint.style.opacity = cutInKey('glint', t).toFixed(2);
+		el.CutInGlint.style.transform = 'translate3d( 0px, ' + cutInKey('glintY', t).toFixed(1) + 'px, 0px )';
+		var frame = cutInFrame(t);
+		for (var f = 0; f < 3; f++)
+			el['CutInFrame' + f].style.opacity = f === frame ? '1' : '0';
+	}
+
 	function tick()
 	{
 		fitView();
@@ -676,6 +838,8 @@ var StilettoHud = (function ()
 		updateWarnPulse(Date.now());
 		updateCountdownAnimation(Date.now());
 		render();
+		watchCutIn(Date.now());
+		renderCutIn(Date.now());
 		$.Schedule(1 / 60, tick);
 	}
 
@@ -686,7 +850,9 @@ var StilettoHud = (function ()
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall', 'MarkLeft', 'MarkRight',
 			'ExCapLeft', 'ExCapRight', 'ExCapFillLeft', 'ExCapFillRight', 'MarkWarnLeft', 'MarkWarnRight',
-			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage'].forEach(function (id) { el[id] = $('#' + id); });
+			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
+			'CutIn', 'CutInRig', 'CutInShadow', 'CutInEcho', 'CutInArt', 'CutInPortrait', 'CutInInitial', 'CutInGlint', 'CutInFlash',
+			'CutInFrame0', 'CutInFrame1', 'CutInFrame2', 'CutInFrameFlash', 'CutInName'].forEach(function (id) { el[id] = $('#' + id); });
 
 		loadArt(el.Hud);
 
@@ -695,5 +861,7 @@ var StilettoHud = (function ()
 
 	init();
 	// Flash('ammo' | 'ability') starts a double pulse by hand (for testing)
-	return { State: HudState, Receive: applyHudData, Flash: function (which) { warnFlash[which] = Date.now(); } };
+	// CutIn(kind) plays the Groove Action cut-in by hand (for testing)
+	return { State: HudState, Receive: applyHudData, Flash: function (which) { warnFlash[which] = Date.now(); },
+		CutIn: function (kind) { cutIn.last = -1e9; startCutIn(kind || 2, Date.now()); } };
 })();
