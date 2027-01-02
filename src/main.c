@@ -472,6 +472,7 @@ int main(int argc, char **argv)
 	numgames = local_game_dirs(basedir, games, numgames, 16);
 	Mf_Startup(games, numgames);
 	NET_Init();
+	FS_ClaimInstance();
 	Live_Init();
 	Live_SetGameProbe(live_in_game);
 	PKG_Init();

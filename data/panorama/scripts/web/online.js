@@ -12,6 +12,7 @@ var Online = ( function ()
 	var askedCard = 0;
 	var openedAt = Date.now();
 	var askedSeats = "";
+	var askedConnect = false;
 
 	function q( req )
 	{
@@ -241,6 +242,12 @@ var Online = ( function ()
 		var raw = q( "getflow" );
 		try { f = JSON.parse( raw || "null" ); } catch ( e ) { f = null; }
 		var l = live();
+		// once: the engine retries by itself
+		if ( !askedConnect && !l.connected && configured() )
+		{
+			askedConnect = true;
+			flow( "connect" );
+		}
 		// often at first: the last set's report may still be on its way
 		if ( l.connected && Date.now() - askedCard > ( Date.now() - openedAt < 12000 ? 3000 : 15000 ) )
 		{
@@ -265,8 +272,6 @@ var Online = ( function ()
 
 	if ( !q( "cvar:live_game" ) )
 		flow( "game:stiletto" );
-	if ( !live().connected && configured() )
-		flow( "connect" );
 	f = null;
 	select( 0, false );
 	poll();

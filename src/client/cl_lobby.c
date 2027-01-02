@@ -1217,8 +1217,7 @@ static bool text_ok(const char *t)
 
 static void local_name(char *out, size_t size)
 {
-	cvar_t *n = Cvar_Find("name");
-	Str_Copy(out, n && *n->string ? n->string : "player", size);
+	Str_Copy(out, Cvar_PlayerName(), size);
 }
 
 static void new_session(void)
@@ -1606,6 +1605,11 @@ static void begin_start(void)
 		 * included) on the server, on every map; -1 leaves bots alone */
 		int bots = L.bots == -1 ? L.max : BW_MIN(L.max, occupied() + BW_MAX(L.bots, 0));
 		const lobbyruleset_t *rs = find_ruleset(L.ruleset);
+		/* a server with the host still on it keeps its slots: one started for
+		 * a single player (the Hub's lounge) would also stay without a
+		 * network port, and the guests would wait for its address forever */
+		if (!L.dedicated && sv.active && svs.maxclients < L.max)
+			SB_Printf(&sb, "disconnect\nkillserver\n");
 		SB_Printf(&sb, "set sv_background 0\nset coop 0\nset deathmatch 1\nset maxplayers %d\nset sv_playerslots %d\n"
 		               "set g_gametype %s\n",
 		          L.max, L.max, gametype);

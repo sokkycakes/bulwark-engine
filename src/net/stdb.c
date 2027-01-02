@@ -196,7 +196,7 @@ static bool identity_path(char *path, size_t size)
 			name[n++] = isalnum((unsigned char)*h) ? *h : '_';
 		memcpy(name + n, ".txt", 5);
 	}
-	return FS_WritePath(name, path, size);
+	return FS_InstancePath(name, path, size);
 }
 
 static void load_identity(void)
@@ -983,7 +983,6 @@ static void send_hello_reducer(void)
 {
 	if (S.ws_state != WS_OPEN || (!Live_StdbRelay() && !Live_RelayReady()))
 		return;
-	cvar_t *name = Cvar_Find("name");
 	char lans[4][32];
 	int nlan = Live_StdbRelay() ? 0 : Live_LanAddrs(lans);
 	char guests[3][64];
@@ -991,7 +990,7 @@ static void send_hello_reducer(void)
 
 	json_t *args = JSON_New(JSON_ARRAY);
 	JSON_Append(args, JSON_NewString(Live_GameName()));
-	JSON_Append(args, JSON_NewString(name && name->string[0] ? name->string : "player"));
+	JSON_Append(args, JSON_NewString(Cvar_PlayerName()));
 	JSON_Append(args, JSON_NewNumber(Live_StdbRelay() ? 0 : (double)Live_MyId()));
 	JSON_Append(args, JSON_NewString(Live_StdbRelay() ? "" : Live_PublicAddr()));
 	json_t *jlan = JSON_New(JSON_ARRAY);

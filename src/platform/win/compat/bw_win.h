@@ -45,6 +45,10 @@ static inline struct tm *bww_gmtime_r(const time_t *t, struct tm *out)
 #define localtime_r bww_localtime_r
 #define gmtime_r bww_gmtime_r
 
+/* keeps a file open so that no other process can open it: 1 held, 0 another
+ * process has it, -1 it can't be made here */
+int bww_hold_file(const char *path);
+
 /* fcntl only ever makes a socket non-blocking */
 #ifndef F_GETFL
 #define F_GETFL 3
