@@ -325,6 +325,7 @@ void WC_Frame(void);
 bool WC_PluginLoad(const char *name);
 bool WC_ToggleMenu(void); /* false: not using these menus */
 bool WC_MenuOpen(void);
+bool WC_ArenaOpen(void); /* the arena join page / Character Select is up */
 bool WC_KeyEvent(int key, bool down, int unicode);
 void WC_SetStartsGame(bool starts);
 void WC_ClientGameShutdown(void);
@@ -343,6 +344,7 @@ bool SF_Query(const char *req, strbuf_t *out);
 void SF_Render(void); /* the hero pictures, after R_BeginFrame */
 bool SF_InRunningSet(void);
 bool SF_SetGame(void); /* in a Live set game or the training map: no team or hero menus */
+void SF_ArenaPreview(const char *hero, strbuf_t *out); /* the arena Character Select's model ($rt:heropreview) */
 extern const qc_builtin_t cl_webcore_builtins[];
 void CL_HostcacheRefresh(bool purge);
 int CL_HostcacheCount(void);

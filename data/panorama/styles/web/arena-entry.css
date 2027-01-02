@@ -1,0 +1,388 @@
+/* The arena join page and Character Select (layout/web/ql-menu/arena-entry.xml).
+   Every position is the Figma file's, in a 1024 x 768 stage; a label's y is
+   the Figma baseline less the font's ascent at that size. Colours are the
+   ones the game's arena-entry.js painted. */
+
+.ae-page
+{
+	width: 100%;
+	height: 100%;
+	overflow: noclip;
+}
+
+.ae-stage
+{
+	width: 1024px;
+	height: 768px;
+	x: 50%;
+	margin-left: -512px;
+	overflow: noclip;
+}
+
+.ae-hidden { visibility: collapse; }
+
+/* --- the panel ---------------------------------------------------------- */
+
+.ae-rim
+{
+	x: 111px;
+	y: 97px;
+	width: 802px;
+	height: 525px;
+	border-radius: 12px;
+	background-color: #686868;
+}
+
+.ae-body
+{
+	x: 119px;
+	y: 102px;
+	width: 786px;
+	height: 515px;
+	border-radius: 12px;
+	background-color: #383838;
+	overflow: clip;
+}
+
+/* stage coordinates again, inside the body's clip */
+.ae-canvas
+{
+	x: -119px;
+	y: -102px;
+	width: 1024px;
+	height: 768px;
+	overflow: noclip;
+}
+
+.ae-view
+{
+	width: 1024px;
+	height: 768px;
+	overflow: noclip;
+}
+
+.ae-header
+{
+	x: 95px;
+	y: 83px;
+	width: 831px;
+	height: 158px;
+}
+
+/* text --------------------------------------------------------------------- */
+
+.ae-t
+{
+	font-family: "standard_07_57";
+	color: #d9d9d9;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.ae-mode { x: 136px; y: 109px; width: 744px; font-size: 40px; }
+.ae-map { x: 136px; y: 156px; width: 744px; font-size: 48px; }
+
+.ae-symbol
+{
+	x: 157px;
+	y: 265px;
+	width: 217px;
+	height: 326px;
+	opacity: 0.57;
+}
+
+.ae-plate
+{
+	x: 287px;
+	width: 256px;
+	height: 75px;
+}
+.ae-plate-1 { y: 351px; }
+.ae-plate-2 { y: 433px; }
+
+.ae-plate-art
+{
+	width: 256px;
+	height: 75px;
+}
+
+.ae-name-box
+{
+	x: 16.5px;
+	y: 11px;
+	width: 223px;
+	height: 26.6px;
+	background-color: #d9d9d9;
+}
+
+.ae-name
+{
+	x: 12px;
+	y: 0px;
+	width: 199px;
+	font-family: "Trade Gothic Bold";
+	font-size: 24px;
+	color: #000000;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* the queue column, right-aligned on x 878 */
+.ae-info
+{
+	x: 556px;
+	width: 322px;
+	text-align: right;
+	color: #ffffff;
+	font-size: 24px;
+}
+.ae-queue { y: 263px; }
+.ae-rule { y: 294px; }
+.ae-rule.ae-small { y: 298.5px; font-size: 20px; }
+.ae-phase { y: 329px; }
+.ae-round { y: 368.75px; font-size: 18px; color: #b8b8b8; }
+
+/* buttons: the script gives each the slot its state puts it in ------------- */
+
+.slot-primary { x: 608px; y: 475.34px; width: 273px; height: 66.66px; }
+.slot-primary-high { x: 608px; y: 426px; width: 273px; height: 66.66px; }
+.slot-second-mid { x: 665px; y: 502px; width: 216px; height: 37px; }
+.slot-second-low { x: 665px; y: 551px; width: 216px; height: 37px; }
+.slot-spectate { x: 697px; y: 551px; width: 184px; height: 37px; }
+
+.ae-btn
+{
+	border: 3px solid #727272;
+	background-color: #383838;
+}
+.ae-btn.hot
+{
+	border: 3px solid #ffffff;
+	background-color: #555b62;
+}
+.ae-btn-label
+{
+	width: 100%;
+	horizontal-align: center;
+	vertical-align: center;
+	text-align: center;
+	font-family: "standard_07_57";
+	font-size: 24px;
+	color: #d9d9d9;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.ae-btn.ae-primary
+{
+	border: 3px solid #ffffff;
+	background-color: #d9d9d9;
+}
+.ae-btn.ae-primary.hot { background-color: #ffffff; }
+.ae-btn.ae-primary .ae-btn-label
+{
+	font-size: 36px;
+	color: #1e1e1e;
+}
+
+/* --- Character Select ----------------------------------------------------- */
+
+.ae-backdrop
+{
+	x: 479px;
+	y: 199px;
+	width: 525px;
+	height: 569px;
+}
+
+/* only the header's top 116 lines show here */
+.ae-header-cut
+{
+	x: 95px;
+	y: 83px;
+	width: 831px;
+	height: 116px;
+	overflow: clip;
+}
+.ae-header-cut .ae-header { x: 0px; y: 0px; }
+
+.ae-select-bar
+{
+	x: 119px;
+	y: 194px;
+	width: 786px;
+	height: 5px;
+	background-color: #000000b0;
+}
+
+/* the Figma file has the arrow 225 and the title 265 across after DUEL */
+.ae-select-head
+{
+	x: 136px;
+	y: 107px;
+	width: 770px;
+	height: 60px;
+	flow-children: right;
+	overflow: noclip;
+}
+.ae-select-mode { margin-top: 6px; font-size: 32px; }
+.ae-crumb { margin-left: 12px; margin-top: 10px; width: 19.5px; height: 36px; }
+.ae-select-title { margin-left: 20.5px; font-size: 40px; }
+
+.ae-grid
+{
+	width: 1024px;
+	height: 768px;
+	overflow: noclip;
+}
+
+/* a hero tile: the outer panel is the border's gradient, the face its fill */
+.ae-tile
+{
+	width: 132px;
+	height: 48px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #5c5c5c ), to( #424242 ) );
+}
+.ae-tile.hot { background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #d9d9d9 ), to( #777777 ) ); }
+.ae-tile.picked { background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #ff73bb ), to( #b60060 ) ); }
+
+.ae-tile-face
+{
+	x: 3.6px;
+	y: 3.6px;
+	width: 124.8px;
+	height: 40.8px;
+	background-color: #383838;
+}
+.ae-tile.hot .ae-tile-face { background-color: #494949; }
+.ae-tile.picked .ae-tile-face { background-color: #542e42; }
+
+.ae-tile-label
+{
+	width: 100%;
+	horizontal-align: center;
+	vertical-align: center;
+	text-align: center;
+	font-family: "standard_07_57";
+	font-size: 19.2px;
+	color: #d9d9d9;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.ae-noheroes { x: 143px; y: 351.5px; font-size: 20px; }
+
+.ae-confirm
+{
+	x: 146px;
+	y: 484px;
+	width: 273px;
+	height: 66.66px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #927181 ), to( #662e4b ) );
+}
+.ae-confirm.enabled { background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #ff73bb ), to( #662e4b ) ); }
+
+.ae-confirm-face
+{
+	x: 6px;
+	y: 6px;
+	width: 261px;
+	height: 54.66px;
+	background-color: #6b4c5c;
+}
+.ae-confirm.enabled .ae-confirm-face { background-color: #f5007f; }
+.ae-confirm.enabled.hot .ae-confirm-face { background-color: #ff2697; }
+
+.ae-confirm-label
+{
+	width: 100%;
+	horizontal-align: center;
+	vertical-align: center;
+	text-align: center;
+	font-family: "standard_07_57";
+	font-size: 36px;
+	color: #ffffff;
+}
+
+/* --- above the body ------------------------------------------------------- */
+
+.ae-over
+{
+	width: 1024px;
+	height: 768px;
+	overflow: noclip;
+}
+
+.ae-model
+{
+	x: 543px;
+	y: 56px;
+	width: 438px;
+	height: 614px;
+	opacity: 0;
+}
+.ae-model.has-model { opacity: 1; }
+
+.ae-return
+{
+	x: 248px;
+	y: 562px;
+	width: 230px;
+	height: 37px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, color-stop( 0.226, #ffffff ), to( #666666 ) );
+}
+.ae-return-face
+{
+	x: 3px;
+	y: 3px;
+	width: 224px;
+	height: 31px;
+	background-color: #d9d9d9;
+}
+.ae-return.hot .ae-return-face { background-color: #ffffff; }
+.ae-return-label
+{
+	width: 100%;
+	horizontal-align: center;
+	vertical-align: center;
+	text-align: center;
+	font-family: "standard_07_57";
+	font-size: 24px;
+	color: #1e1e1e;
+}
+
+/* Figma's face is Berthold Akzidenz Grotesk Bold Extended */
+.ae-hero-name
+{
+	x: 311px;
+	y: 556px;
+	width: 600px;
+	text-align: right;
+	font-family: "Akzidenz-Grotesk BE Ex", "Liberation Sans";
+	font-weight: bold;
+	font-size: 64px;
+	color: #464646ad;
+	white-space: nowrap;
+}
+
+.ae-close
+{
+	x: 810px;
+	y: 623px;
+	width: 106px;
+	height: 44px;
+	background-color: #00000001;
+	opacity: 0.8;
+}
+.ae-close.hot { opacity: 1; }
+.ae-back { x: 8px; y: 15px; width: 54px; height: 22px; }
+.ae-esc { x: 62px; y: 0px; width: 44px; height: 44px; }
+
+.ae-message
+{
+	x: 112px;
+	y: 682px;
+	width: 800px;
+	text-align: center;
+	font-size: 18px;
+}

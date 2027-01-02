@@ -1,0 +1,117 @@
+<!--
+	The arena join page and Character Select, from Stiletto's Figma file
+	(TwV4BjYuoh7tbV28O6NP2I, nodes 183:264 and 186:385) as the game's own
+	data/web/ql-menu/arena-entry.js drew them on its 1024 x 768 canvas
+	(Stiletto commit 412425cc). The engine opens it for the arena modes with
+	menu_webcore arena <selector> (src/client/cl_webcore.c). Still a
+	placeholder: buttons and texts are plain panels so the page can be
+	changed or reused (server messages, custom modes).
+
+	Positions are the Figma file's, in a 1024 x 768 stage. The art is the
+	game's (data/web/ql-menu/assets/arena-entry/); the header and the arena
+	symbol are flattened once from the original exports
+	(panorama-header.png, panorama-symbol.png, player-plate-lower.png).
+	No software cursor: the system pointer is used.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/arena-entry.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/arena-entry.js" />
+	</scripts>
+	<Panel id="ArenaPage" class="ae-page" bwdesignheight="768" bwdesignwidth="1024" hittest="false">
+		<Panel id="Stage" class="ae-stage" hittest="false">
+			<!-- the panel: grey rim and the dark body, which clips what is inside -->
+			<Panel class="ae-rim" hittest="false" />
+			<Panel class="ae-body" hittest="false">
+				<Panel class="ae-canvas" hittest="false">
+
+					<!-- join page (183:264) -->
+					<Panel id="Entry" class="ae-view" hittest="false">
+						<Image class="ae-header" src="file://{game}/data/web/ql-menu/assets/arena-entry/panorama-header.png" scaling="stretch" hittest="false" />
+						<Label id="EntryMode" class="ae-t ae-mode" text="DUEL" hittest="false" />
+						<Label id="EntryMap" class="ae-t ae-map" text="Connecting..." hittest="false" />
+						<Image class="ae-symbol" src="file://{game}/data/web/ql-menu/assets/arena-entry/panorama-symbol.png" scaling="stretch" hittest="false" />
+
+						<Panel class="ae-plate ae-plate-1" hittest="false">
+							<Image class="ae-plate-art" src="file://{game}/data/web/ql-menu/assets/arena-entry/player-plate.png" scaling="stretch" hittest="false" />
+							<Panel class="ae-name-box" hittest="false">
+								<Label id="Player1" class="ae-name" text="Waiting for player" hittest="false" />
+							</Panel>
+						</Panel>
+						<Panel class="ae-plate ae-plate-2" hittest="false">
+							<Image class="ae-plate-art" src="file://{game}/data/web/ql-menu/assets/arena-entry/player-plate-lower.png" scaling="stretch" hittest="false" />
+							<Panel class="ae-name-box" hittest="false">
+								<Label id="Player2" class="ae-name" text="Waiting for player" hittest="false" />
+							</Panel>
+						</Panel>
+
+						<Label id="EntryQueue" class="ae-t ae-info ae-queue" text="Waiting for arena state..." hittest="false" />
+						<Label id="EntryRule" class="ae-t ae-info ae-rule" text="" hittest="false" />
+						<Label id="EntryPhase" class="ae-t ae-info ae-phase" text="" hittest="false" />
+						<Label id="EntryRound" class="ae-t ae-info ae-round" text="" hittest="false" />
+
+						<!-- the script shows the buttons that fit the player's state and
+						     moves them to the places the Figma file gives each state -->
+						<Button id="BtnJoin" class="ae-btn ae-primary" data-action="join" hittest="true">
+							<Label class="ae-btn-label" text="JOIN QUEUE" hittest="false" />
+						</Button>
+						<Button id="BtnReady" class="ae-btn ae-primary" data-action="ready" hittest="true">
+							<Label class="ae-btn-label" text="READY UP" hittest="false" />
+						</Button>
+						<Button id="BtnChooseHero" class="ae-btn" data-action="choosehero" hittest="true">
+							<Label class="ae-btn-label" text="CHOOSE HERO" hittest="false" />
+						</Button>
+						<Button id="BtnSpectate" class="ae-btn" data-action="spectate" hittest="true">
+							<Label class="ae-btn-label" text="SPECTATE" hittest="false" />
+						</Button>
+					</Panel>
+
+					<!-- Character Select (186:385) -->
+					<Panel id="Select" class="ae-view ae-hidden" hittest="false">
+						<Image class="ae-backdrop" src="file://{game}/data/web/ql-menu/assets/arena-entry/character-backdrop.png" scaling="stretch" hittest="false" />
+						<Panel class="ae-header-cut" hittest="false">
+							<Image class="ae-header" src="file://{game}/data/web/ql-menu/assets/arena-entry/panorama-header.png" scaling="stretch" hittest="false" />
+						</Panel>
+						<Panel class="ae-select-bar" hittest="false" />
+						<!-- mode > Character Select, in a row so a long mode name never
+						     runs under the arrow -->
+						<Panel class="ae-select-head" hittest="false">
+							<Label id="SelectMode" class="ae-t ae-select-mode" text="DUEL" hittest="false" />
+							<Image id="SelectCrumb" class="ae-crumb" src="file://{game}/data/web/ql-menu/assets/arena-entry/character-breadcrumb.png" scaling="stretch" hittest="false" />
+							<Label id="SelectTitle" class="ae-t ae-select-title" text="Character Select" hittest="false" />
+						</Panel>
+
+						<Panel id="HeroGrid" class="ae-grid" hittest="false" />
+						<Label id="NoHeroes" class="ae-t ae-noheroes ae-hidden" text="No heroes available" hittest="false" />
+
+						<Button id="BtnConfirm" class="ae-confirm" hittest="true">
+							<Panel class="ae-confirm-face" hittest="false">
+								<Label class="ae-confirm-label" text="CONFIRM" hittest="false" />
+							</Panel>
+						</Button>
+					</Panel>
+				</Panel>
+			</Panel>
+
+			<!-- above the body, not clipped by it -->
+			<Panel id="SelectOver" class="ae-over ae-hidden" hittest="false">
+				<!-- the engine draws the picked hero's model here ($rt:heropreview) -->
+				<Image id="HeroModel" class="ae-model" src="$rt:heropreview" scaling="stretch-to-fit-preserve-aspect" hittest="false" />
+				<Button id="BtnReturn" class="ae-return" hittest="true">
+					<Panel class="ae-return-face" hittest="false">
+						<Label class="ae-return-label" text="RETURN TO QUEUE" hittest="false" />
+					</Panel>
+				</Button>
+				<Label id="HeroName" class="ae-hero-name" text="" hittest="false" />
+			</Panel>
+
+			<Button id="BtnClose" class="ae-close" hittest="true">
+				<Image class="ae-back" src="file://{game}/data/web/ql-menu/assets/arena-entry/back.png" scaling="stretch" hittest="false" />
+				<Image class="ae-esc" src="file://{game}/data/web/ql-menu/assets/arena-entry/key-esc.png" scaling="stretch" hittest="false" />
+			</Button>
+			<Label id="Message" class="ae-t ae-message" text="" hittest="false" />
+		</Panel>
+	</Panel>
+</root>
