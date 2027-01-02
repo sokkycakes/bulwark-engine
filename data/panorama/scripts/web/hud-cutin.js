@@ -9,7 +9,7 @@
 // tables below at 35 ms steps, so it moves on held poses, like hand-drawn
 // animation on twos, rather than smooth tweens. Only the player who used
 // the action sees it, never while dead, and at most one starts every 1.5 s.
-// hud_cutin 0 turns it off, hud_cutinName 0 hides the action's name.
+// Off by default: hud_exCutIn 1 turns it on, hud_cutinName 0 hides the action's name.
 'use strict';
 
 var StilettoCutIn = (function ()
@@ -140,7 +140,7 @@ var StilettoCutIn = (function ()
 	function trigger(seq, kind)
 	{
 		var now = Date.now();
-		if (cvarNum('hud_cutin', 1) <= 0 || cvarNum('webcore_hud_health', 1) <= 0)
+		if (cvarNum('hud_exCutIn', 0) <= 0 || cvarNum('webcore_hud_health', 1) <= 0)
 			return;
 		if (now - state.last < GAP)
 			return;
