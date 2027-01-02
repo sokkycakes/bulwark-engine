@@ -180,7 +180,10 @@ the countdown like any other.
   first free port from ded_port>` and `+exec lobby_dedicated.cfg`, its
   standard input from /dev/null, its output in `dedicated.log` beside the
   config, in a session of its own. The free-port check binds the way the
-  server does (dual-stack IPv6, else IPv4); the host then waits for the
+  server does (dual-stack IPv6, else IPv4) and never picks `lobby_port`; on
+  Windows the port must be free for an IPv4 socket as well, because Windows
+  lets the two share a port and hands 127.0.0.1's packets to the IPv4 one
+  (the lobby's own socket); the host then waits for the
   server's "UDP server listening on port N" line in `dedicated.log` and
   uses that port, since the server takes the next one up if something
   took the checked port in between. On Windows the program is

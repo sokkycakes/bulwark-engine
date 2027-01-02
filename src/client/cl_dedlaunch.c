@@ -101,42 +101,45 @@ static bool self_path(char *out, size_t size)
 	return true;
 }
 
-static bool port_free(int port)
+/* one UDP bind, tried and let go again */
+static bool can_bind(int family, int port)
 {
-	WSADATA wsa;
-	struct sockaddr_in a;
-	SOCKET s;
+	struct sockaddr_in6 a6;
+	struct sockaddr_in a4;
+	DWORD off = 0;
 	bool ok;
-	if (WSAStartup(MAKEWORD(2, 2), &wsa))
-		return false;
-	/* the way the server binds (src/net/net.c): one dual-stack IPv6
-	 * socket. An IPv4 probe passes on Windows while a game holds the port
-	 * on [::], and the server then takes the next port instead. */
-	s = socket(AF_INET6, SOCK_DGRAM, 0);
-	if (s != INVALID_SOCKET) {
-		struct sockaddr_in6 a6;
-		DWORD off = 0;
+	SOCKET s = socket(family, SOCK_DGRAM, 0);
+	if (s == INVALID_SOCKET)
+		return family == AF_INET6; /* no IPv6 here: the IPv4 try decides */
+	if (family == AF_INET6) {
+		/* dual-stack, the way the server binds (src/net/net.c) */
 		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&off, sizeof(off));
 		memset(&a6, 0, sizeof(a6));
 		a6.sin6_family = AF_INET6;
 		a6.sin6_addr = in6addr_any;
 		a6.sin6_port = htons((u_short)port);
 		ok = bind(s, (struct sockaddr *)&a6, sizeof(a6)) == 0;
-		closesocket(s);
-		WSACleanup();
-		return ok;
+	} else {
+		memset(&a4, 0, sizeof(a4));
+		a4.sin_family = AF_INET;
+		a4.sin_addr.s_addr = htonl(INADDR_ANY);
+		a4.sin_port = htons((u_short)port);
+		ok = bind(s, (struct sockaddr *)&a4, sizeof(a4)) == 0;
 	}
-	s = socket(AF_INET, SOCK_DGRAM, 0);
-	if (s == INVALID_SOCKET) {
-		WSACleanup();
-		return false;
-	}
-	memset(&a, 0, sizeof(a));
-	a.sin_family = AF_INET;
-	a.sin_addr.s_addr = htonl(INADDR_ANY);
-	a.sin_port = htons((u_short)port);
-	ok = bind(s, (struct sockaddr *)&a, sizeof(a)) == 0;
 	closesocket(s);
+	return ok;
+}
+
+/* Windows lets an IPv4 socket and a dual-stack one have the same port, and
+ * IPv4 packets then go to the IPv4 one: the port has to be free for both.
+ * (A lobby's own socket is IPv4, a game's server socket is dual-stack.) */
+static bool port_free(int port)
+{
+	WSADATA wsa;
+	bool ok;
+	if (WSAStartup(MAKEWORD(2, 2), &wsa))
+		return false;
+	ok = can_bind(AF_INET6, port) && can_bind(AF_INET, port);
 	WSACleanup();
 	return ok;
 }
@@ -438,7 +441,8 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 {
 	char program[1024], cfgpath[1024], logpath[1024], portstr[16];
 	const char *args[64];
-	int n = 0, port = 0;
+	int n = 0, port = 0, lobbyport = Cvar_Find("lobby_port") ? Cvar_Find("lobby_port")->ivalue : 0;
+	char lobbyportstr[16];
 	bool needflag;
 	FILE *f;
 
@@ -448,7 +452,8 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 		return 0;
 	}
 	for (int p = BW_MAX(1, ded_port->ivalue); p < BW_MAX(1, ded_port->ivalue) + 32 && p < 65536; p++)
-		if (port_free(p)) {
+		/* never the lobby's own port, whatever the system says of it */
+		if (p != lobbyport && port_free(p)) {
 			port = p;
 			break;
 		}
@@ -492,6 +497,11 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 	args[n++] = "sv_port";
 	snprintf(portstr, sizeof(portstr), "%d", port);
 	args[n++] = portstr;
+	/* its own next-free-port search passes over this one too */
+	snprintf(lobbyportstr, sizeof(lobbyportstr), "%d", lobbyport);
+	args[n++] = "+set";
+	args[n++] = "lobby_port";
+	args[n++] = lobbyportstr;
 	args[n++] = "+exec";
 	args[n++] = "lobby_dedicated.cfg";
 	args[n] = NULL;
