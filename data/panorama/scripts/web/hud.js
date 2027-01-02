@@ -365,6 +365,12 @@ var StilettoHud = (function ()
 				HudState.resource = Math.max(0, Math.min(resMax, resVal));
 				HudState.resourceAtMax = HudState.resource >= resMax - 0.0001;
 				HudState.resourceCount = HudState.resourceAtMax ? 1 : 0;
+				// Drive: the charges left for the set (200 units each), no MAX
+				if (isDrive)
+				{
+					HudState.resourceCount = Math.floor((HudState.resource + 0.0001) / 200);
+					HudState.resourceAtMax = false;
+				}
 			}
 		}
 
@@ -387,6 +393,11 @@ var StilettoHud = (function ()
 		}
 	}
 
+	// the old Drive Gauge texture: segment ends (its notches) in texture px,
+	// and the width it is drawn at (hud.css .drive-gauge)
+	var DRIVE_EDGES = [0, 182, 310, 417, 526, 674];
+	var DRIVE_W = 404;
+
 	// --- art: the page's own image pack (assets-data.js), as the canvas drew it ---
 
 	// the file each pack entry was made from, if the pack is missing
@@ -395,7 +406,8 @@ var StilettoHud = (function ()
 		hpDead: 'hp_dead_vector.svg', exIndicator: 'ex_indicator.svg', abilityPip: 'abilitypip1.png',
 		abilityChargesGeneric: 'abilityChargesGeneric.svg',
 		union: 'union.svg', gaugeEmpty: 'gauge-empty.svg', gaugeFull: 'gauge-full.svg',
-		circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg'
+		circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg',
+		driveGauge: 'drive_gauge.png'
 	};
 
 	function loadArt(panel)
@@ -639,9 +651,12 @@ var StilettoHud = (function ()
 		}
 
 		// the boss's gauge: the EX plate becomes the chosen Install's name
-		setClass(el.Hud, 'resRage', 'res-rage', s.resourceType === 'rage');
+		setClass(el.Hud, 'resRage', 'res-rage', s.resourceType === 'rage' || s.resourceType === 'drive');
+		setClass(el.Hud, 'resDrive', 'res-drive', s.resourceType === 'drive');
 		if (s.resourceType === 'rage')
 			setText('RageLabel', s.bossInstallMode === 1 ? 'VANISH' : 'RAGE');
+		else if (s.resourceType === 'drive')
+			setText('RageLabel', 'DRIVE');
 
 		var speedStr = String(Math.min(Math.max(0, Math.floor(s.speed)), 999));
 		while (speedStr.length < 3)
@@ -742,6 +757,23 @@ var StilettoHud = (function ()
 			shown.gaugeFillW = fillW;
 			el.GaugeFillClip.style.width = fillW;
 		}
+		// Drive: the old gauge's five segments, the thick end emptying first
+		// so the last charge is at the tip (sokky); DRIVE_EDGES are its
+		// notches in the 674 px texture. The clip starts at the first full
+		// segment and the art inside it moves back left by as much.
+		if (s.resourceType === 'drive')
+		{
+			var charges = Math.max(0, Math.min(5, s.resourceCount));
+			var driveCut = DRIVE_W * DRIVE_EDGES[5 - charges] / 674;
+			var driveKey = driveCut.toFixed(1);
+			if (shown.driveCut !== driveKey)
+			{
+				shown.driveCut = driveKey;
+				el.DriveFillClip.style.transform = 'translate3d( ' + driveKey + 'px, 0px, 0px )';
+				el.DriveFillClip.style.width = (DRIVE_W - driveCut).toFixed(1) + 'px';
+				el.DriveFillArt.style.transform = 'translate3d( -' + driveKey + 'px, 0px, 0px )';
+			}
+		}
 		setText('ExCount', String(s.resourceCount));
 		setClass(hud, 'driveMax', 'drive-max', !!s.resourceAtMax);
 
@@ -777,7 +809,7 @@ var StilettoHud = (function ()
 	function init()
 	{
 		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer',
-			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'DriveFillClip', 'DriveFillArt', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall',
 			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
