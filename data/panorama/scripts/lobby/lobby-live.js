@@ -106,6 +106,9 @@ var LobbyLive = ( function ()
 	var image = make( "Panel", block, "lk-ph ll-image " + look.image );
 	label( image, "lk-ph-text", "NO PREVIEW" );
 	var imageArt = make( "Panel", image, "ll-image-art" );
+	// shade and name as on the pause menu's Host Menu
+	make( "Panel", image, "ll-image-shade" );
+	var imageName = label( image, "ll-image-name", "" );
 	var titleEl = label( block, look.title, "" );
 	var infoEl = make( "Button", block, "ll-info " + look.info, { hit: true } );
 	label( infoEl, "", "" );
@@ -1101,6 +1104,7 @@ var LobbyLive = ( function ()
 		infoEl.GetChild( 0 ).text = infoText();
 		if ( s.map )
 			mapArt( imageArt, s.map );
+		setText( imageName, s.map ? s.mapName : "" );
 		page.SetHasClass( "member", s.active && !s.host );
 		page.SetHasClass( "no-lobby", !s.active );
 		ROWS.forEach( function ( r, i )

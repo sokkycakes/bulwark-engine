@@ -177,6 +177,23 @@
 	background-position: 50% 50%;
 	background-repeat: no-repeat;
 }
+/* the Host Menu's picture header (pause-menu.css .pm-fly-shade, .pm-fly-mapname) */
+.ll-image-shade {
+	width: 100%;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #0000003d ), color-stop( 0.0632, #0000003d ), color-stop( 0.3516, #6666663d ), to( #6666663d ) );
+}
+.ll-image-name {
+	width: 406px;
+	margin-left: 14px;
+	vertical-align: bottom;
+	font-family: var(--lk-head);
+	font-size: 48px;
+	letter-spacing: -2px;
+	white-space: nowrap;
+	text-overflow: shrink;
+	color: #efefef91;
+}
 
 /* outside a lobby (a guest being asked for the password) only the question shows */
 .no-lobby .rc-block, .no-lobby .lk-slide, .no-lobby .ll-chat, .no-lobby .lk-hints {
