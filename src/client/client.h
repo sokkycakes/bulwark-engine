@@ -98,6 +98,7 @@ typedef struct {
 	/* from svc_serverdata */
 	int spawncount;
 	float tickrate;
+	float timescale; /* the server's sv_timescale, from serverinfo */
 	int maxclients;
 	int playerslot;
 	int playerent;

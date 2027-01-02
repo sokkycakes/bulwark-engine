@@ -748,7 +748,8 @@ enum {
 	VF_DRAWWORLD, VF_DRAWENGINESBAR, VF_DRAWCROSSHAIR, VF_MINDIST = 23, VF_MAXDIST = 24,
 	VF_CL_VIEWANGLES = 33, VF_CL_VIEWANGLES_X, VF_CL_VIEWANGLES_Y, VF_CL_VIEWANGLES_Z,
 	VF_SKYROOM_CAMERA = 222, VF_PERSPECTIVE = 200, VF_ACTIVESEAT = 202, VF_AFOV = 203, VF_SCREENVSIZE = 204, VF_SCREENPSIZE = 205,
-	VF_VIEWENTITY = 206
+	VF_VIEWENTITY = 206,
+	VF_DIM = 400 /* Bulwark: darken the scene except RF_NODIM entities and view models */
 };
 
 static void r_clearscene(qcvm_t *vm) { R_ClearScene(); }
@@ -801,6 +802,7 @@ static void r_setproperty(qcvm_t *vm)
 	case VF_PERSPECTIVE: r_scene.perspective = f != 0; break;
 	case VF_ACTIVESEAT: CSQC_SetActiveSeat((int)f); break;
 	case VF_VIEWENTITY: r_scene.viewentity = (int)f; break;
+	case VF_DIM: r_scene.dim = BW_CLAMP(f, 0, 1); break;
 	case VF_SKYROOM_CAMERA: memcpy(r_scene.skyroom_origin, v, sizeof(float) * 3), r_scene.skyroom = true; break;
 	default: break;
 	}
@@ -850,6 +852,7 @@ static void r_getproperty(qcvm_t *vm)
 	case VF_SCREENVSIZE: v[0] = (float)r_vwidth, v[1] = (float)r_vheight; break;
 	case VF_SCREENPSIZE: v[0] = (float)r_pwidth, v[1] = (float)r_pheight; break;
 	case VF_VIEWENTITY: v[0] = (float)r_scene.viewentity; break;
+	case VF_DIM: v[0] = r_scene.dim; break;
 	default: break;
 	}
 	QC_ReturnVector(vm, v);
