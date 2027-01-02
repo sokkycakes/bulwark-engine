@@ -74,6 +74,23 @@
 				<Label id="LockLabel" text="LOCK IN" hittest="false" />
 			</Button>
 			<Panel id="HeroGrid" class="v2-strip" />
+
+			<!-- after LOCK IN: the Groove Type for this hero, then it locks
+			     (cl_setflow.c flow:groove, then flow:lock) -->
+			<Panel id="GroovePick" class="v2-groove hidden">
+				<Label class="v2-groove-head" text="GROOVE TYPE" hittest="false" />
+				<Button id="GrooveEX" class="v2-groove-card" onactivate="SetFlow.Groove(0)" onmouseover="SetFlow.GrooveHover(0)">
+					<Label class="v2-groove-name" text="EX" hittest="false" />
+					<Label class="v2-groove-text" text="Fills up as you fight. A full bar pays for one EX move." hittest="false" />
+				</Button>
+				<Button id="GrooveDrive" class="v2-groove-card" onactivate="SetFlow.Groove(1)" onmouseover="SetFlow.GrooveHover(1)">
+					<Label class="v2-groove-name" text="DRIVE" hittest="false" />
+					<Label id="GrooveDriveText" class="v2-groove-text" text="5 charges for the whole set, with no refill. Each EX move costs one." hittest="false" />
+				</Button>
+				<Button id="GrooveBack" class="v2-groove-back" onactivate="SetFlow.GrooveBack()">
+					<Label text="BACK" hittest="false" />
+				</Button>
+			</Panel>
 		</Panel>
 
 		<!-- the reveal: both heroes -->
@@ -86,11 +103,13 @@
 				<Panel class="reveal-side reveal-left" hittest="false">
 					<Label id="RevealHero1" class="reveal-hero" text="" hittest="false" />
 					<Label id="RevealName1" class="reveal-name" text="" hittest="false" />
+					<Label id="RevealGroove1" class="reveal-groove" text="" hittest="false" />
 				</Panel>
 				<Label class="reveal-vs" text="VS" hittest="false" />
 				<Panel class="reveal-side reveal-right" hittest="false">
 					<Label id="RevealHero2" class="reveal-hero" text="" hittest="false" />
 					<Label id="RevealName2" class="reveal-name" text="" hittest="false" />
+					<Label id="RevealGroove2" class="reveal-groove" text="" hittest="false" />
 				</Panel>
 			</Panel>
 			<Label id="RevealGame" class="reveal-game" text="" hittest="false" />

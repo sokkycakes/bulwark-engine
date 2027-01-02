@@ -698,6 +698,8 @@ Label
 }
 /* Hidden while using a single gauge (kept in DOM for future multi-stock gauges) */
 .ex-count.is-hidden { visibility: collapse; }
+/* Drive: the count is the charges left for the set */
+.res-drive .ex-count.is-hidden { visibility: visible; }
 .ex-max
 {
 	x: 407px;

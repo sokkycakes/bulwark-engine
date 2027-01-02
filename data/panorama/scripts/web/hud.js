@@ -365,6 +365,12 @@ var StilettoHud = (function ()
 				HudState.resource = Math.max(0, Math.min(resMax, resVal));
 				HudState.resourceAtMax = HudState.resource >= resMax - 0.0001;
 				HudState.resourceCount = HudState.resourceAtMax ? 1 : 0;
+				// Drive: the charges left for the set (200 units each), no MAX
+				if (isDrive)
+				{
+					HudState.resourceCount = Math.floor((HudState.resource + 0.0001) / 200);
+					HudState.resourceAtMax = false;
+				}
 			}
 		}
 
@@ -639,9 +645,12 @@ var StilettoHud = (function ()
 		}
 
 		// the boss's gauge: the EX plate becomes the chosen Install's name
-		setClass(el.Hud, 'resRage', 'res-rage', s.resourceType === 'rage');
+		setClass(el.Hud, 'resRage', 'res-rage', s.resourceType === 'rage' || s.resourceType === 'drive');
+		setClass(el.Hud, 'resDrive', 'res-drive', s.resourceType === 'drive');
 		if (s.resourceType === 'rage')
 			setText('RageLabel', s.bossInstallMode === 1 ? 'VANISH' : 'RAGE');
+		else if (s.resourceType === 'drive')
+			setText('RageLabel', 'DRIVE');
 
 		var speedStr = String(Math.min(Math.max(0, Math.floor(s.speed)), 999));
 		while (speedStr.length < 3)

@@ -32,7 +32,8 @@ static cvar_t *set_after, *setflow_enabled, *setflow_training_map, *setflow_layo
 static const char *const arena_keys[] = {
 	"arena_state", "arena_set", "arena_set_serial", "arena_set_closed", "arena_set_log", "arena_set_left",
 	"arena_deadline", "arena_lock", "arena_vote", "arena_ents", "arena_hero1", "arena_hero2", "arena_heroes",
-	"arena_name1", "arena_name2", "arena_score1", "arena_score2", "arena_round", "arena_result", "arena_winner"};
+	"arena_name1", "arena_name2", "arena_score1", "arena_score2", "arena_round", "arena_result", "arena_winner",
+	"arena_groove1", "arena_groove2"};
 #define NKEYS (sizeof(arena_keys) / sizeof(arena_keys[0]))
 
 static struct {
@@ -550,6 +551,12 @@ static void q_getflow(strbuf_t *out)
 	}
 	SB_AppendStr(out, ",\"myhero\":");
 	json_str(out, my_hero[0] ? my_hero : sf.my_hero);
+	/* this player's Groove Type (EX or Drive), "" before the first pick */
+	char my_groove[16] = "";
+	if (in_game() && cl.playerslot >= 0)
+		CL_PlayerKey(cl.playerslot, "*groove", my_groove, sizeof(my_groove));
+	SB_AppendStr(out, ",\"mygroove\":");
+	json_str(out, my_groove);
 	SB_AppendStr(out, ",\"arena\":{");
 	for (size_t i = 0; i < NKEYS; i++) {
 		char v[256];
@@ -661,6 +668,13 @@ static void q_flow(const char *a, strbuf_t *out)
 			if (!strcmp(verb, "lock"))
 				Cbuf_AddText("cmd lockhero\n");
 		}
+	} else if (!strcmp(verb, "groove")) {
+		/* the Groove Type, picked after the hero and sent just before the
+		 * lock (the server refuses it once the hero is locked) */
+		if (!sf.set_game || (strcmp(arg, "ex") && strcmp(arg, "drive")))
+			ok = false;
+		else
+			Cbuf_AddText(va("cmd groove_type %s\n", arg));
 	} else if (!strcmp(verb, "rematch") || !strcmp(verb, "rematch_hero") || !strcmp(verb, "leave")) {
 		if (!sf.set_game)
 			ok = false;

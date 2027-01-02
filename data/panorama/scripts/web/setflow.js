@@ -46,6 +46,13 @@ var SetFlow = ( function ()
 	var heroIds = [];
 	var cursor = 0;        // hero grid cursor
 	var picked = "";       // hero this player picked this select
+	// after LOCK IN the Groove Type is asked for (setflow-v2.xml #GroovePick):
+	// EX or Drive, then the hero locks. The layout without it locks at once.
+	var GROOVES = [ "ex", "drive" ];
+	var GROOVE_NAMES = { ex: "EX", drive: "Drive" };
+	var HAS_GROOVE = !!$( "#GroovePick" );
+	var grooveStep = false;
+	var grooveCursor = 0;
 	var gridKey = "";
 	var voteCursor = 0;
 	var names = [ "", "" ];
@@ -232,14 +239,59 @@ var SetFlow = ( function ()
 		render();
 	}
 
-	// locks the picked hero (a click on its tile, or Enter / pad A on the
-	// highlighted tile, which picks it first), never the hovered one
+	// LOCK IN on the picked hero (a click on its tile, or Enter / pad A on
+	// the highlighted tile, which picks it first), never the hovered one:
+	// first the Groove Type, then the lock
 	function lock()
 	{
 		if ( !f || f.arena.state !== "SELECT" || myLock() || !picked )
 			return;
-		flow( "lock:" + picked );
+		if ( !HAS_GROOVE )
+		{
+			flow( "lock:" + picked );
+			sound( SND_OK );
+			return;
+		}
+		// the last pick is offered first (EX before any)
+		grooveCursor = Math.max( 0, GROOVES.indexOf( f.mygroove || "ex" ) );
+		grooveStep = true;
 		sound( SND_OK );
+		render();
+	}
+
+	function chooseGroove( i )
+	{
+		if ( !grooveStep || !f || f.arena.state !== "SELECT" || myLock() || !picked )
+			return;
+		grooveCursor = i;
+		flow( "groove:" + GROOVES[ i ] );
+		flow( "lock:" + picked );
+		grooveStep = false;
+		sound( SND_OK );
+		render();
+	}
+
+	function grooveBack()
+	{
+		if ( !grooveStep )
+			return;
+		grooveStep = false;
+		sound( SND_NAV );
+		render();
+	}
+
+	function paintGroove( canPick )
+	{
+		if ( !HAS_GROOVE )
+			return;
+		// the timer can run out, or the set move on, while it's open: the
+		// server then locks the hero with the last Groove Type (EX before any)
+		if ( !canPick )
+			grooveStep = false;
+		$( "#Select" ).SetHasClass( "groove-step", grooveStep );
+		show( "#GroovePick", grooveStep );
+		$( "#GrooveEX" ).SetHasClass( "is-cursor", grooveCursor === 0 );
+		$( "#GrooveDrive" ).SetHasClass( "is-cursor", grooveCursor === 1 );
 	}
 
 	function selectScreen( st )
@@ -256,6 +308,11 @@ var SetFlow = ( function ()
 			$( "#RevealHero2" ).text = heroName( f.arena.hero2 );
 			$( "#RevealName1" ).text = names[ 0 ];
 			$( "#RevealName2" ).text = names[ 1 ];
+			if ( $( "#RevealGroove1" ) )
+			{
+				$( "#RevealGroove1" ).text = GROOVE_NAMES[ f.arena.groove1 ] || "";
+				$( "#RevealGroove2" ).text = GROOVE_NAMES[ f.arena.groove2 ] || "";
+			}
 			$( "#RevealGame" ).text = "Game " + st.game + "  -  first to " + st.firstTo;
 			if ( V2 )
 				revealPics( f.arena.hero1, f.arena.hero2 );
@@ -287,6 +344,7 @@ var SetFlow = ( function ()
 		$( "#OppStatus" ).text = opps;
 		$( "#OppStatus" ).SetHasClass( "ready", !!locks[ opp ] );
 		paintGrid( !canPick, canPick );
+		paintGroove( canPick );
 	}
 
 	// --- between games ------------------------------------------------------------------
@@ -423,6 +481,7 @@ var SetFlow = ( function ()
 			if ( s === "SELECT" )
 			{
 				picked = f.myhero || "";
+				grooveStep = false;
 				var at = heroIds.indexOf( picked );
 				cursor = at >= 0 ? at : cursor;
 			}
@@ -463,7 +522,18 @@ var SetFlow = ( function ()
 		if ( !e || !e.down || !f )
 			return;
 		var k = e.key, s = f.arena.state;
-		if ( s === "SELECT" && !myLock() )
+		if ( s === "SELECT" && !myLock() && grooveStep )
+		{
+			if ( k === "ArrowRight" || k === "d" || k === "D" || k === "ArrowLeft" || k === "a" || k === "A" )
+			{
+				grooveCursor = 1 - grooveCursor;
+				sound( SND_NAV );
+				render();
+			}
+			else if ( k === "Enter" || k === " " ) chooseGroove( grooveCursor );
+			else if ( k === "Escape" || k === "Backspace" ) grooveBack();
+		}
+		else if ( s === "SELECT" && !myLock() )
 		{
 			var cols = V2 ? 0 : 4; // the v2 roster is one row
 			if ( k === "ArrowRight" || k === "d" || k === "D" ) moveCursor( cursor + 1 );
@@ -485,6 +555,9 @@ var SetFlow = ( function ()
 
 	return {
 		Lock: lock,
+		Groove: chooseGroove,
+		GrooveHover: function ( i ) { if ( grooveStep && grooveCursor !== i ) { grooveCursor = i; render(); } },
+		GrooveBack: grooveBack,
 		Vote: vote,
 		VoteHover: function ( i ) { voteCursor = i; render(); },
 		After: function ( a ) { flow( "after:" + a ); sound( SND_NAV ); }
