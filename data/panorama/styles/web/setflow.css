@@ -266,6 +266,7 @@
 }
 .lock-btn Label { font-size: 36px; }
 .select.is-locked .lock-btn { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
+.select.no-pick .lock-btn { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
 
 .opp-row
 {
