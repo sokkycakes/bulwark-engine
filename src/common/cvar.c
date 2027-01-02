@@ -1,6 +1,7 @@
 /* Bulwark engine - console variables. ISC licence, see LICENSE. */
 #include "cvar.h"
 #include "cmd.h"
+#include "fs.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -347,4 +348,20 @@ int Cvar_Restriction(const char *name)
 {
 	cvar_t *v = Cvar_Find(name);
 	return v ? v->restriction : -1;
+}
+
+const char *Cvar_PlayerName(void)
+{
+	static char out[64];
+	const char *name = Cvar_String("name");
+	if (!*name)
+		name = "player";
+	/* the game running twice from one folder has one name for two players:
+	 * the others are its guests, "name (1)", as split screen's are. The
+	 * name is clipped so the services' limit can't take the number off. */
+	if (FS_Instance() > 1)
+		snprintf(out, sizeof(out), "%.24s (%d)", name, FS_Instance() - 1);
+	else
+		Str_Copy(out, name, sizeof(out));
+	return out;
 }

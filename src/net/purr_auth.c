@@ -57,7 +57,7 @@ static bool read_lines(const char *name, char *a, size_t as, char *b, size_t bs,
                        size_t ds)
 {
 	char path[1024];
-	if (!FS_WritePath(name, path, sizeof(path)))
+	if (!FS_InstancePath(name, path, sizeof(path)))
 		return false;
 	FILE *f = fopen(path, "r");
 	if (!f)
@@ -78,7 +78,7 @@ static bool read_lines(const char *name, char *a, size_t as, char *b, size_t bs,
 static void write_text(const char *name, const char *text)
 {
 	char path[1024];
-	if (!FS_WritePath(name, path, sizeof(path)))
+	if (!FS_InstancePath(name, path, sizeof(path)))
 		return;
 	FS_CreatePath(path);
 	FILE *f = fopen(path, "w");

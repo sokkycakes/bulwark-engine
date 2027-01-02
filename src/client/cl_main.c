@@ -170,7 +170,7 @@ static void build_userinfo(char *out, size_t size)
 	out[0] = 0;
 	for (cvar_t *v = Cvar_First(); v; v = v->next)
 		if (v->flags & CVAR_USERINFO)
-			info_set(out, size, v->name, v->string);
+			info_set(out, size, v->name, strcmp(v->name, "name") ? v->string : Cvar_PlayerName());
 }
 
 /* a split screen seat's userinfo: the first player's settings, its own name,
@@ -1103,9 +1103,10 @@ static void check_userinfo(void)
 		if (!(v->flags & CVAR_USERINFO))
 			continue;
 		info_get(sent_userinfo, v->name, old, sizeof(old));
-		if (strcmp(old, v->string)) {
+		const char *value = strcmp(v->name, "name") ? v->string : Cvar_PlayerName();
+		if (strcmp(old, value)) {
 			char cmd[1200];
-			snprintf(cmd, sizeof(cmd), "setinfo \"%s\" \"%s\"", v->name, v->string);
+			snprintf(cmd, sizeof(cmd), "setinfo \"%s\" \"%s\"", v->name, value);
 			CL_SendStringCmd(cmd);
 			/* split screen guests use the first player's settings, so a
 			 * change reaches them too (a HUD's phud key, rate, colours),

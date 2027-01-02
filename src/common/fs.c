@@ -15,6 +15,10 @@
 #include <ctype.h>
 #include <errno.h>
 #include <unistd.h>
+#if defined(__linux__) || defined(__APPLE__)
+#include <fcntl.h>
+#include <sys/file.h>
+#endif
 
 #define FS_MAX_PATHS 16
 
@@ -783,6 +787,61 @@ bool FS_WritePath(const char *path, char *out, size_t outsize)
 	if (fs_userdir[0])
 		return user_path(fs_numgamedirs - 1, path, out, outsize);
 	return os_path(fs_numgamedirs - 1, path, out, outsize);
+}
+
+static int fs_instance = 1;
+
+/* Holds ospath for as long as this process lives. 1 held, 0 another process
+ * has it, -1 can't tell (a read-only folder, or a platform without locks). */
+static int hold_file(const char *ospath)
+{
+#if defined(_WIN32) && !defined(BW_XBOX)
+	return bww_hold_file(ospath);
+#elif defined(__linux__) || defined(__APPLE__)
+	int fd = open(ospath, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return -1;
+	if (!flock(fd, LOCK_EX | LOCK_NB))
+		return 1;
+	int held = errno == EWOULDBLOCK;
+	close(fd);
+	return held ? 0 : -1;
+#else
+	(void)ospath;
+	return -1;
+#endif
+}
+
+int FS_Instance(void) { return fs_instance; }
+
+void FS_ClaimInstance(void)
+{
+	for (int i = 1; i <= 16; i++) {
+		char name[32], path[1024];
+		snprintf(name, sizeof(name), "running-%d.lock", i);
+		if (!FS_WritePath(name, path, sizeof(path)))
+			return;
+		FS_CreatePath(path);
+		int r = hold_file(path);
+		if (r < 0)
+			return;
+		if (r > 0) {
+			fs_instance = i;
+			if (i > 1)
+				Con_Printf("copy %d of the game in this folder: it has its own online login\n", i);
+			return;
+		}
+	}
+}
+
+bool FS_InstancePath(const char *path, char *out, size_t outsize)
+{
+	char name[512];
+	const char *dot = strrchr(path, '.');
+	if (fs_instance == 1 || !dot)
+		return FS_WritePath(path, out, outsize);
+	snprintf(name, sizeof(name), "%.*s-%d%s", (int)(dot - path), path, fs_instance, dot);
+	return FS_WritePath(name, out, outsize);
 }
 
 bool FS_CreatePath(const char *ospath)

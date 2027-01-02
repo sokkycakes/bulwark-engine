@@ -52,6 +52,14 @@ int FS_WhichGameDir(const char *path);
 /* full OS path for writing path inside the writable game directory; false if
  * the name is unsafe (absolute, contains "..", etc) */
 bool FS_WritePath(const char *path, char *out, size_t outsize);
+/* Takes this copy of the game's number among those running from the same
+ * folder: 1, unless others are running already. The client calls it once. */
+void FS_ClaimInstance(void);
+/* which copy this is, counted from 1 */
+int FS_Instance(void);
+/* FS_WritePath for a file each running copy needs its own of, such as an
+ * online login: copy 2's "a.txt" is "a-2.txt". */
+bool FS_InstancePath(const char *path, char *out, size_t outsize);
 bool FS_CreatePath(const char *ospath);
 
 /* calls fn for each distinct file matching the wildcard pattern (for example every .bsp under maps/) */
