@@ -31,6 +31,7 @@ var StilettoHud = (function ()
 		abilityCooldown: 0,
 		abilityStored: 0,
 		reloadSeconds: 0,
+		knifeCooldown: 0,       // Vagrant's shared knife cooldown, seconds left
 		speed: 0,
 		cooldowns: [],
 		// arena state (app.js HudState): Duel warmup, the countdown, the
@@ -57,8 +58,21 @@ var StilettoHud = (function ()
 		freezeTag: false,
 		frozen: false,
 		thawPercent: 0,
-		freezeSuddenDeath: false
+		freezeSuddenDeath: false,
+		// the objective header: the game mode, whether it runs a clock, and
+		// each side's competitors for the 2v2 group (lead first)
+		mode: '',
+		hasTimer: true,
+		teams: [[], []]
 	};
+
+	// which objective header group a mode shows (Figma objectiveHudv3); a
+	// mode not listed shows only the clock, and nothing without a time limit
+	var HEADER_LAYOUTS = { duel: '1v1', freezetag: '2v2' };
+
+	// what the cluster's ammo slot shows per hero; anyone not listed counts
+	// the rounds in the clip (Figma ammoCounter)
+	var AMMO_MODES = { archstiletto: 'none', archstiletto_boss: 'none', juliet: 'charge', vagrant: 'cooldown' };
 	HudState.playerOne.gaugeValue = 0; HudState.playerOne.gaugeMax = 100; HudState.playerOne.health = 4; HudState.playerOne.healthMax = 4;
 	HudState.playerTwo.gaugeValue = 0; HudState.playerTwo.gaugeMax = 100; HudState.playerTwo.health = 4; HudState.playerTwo.healthMax = 4;
 
@@ -279,6 +293,33 @@ var StilettoHud = (function ()
 				targets[p].health = Math.max(0, Math.min(targets[p].healthMax, Number(source.health) || 0));
 			}
 		}
+		if (arena && typeof arena.mode === 'string')
+			HudState.mode = arena.mode.toLowerCase();
+		if (arena && typeof arena.hasTimer === 'boolean')
+			HudState.hasTimer = arena.hasTimer;
+		var teams = arena && arena.hudTeams;
+		if (teams && teams.length === 2)
+		{
+			for (var tside = 0; tside < 2; tside++)
+			{
+				var list = teams[tside] || [];
+				var dest = [];
+				for (var tm = 0; tm < list.length && tm < 2; tm++)
+				{
+					var src = list[tm] || {};
+					var gMax = Math.max(1, Number(src.gaugeMax) || 1);
+					var hMax = Math.max(1, Number(src.healthMax) || 1);
+					dest.push({
+						name: src.name != null ? String(src.name) : '',
+						gaugeMax: gMax,
+						gaugeValue: Math.max(0, Math.min(gMax, Number(src.gaugeValue) || 0)),
+						healthMax: hMax,
+						health: Math.max(0, Math.min(hMax, Number(src.health) || 0))
+					});
+				}
+				HudState.teams[tside] = dest;
+			}
+		}
 		HudState.freezeTag = !!(arena && arena.active && arena.mode === 'freezetag');
 		HudState.frozen = !!(HudState.freezeTag && arena.local && arena.local.frozen);
 		HudState.thawPercent = HudState.freezeTag && arena.local ? Math.max(0, Math.min(100, Number(arena.local.thawPercent) || 0)) : 0;
@@ -335,6 +376,7 @@ var StilettoHud = (function ()
 		if (reserve >= 0) HudState.ammoMax = Math.round(reserve);
 
 		HudState.reloadSeconds = Math.max(0, cvarNum('webcore_hud_reload', HudState.reloadSeconds));
+		HudState.knifeCooldown = Math.max(0, cvarNum('webcore_hud_knife_cooldown', 0));
 
 		HudState.cooldowns = [];
 		for (var i = 0; i < 3; i++)
@@ -442,16 +484,21 @@ var StilettoHud = (function ()
 		countdownPose[1] = sampleCurve(clip.y, frame) / motion.referenceScale[1];
 	}
 
-	// the header's per-player HP mark (app.js drawMatchHeader hpMarks)
+	// one header slot: name, HP heart, warning glow and EX capsule. side is
+	// the slot's id suffix (Left, Right, L1, L2, R1, R2); a missing player
+	// hides the slot
 	function renderMark(side, player)
 	{
+		setClass(el['Slot' + side], 'slotEmpty' + side, 'is-empty', !player);
+		if (!player)
+			return;
+		setText('Name' + side, String(player.name));
 		var hp = Math.round(Number(player.health));
 		var hpMax = Math.max(1, Math.round(Number(player.healthMax)));
 		var panel = el['Mark' + side];
 		setClass(panel, 'mark' + side + 'Dead', 'mk-dead', hp <= 0);
 		setClass(panel, 'mark' + side + 'Low', 'mk-low', hp === 1);
 		setClass(panel, 'mark' + side + 'Full', 'mk-full', hp > 1);
-		setClass(panel, 'mark' + side + 'Blue', 'mk-blue', hp > 1 && hp >= hpMax);
 		var pulse = hp === 1 ? hpLowPulseBucket : 0;
 		for (var pb = 1; pb <= 4; pb++)
 			setClass(panel, 'mark' + side + 'Pulse' + pb, 'mk-pulse-' + pb, pulse === pb);
@@ -469,8 +516,8 @@ var StilettoHud = (function ()
 		setWarn(el['MarkWarn' + side], 'markWarn' + side, hp === 1 ? warnSteady : 0);
 	}
 
-	// inner width of the EX capsule (92.4 px less its 2.37 px border)
-	var EX_CAP_INNER = 87.66;
+	// inner width of the EX capsule (130.4 px less its 2.37 px border)
+	var EX_CAP_INNER = 125.66;
 
 	// from this many stacks a won grab kills (pmove.h ARCHGRAB_KILL_STACKS)
 	var GRAB_KILL_STACKS = 3;
@@ -545,8 +592,23 @@ var StilettoHud = (function ()
 		setClass(el.Hud, 'duelWarmup', 'duel-warmup', !s.archstiletto && s.duelWarmup);
 		if (s.archstiletto)
 			renderBoss(s);
-		renderMark('Left', s.playerOne);
-		renderMark('Right', s.playerTwo);
+		// the objective header: which group, or only the clock, or nothing
+		var layout = HEADER_LAYOUTS[s.mode] || (s.hasTimer ? 'timer' : '');
+		setClass(el.Hud, 'hdr1v1', 'hdr-1v1', layout === '1v1');
+		setClass(el.Hud, 'hdr2v2', 'hdr-2v2', layout === '2v2');
+		setClass(el.Hud, 'hdrTimer', 'hdr-timer', layout === 'timer');
+		if (layout === '1v1')
+		{
+			renderMark('Left', s.playerOne);
+			renderMark('Right', s.playerTwo);
+		}
+		else if (layout === '2v2')
+		{
+			renderMark('L1', s.teams[0][0]);
+			renderMark('L2', s.teams[0][1]);
+			renderMark('R1', s.teams[1][0]);
+			renderMark('R2', s.teams[1][1]);
+		}
 
 		// the countdown number and the countdown-only lane (spectators)
 		setClass(el.Hud, 'countdownOn', 'countdown-on', s.countdown > 0);
@@ -588,10 +650,6 @@ var StilettoHud = (function ()
 
 		var t = isNaN(s.matchTimeSeconds) ? 0 : s.matchTimeSeconds;
 		setText('Timer', pad2(Math.floor(t / 60)) + ':' + pad2(t % 60));
-		setText('ScoreLeft', String(s.playerOne.score));
-		setText('ScoreRight', String(s.playerTwo.score));
-		setText('NameLeft', String(s.playerOne.name));
-		setText('NameRight', String(s.playerTwo.name));
 
 		// health icon: state art, damage shake, red flash, blue at full health
 		var hud = el.Hud;
@@ -612,21 +670,46 @@ var StilettoHud = (function ()
 			el.HpBox.style.transform = shake;
 		}
 
-		var hideAmmo = s.hero === 'archstiletto' || s.hero === 'archstiletto_boss' || s.hero === 'juliet';
-		setClass(hud, 'hideAmmo', 'hide-ammo', hideAmmo);
+		// the ammo slot by hero: Archstiletto has no gun, Juliet's charge
+		// fills the circle like a pie, Vagrant's circle greys out while his
+		// knife is on cooldown, every other hero counts the rounds in the clip
+		var ammoMode = AMMO_MODES[s.hero] || 'count';
+		var hideAmmo = ammoMode === 'none';
+		setClass(hud, 'ammoNone', 'ammo-none', ammoMode === 'none');
+		setClass(hud, 'ammoCount', 'ammo-count', ammoMode === 'count');
+		setClass(hud, 'ammoCharge', 'ammo-charge', ammoMode === 'charge');
+		setClass(hud, 'ammoCooldown', 'ammo-cooldown', ammoMode === 'cooldown');
 		setClass(hud, 'heroCollier', 'hero-collier', s.hero === 'collier');
 		setClass(hud, 'heroJuliet', 'hero-juliet', s.hero === 'juliet');
 
-		setClass(hud, 'ammoCount', 'ammo-count', cvarNum('hud_ammoCount', 0) > 0);
 		var now = Date.now();
-		var ammoOut = !hideAmmo && (Math.round(s.ammoCurrent) <= 0 || s.reloadSeconds > 0);
+		var ammoOut = false;
+		var pieFrac = 1;
+		var reloadLeft = s.reloadSeconds;
+		if (ammoMode === 'count')
+			ammoOut = Math.round(s.ammoCurrent) <= 0 || s.reloadSeconds > 0;
+		else if (ammoMode === 'charge')
+			pieFrac = Math.max(0, Math.min(1, s.ammoCurrent / 100));  // charge %
+		else if (ammoMode === 'cooldown')
+		{
+			ammoOut = s.knifeCooldown > 0;
+			reloadLeft = s.knifeCooldown;
+		}
 		setClass(el.AmmoGlyph, 'ammoEmpty', 'is-empty', ammoOut);
+		// the pie: radial() hides the wedge clockwise from its start angle
+		var pieClip = pieFrac >= 0.999 ? 'none'
+			: 'radial( 50% 50%, ' + (360 * pieFrac).toFixed(1) + 'deg, ' + (360 * (1 - pieFrac)).toFixed(1) + 'deg )';
+		if (shown.pieClip !== pieClip)
+		{
+			shown.pieClip = pieClip;
+			el.AmmoPie.style.clip = pieClip;
+		}
 		watchAttempt('ammo', '+attack', ammoOut, now);
 		setWarn(el.AmmoWarn, 'ammoWarn', hideAmmo ? 0 : flashLevel('ammo', now));
 		setWarn(el.HpWarn, 'hpWarn', state === 'low' ? warnSteady : 0);
 
-		setText('Clip', Math.round(s.ammoCurrent) + '|');
-		setText('Reserve', String(Math.round(s.ammoMax)));
+		setText('Clip', String(Math.round(s.ammoCurrent)));
+		setText('Reserve', String(Math.max(0, Math.round(s.ammoMax))));
 		var pipCount = Math.min(s.abilityCharges, s.abilityChargeMax);
 		for (var i = 0; i < 3; i++)
 			setClass(el['Pip' + i], 'pip' + i, 'on', i < pipCount);
@@ -646,9 +729,10 @@ var StilettoHud = (function ()
 			setClass(el.JulietStored, 'julEmpty', 'is-empty', julietPct <= 0);
 		}
 
-		setClass(hud, 'reloading', 'reloading', s.reloadSeconds > 0);
-		if (s.reloadSeconds > 0)
-			setText('Reload', s.reloadSeconds.toFixed(1));
+		var showReload = !hideAmmo && ammoMode !== 'charge' && reloadLeft > 0;
+		setClass(hud, 'reloading', 'reloading', showReload);
+		if (showReload)
+			setText('Reload', reloadLeft.toFixed(1));
 
 		var gaugeFrac = Math.max(0, Math.min(1, s.resource / Math.max(1, s.resourceMax)));
 		setClass(el.GaugeFillClip, 'gaugeEmpty', 'is-empty', gaugeFrac <= 0.0001);
@@ -692,13 +776,18 @@ var StilettoHud = (function ()
 
 	function init()
 	{
-		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer', 'ScoreLeft', 'ScoreRight', 'NameLeft', 'NameRight',
-			'Clip', 'Reserve', 'Reload', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer',
+			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
-			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall', 'MarkLeft', 'MarkRight',
-			'ExCapLeft', 'ExCapRight', 'ExCapFillLeft', 'ExCapFillRight', 'MarkWarnLeft', 'MarkWarnRight',
+			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall',
 			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
 			'Grab0', 'Grab1', 'Grab2', 'Grab3', 'Grab4'].forEach(function (id) { el[id] = $('#' + id); });
+		// the objective header's player slots
+		['Left', 'Right', 'L1', 'L2', 'R1', 'R2'].forEach(function (side) {
+			['Slot', 'Name', 'Mark', 'MarkWarn', 'ExCap', 'ExCapFill'].forEach(function (part) {
+				el[part + side] = $('#' + part + side);
+			});
+		});
 
 		loadArt(el.Hud);
 

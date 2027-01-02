@@ -125,6 +125,17 @@ Each view gets a `Bulwark` object:
   has no name for (function keys, mouse buttons); `bind` is the name the
   `bind` command takes (`F1`, `MOUSE1`, `SHIFT`...), for key binding pages.
 
+A panel's `style` takes `backgroundColor`, `color`, `backgroundImage`,
+`backgroundPosition`, `backgroundSize`, `width`, `height`, `opacity`,
+`transform` and `clip` (`rect(...)` or `radial( cx cy, start, sweep )`,
+which hides the wedge swept clockwise from `start`; the Stiletto HUD's
+charge pie uses it). Anything else is set with classes.
+
+Besides Panorama's `text-shadow`, a label takes `text-stroke: <width>
+<color>` (also spelled `-webkit-text-stroke`): a solid outline `width` px
+out from the glyphs, drawn under them, the way a Figma text stroke looks.
+It is not inherited.
+
 A script may close its own view (asking for it through a command or the
 bridge): the view stops drawing and taking input at once and is freed at
 the start of the next frame.

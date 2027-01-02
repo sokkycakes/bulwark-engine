@@ -577,6 +577,10 @@ struct PanoramaComputedStyle
     // Panorama img-shadow: a drop shadow under an Image panel's texture, rendered
     // as an offset silhouette (texture alpha x shadow colour). Not inherited.
     PanoramaTextShadow img_shadow;
+    // text-stroke (as -webkit-text-stroke / a Figma text stroke): `<width>
+    // <color>`, a solid outline of the glyphs drawn behind them, `width` px
+    // out from every edge. Stored with the width in blur. Not inherited.
+    PanoramaTextShadow text_stroke;
     PanoramaTextOverflow text_overflow = PanoramaTextOverflow::Clip; // not inherited
     // CSS text-decoration line flags. Not inherited (WebCore decorations
     // propagate by painting across descendants, not by style inheritance;

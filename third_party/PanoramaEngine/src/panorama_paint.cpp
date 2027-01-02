@@ -3418,6 +3418,29 @@ private:
                 draw_run(s.text_shadow.offset_x, s.text_shadow.offset_y, shadow);
             }
         }
+        // text-stroke: full-strength copies of the glyphs on two rings (the
+        // stroke width and half of it) at 16 angles, under the fill, so the
+        // outline reads solid the way a Figma text stroke does.
+        if (s.text_stroke.present)
+        {
+            PanoramaColor stroke = s.text_stroke.color;
+            stroke.a = static_cast<std::uint8_t>(
+                std::clamp(static_cast<float>(stroke.a) * std::clamp(opacity, 0.0F, 1.0F), 0.0F, 255.0F) + 0.5F);
+            if (stroke.a != 0)
+            {
+                const float width = s.text_stroke.blur;
+                for (int ring = 0; ring < 2; ++ring)
+                {
+                    const float radius = ring == 0 ? width : width * 0.5F;
+                    const int taps = ring == 0 ? 16 : 8;
+                    for (int i = 0; i < taps; ++i)
+                    {
+                        const float angle = 6.2831853F * static_cast<float>(i) / static_cast<float>(taps);
+                        draw_run(radius * std::cos(angle), radius * std::sin(angle), stroke);
+                    }
+                }
+            }
+        }
         // Text-entry caret + selection (WebCore RenderText selection rects + caret).
         // Single-line only; offsets are byte positions into node.text (the field
         // value), measured with the same advances as the glyph run so the caret

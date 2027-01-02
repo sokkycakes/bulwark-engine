@@ -3582,6 +3582,27 @@ void apply_panorama_declaration(PanoramaComputedStyle& style, std::string_view p
         // team counter, reticle); it was previously dropped on the floor.
         style.text_shadow = parse_panorama_text_shadow(value);
     }
+    else if (prop == "text-stroke" || prop == "-webkit-text-stroke")
+    {
+        // `<width> <color>` in either order; the width lands in blur.
+        PanoramaTextShadow stroke;
+        const std::string text = trim(value);
+        if (!text.empty() && to_lower(text) != "none")
+        {
+            for (const std::string& token : split_css_value_tokens(text))
+            {
+                PanoramaColor token_color;
+                if (try_parse_color_token(token, token_color))
+                {
+                    stroke.color = token_color;
+                    continue;
+                }
+                stroke.blur = std::max(0.0F, parse_number(token));
+            }
+            stroke.present = stroke.blur > 0.0F && stroke.color.a != 0;
+        }
+        style.text_stroke = stroke;
+    }
     else if (prop == "img-shadow" || prop == "img-shadow-fast")
     {
         // Same value shape as text-shadow (`h v [blur] color`), applied to an
