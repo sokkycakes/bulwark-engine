@@ -303,19 +303,38 @@ static bool open_title(void)
 	return open_menu(webcore_menu_url->string, ROUTE_TITLE);
 }
 
+/* Duel (outside Parallel Play) picks heroes in the set view only: every
+ * duel is a set there, and until the set starts (the opponent or bot
+ * still joining) the old arena page would open over the map for a moment
+ * on the game's first team-menu request. Parallel Play has no set view,
+ * so it keeps the arena page as its picker. */
+static bool duel_uses_set_view(void)
+{
+	char mode[32], pp[8];
+	const char *m = CL_ServerKey("mode", mode, sizeof(mode));
+	const char *p = CL_ServerKey("parallel_play", pp, sizeof(pp));
+	return m && !Str_ICmp(m, "duel") && !(p && atoi(p) != 0);
+}
+
+/* the arena join page and Character Select (layout/web/ql-menu/arena-entry.xml,
+ * Stiletto's arena-entry.js); the older 640x480 selector is index.html?mode=arena */
+#define ARENA_URL "fte://data/web/ql-menu/arena-entry.html?mode=arena"
+
+bool WC_ArenaOpen(void) { return wc.menu && wc.route == ROUTE_ARENA && UI_IsOpen(wc.menu); }
+
 static void open_arena(const char *selector)
 {
 	static const char *const fallbacks[][2] = {
 	    {"team", "showTeamSelectionMenu"}, {"class", "showClassSelectionMenu"}, {"hero", "showHeroSelectionMenu"}};
 	const char *fallback = "showClassSelectionMenu";
 	/* a Live set seats its players and picks heroes in its own view */
-	if (SF_SetGame())
+	if (SF_SetGame() || duel_uses_set_view())
 		return;
 	for (size_t i = 0; i < BW_ARRAY_COUNT(fallbacks); i++)
 		if (!Str_ICmp(selector, fallbacks[i][0]))
 			fallback = fallbacks[i][1];
 	Str_Copy(wc.selector, selector, sizeof(wc.selector));
-	if (!in_game() || !open_menu("fte://data/web/ql-menu/index.html?mode=arena", ROUTE_ARENA))
+	if (!in_game() || !open_menu(ARENA_URL, ROUTE_ARENA))
 		Cbuf_AddText(va("%s vgui\n", fallback)); /* the game's own selector */
 }
 
@@ -544,7 +563,7 @@ void WC_Frame(void)
 	if (in_game() && (wc.route == ROUTE_TITLE || wc.route == ROUTE_LOBBY || wc.route == ROUTE_ONLINE))
 		close_menu();
 	/* the set view seats players and picks heroes: no arena menu over it */
-	if (wc.route == ROUTE_ARENA && SF_SetGame())
+	if (wc.route == ROUTE_ARENA && (SF_SetGame() || duel_uses_set_view()))
 		close_menu();
 	if (wc.page_pending[0] && cl.state == ca_disconnected && !CL_DemoPlaying() && menus_enabled()) {
 		char url[512];
@@ -1111,6 +1130,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_getclient(out);
 	else if (!strncmp(req, "arena_action:", 13))
 		q_arena_action(req + 13, out);
+	else if (!strncmp(req, "arena_preview:", 14))
+		SF_ArenaPreview(req + 14, out);
 	else if (!strncmp(req, "lobby_join:", 11))
 		q_lobby_join(req + 11, out);
 	else if (!strncmp(req, "sb_", 3) && CL_ServerBrowserQuery(req, out))

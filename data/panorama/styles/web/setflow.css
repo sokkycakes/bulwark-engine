@@ -266,6 +266,7 @@
 }
 .lock-btn Label { font-size: 36px; }
 .select.is-locked .lock-btn { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
+.select.no-pick .lock-btn { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
 
 .opp-row
 {
@@ -399,68 +400,43 @@
 	text-transform: uppercase;
 	color: #e0262b;
 }
-.vote-row
+/* the end-of-set menu: one column, fighting-game style */
+.vote-list
 {
-	x: 120px;
-	y: 520px;
-	width: 1200px;
-	height: 110px;
-	flow-children: right;
+	x: 50%;
+	margin-left: -380px;
+	y: 490px;
+	width: 760px;
+	height: 360px;
+	flow-children: down;
 }
 .vote
 {
-	width: 376px;
-	height: 100px;
-	margin-right: 36px;
+	width: 760px;
+	height: 60px;
+	margin-bottom: 10px;
 }
-.vote-2 { margin-right: 0px; }
-.vote.is-chosen { background-color: #e0262b; border: 3px solid #ffffff; }
-.vote.is-chosen Label { color: #ffffff; }
-.my-vote
+.vote .vote-name
 {
-	y: 660px;
-	width: 100%;
-	text-align: center;
-	font-size: 28px;
-	text-transform: uppercase;
+	horizontal-align: left;
+	margin-left: 28px;
+	font-size: 30px;
+}
+/* the opponent's pick: a red tag on that row */
+.vote .vote-theirs
+{
+	horizontal-align: right;
+	margin-right: 16px;
+	padding: 4px 10px 2px 10px;
+	background-color: #e0262b;
+	font-size: 18px;
+	letter-spacing: 0px;
 	color: #ffffff;
 }
-.opp-vote
-{
-	y: 710px;
-	width: 100%;
-	text-align: center;
-	font-size: 34px;
-	text-transform: uppercase;
-	color: #bfbfbf;
-}
-.opp-vote.yes { color: #e0262b; }
-.after-row
-{
-	x: 50%;
-	margin-left: -420px;
-	y: 820px;
-	width: 840px;
-	height: 60px;
-	flow-children: right;
-}
-.after-label
-{
-	vertical-align: center;
-	width: 220px;
-	font-family: "Trade Gothic Next LT Pro BdCn";
-	font-size: 22px;
-	color: #9d9d9d;
-}
-.chip
-{
-	width: 300px;
-	height: 56px;
-	margin-right: 16px;
-}
-.chip Label { font-size: 22px; }
-.chip.is-on { background-color: #8a0f12; border: 3px solid #e0262b; }
-.chip.is-on Label { color: #ffffff; }
+.vote.is-selected .vote-theirs, .vote:hover .vote-theirs { color: #ffffff; }
+.vote.is-chosen { background-color: #e0262b; border: 3px solid #ffffff; }
+.vote.is-chosen Label { color: #ffffff; }
+.vote.is-chosen .vote-theirs { background-color: #333333; }
 
 /* --- search ribbon ------------------------------------------------------------------ */
 

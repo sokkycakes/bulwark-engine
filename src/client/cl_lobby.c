@@ -2062,6 +2062,9 @@ bool Lobby_Return(void)
 	return true;
 }
 
+void Lobby_ForgetReturn(void) { back.valid = back.armed = false; }
+const char *Lobby_RoomCode(void) { return L.phase != LOBBY_IDLE ? L.roomcode : ""; }
+
 static void LobbyClose_f(int argc, const char **argv)
 {
 	/* Leave while the lobby's game is on its way to this client: it doesn't

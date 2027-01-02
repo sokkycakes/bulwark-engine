@@ -698,6 +698,35 @@ Label
 }
 /* Hidden while using a single gauge (kept in DOM for future multi-stock gauges) */
 .ex-count.is-hidden { visibility: collapse; }
+/* Drive: the old Drive Gauge art (674x351, DRIVE plate included) in place
+   of the bar, the plate and the label; the count is the charges left */
+.res-drive .ex-count.is-hidden { visibility: visible; }
+.res-drive .gauge, .res-drive .gauge-clip, .res-drive .rage-label, .res-drive .ex-plate { visibility: collapse; }
+.drive-gauge
+{
+	x: 0px;
+	y: 0px;
+	width: 404px;
+	height: 210px;
+}
+.drive-empty
+{
+	x: 63px;
+	y: 790px;
+	/* a texture's tint is a multiply (no saturation on images): darken it */
+	wash-color: #4a4a4a;
+	visibility: collapse;
+}
+.drive-clip
+{
+	x: 63px;
+	y: 790px;
+	width: 404px;
+	height: 210px;
+	overflow: clip;
+	visibility: collapse;
+}
+.res-drive .drive-empty, .res-drive .drive-clip { visibility: visible; }
 .ex-max
 {
 	x: 407px;

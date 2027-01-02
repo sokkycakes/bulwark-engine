@@ -251,9 +251,10 @@ as empty-string user cvars [INF]:
 | `get_cvar <name>` | same as `cvar:` | hud (fallback) |
 | `getstats` | JSON array | hud (fallback), webcore-test |
 | `gethud` | JSON object or `""` | hud |
-| `getarena` | JSON object | ql-menu (arena mode) |
+| `getarena` | JSON object | ql-menu (arena mode), ql-menu/arena-entry |
 | `binddown:<command>` | `1` while a key bound to `<command>` (e.g. `+attack`, `+hero_tool`) is held, else `0` | hud (Bulwark Panorama port: quick-info warning pulses) |
 | `arena_action:<action>` | JSON `{"ok":bool,...}` | ql-menu (arena mode) |
+| `arena_preview:<hero>` | JSON `{"ok":bool,"model":bool}`: the hero the engine draws into `$rt:heropreview` while the arena page is open (`""` for none) | ql-menu/arena-entry (Bulwark only; FTE drew the model through its own preview rectangle) |
 | `hostcache_refresh` | ignored (`ok` suggested) | title-menu, title-menu-v2 |
 | `gethostcache` | JSON array | title-menu, title-menu-v2 |
 | `lobby_join:<target>` | `ok` / anything else | title-menu, title-menu-v2 |

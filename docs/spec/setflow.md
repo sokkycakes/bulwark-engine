@@ -36,17 +36,14 @@ the glue to Bulwark Live live in the engine.
    games won and the game number.
 7. **Between games**: the game's result, then a 10 s select where only the
    loser may change hero (the counterpick). The winner's hero stays locked.
-8. **Set end** (SET END): the result, each game's rounds, and the vote, 15 s:
-   Rematch, Rematch with another hero, or Leave. The opponent's vote shows as
-   it comes in. Both rematch: a runback, straight into a new set (with a
-   fresh select for whoever asked for a new hero). A leave or the timer
-   closes the set.
+8. **Set end** (SET END): the result, each game's rounds, and a menu of five
+   choices, 15 s (see "After a set"). The opponent's pick shows as a red tag
+   with their name on that row.
 9. **Leaving**: both players see why ("Rematch declined", "No rematch: time
-   ran out", ...) and leave the server 2.5 s later. `set_after` decides what
-   comes next: `search` (the default) searches the same playlist again from
-   the hub; `menu` just opens the hub. Live doesn't pair two players who just
-   played again for 10 minutes, unless one of them has searched for a
-   minute (the duel playlist's last stage) and nobody else turned up.
+   ran out", ...) and leave the server 2.5 s later, each to where their
+   choice says. Live doesn't pair two players who just played again for 10
+   minutes, unless one of them has searched for a minute (the duel
+   playlist's last stage) and nobody else turned up.
 10. **Someone leaves a running set** (pause menu: Forfeit Set, or the game
     closing): the other side wins by forfeit. The set end screen says who
     left and whether they were behind. The leaver gets a quit on their card,
@@ -59,6 +56,44 @@ cards: sets, wins and losses, finished-set percentage, quits (and quits
 while behind), disconnects, runbacks, forfeit wins, the last 10 results, the
 heroes played most, and active days (the matchmaking seniority).
 
+## After a set
+
+The set end menu (sokky 2027-01-02), one column:
+
+| Choice | Game vote | What it does |
+| --- | --- | --- |
+| Rematch | 1 `set_rematch` | a new set at once, same heroes |
+| Choose Character | 2 `set_rematch_hero` | a new set; this player picks again (through the hero select) |
+| Go to Private Lobby | 4 `set_lobby` | on together in a private lobby |
+| Return to Matchmaking | 3 `set_leave` | leave, search the same playlist again (Hub or online page). Shown only after a matchmade set |
+| Return to Main Menu | 3 `set_leave` | leave for the title; forgets the Hub and any lobby |
+
+When the players pick different things:
+
+- Everyone picks one of the first three: if anyone picked the lobby, all go
+  to the lobby (the set closes with `arena_set_closed` "lobby"); otherwise a
+  runback in which only the Choose Character players pick again.
+- Anyone leaves (or quits, or the timer runs out): the set closes. A leaver
+  goes where they chose; anyone who picked a rematch or nothing goes back to
+  where the set started (the lobby that started it, the Hub, or the online
+  page; `set_after search` searches again from there).
+- A lobby pick whose opponent left still goes to a lobby, alone.
+- Bots always pick Rematch. Private Lobby against bots opens an offline
+  lobby with one bot on the set's map and rules.
+- After a forfeit only the last three can be picked.
+
+The private lobby: a set a lobby started goes back to that lobby (its own
+leader opens it again, as before). Otherwise whoever picked it first leads
+it (sokky's choice, after Street Fighter 6's post-match custom room): the
+game publishes that slot as `arena_lobbylead`; the leader's client opens an
+"online" lobby with the set's map and rules the moment the set closes, still
+connected, and sends its room code with `set_lobbycode <code>` (the Live
+party's code, or one of its own that LAN discovery finds); the game
+publishes it as `arena_lobbycode` and the others join by it (they wait up to
+2.5 s more for it). Without a code they try the leader's address (the host
+knows its clients' addresses; a guest tries the set server's). Over a Live
+relay with no code there's nothing to follow: a notice, then the set's start.
+
 ## The game's side (Stiletto)
 
 `arena_setFirstTo` (0) turns set play on; a Live duel's mode sets it to 2
@@ -69,7 +104,7 @@ serverinfo (keys documented in `rules/arena.h`): `arena_state`, `arena_set`
 `arena_set_log`, `arena_set_left`, `arena_set_closed` and `arena_set_serial`
 (goes up when a set closes, which tells clients to leave). Client commands:
 `selecthero <id>`, `lockhero`, `set_rematch`, `set_rematch_hero`,
-`set_leave`. A finished set is reported with `live_set_seat` and
+`set_lobby`, `set_leave`, `set_lobbycode <code>` (the lobby leader only). A finished set is reported with `live_set_seat` and
 `live_set_report` console commands, which an engine without Live ignores, so
 the same progs run on FTEQW (sets work there; nothing is recorded).
 
@@ -87,11 +122,11 @@ the same progs run on FTEQW (sets work there; nothing is recorded).
   (both refused with no `live_server`; `queue` then posts the notice
   "Online services are not connected in this build..."),
   `cancel`, `training`, `pick:<hero>`, `lock:<hero>`, `rematch`,
-  `rematch_hero`, `leave`, `after:search|menu`, `hub`, `card:<id>`,
-  `dismiss`;
-- leaves the server when `arena_set_serial` goes up, then opens the hub and
-  searches again if `set_after` is `search`; after an unexpected end (the
-  host left, the connection dropped) it opens the hub with a notice;
+  `rematch_hero`, `leave`, `choose:<1..5>` (the set end menu, once),
+  `after:search|menu`, `hub`, `card:<id>`, `dismiss`;
+- leaves the server when `arena_set_serial` goes up, then goes where the
+  set end choice says ("After a set"); after an unexpected end (the host
+  left, the connection dropped) it opens the hub with a notice;
 - resets `arena_setFirstTo` to 0 after a set, so local games aren't sets.
 
 The pause menu turns its host menu, team and vote items off in a set and

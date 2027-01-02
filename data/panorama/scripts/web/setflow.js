@@ -38,14 +38,23 @@ var SetFlow = ( function ()
 	};
 	var KIT_SLOTS = [ "WEAPON", "MELEE", "TOOL", "GUARD" ];
 	var V2 = !!$( "#HeroBlurb" );
-	var VOTE_CMDS = [ "rematch", "rematch_hero", "leave" ];
-	var VOTE_TEXT = [ "", "Rematch", "Rematch - new hero", "Leave" ];
+	// the end-of-set menu, in order; flow:choose:<n> takes n = index + 1.
+	// The game's votes (arena_vote) are 1 rematch, 2 new hero, 3 leave, 4 lobby.
+	var CHOICES = [ "Rematch", "Choose character", "Private lobby", "Matchmaking", "Main menu" ];
+	var NCHOICES = CHOICES.length;
 	var SND_NAV = "misc/menu1", SND_OK = "misc/menu2";
 
 	var f = null;          // the last getflow reply
 	var heroIds = [];
 	var cursor = 0;        // hero grid cursor
 	var picked = "";       // hero this player picked this select
+	// after LOCK IN the Groove Type is asked for (setflow-v2.xml #GroovePick):
+	// EX or Drive, then the hero locks. The layout without it locks at once.
+	var GROOVES = [ "ex", "drive" ];
+	var GROOVE_NAMES = { ex: "EX", drive: "Drive" };
+	var HAS_GROOVE = !!$( "#GroovePick" );
+	var grooveStep = false;
+	var grooveCursor = 0;
 	var gridKey = "";
 	var voteCursor = 0;
 	var names = [ "", "" ];
@@ -152,7 +161,9 @@ var SetFlow = ( function ()
 			p.SetHasClass( "is-picked", id === picked );
 			p.SetHasClass( "is-off", ( locked || !canPick ) && id !== picked );
 		} );
-		var shown = locked || !canPick ? picked : heroIds[ cursor ];
+		// the cursor (mouse hover, arrows, d-pad) only highlights a tile; the
+		// name, kit and model show the picked hero once there is one
+		var shown = locked || !canPick || picked ? picked : heroIds[ cursor ];
 		$( "#PickName" ).text = heroName( shown ) || "-";
 		$( "#PickRole" ).text = heroRole( shown );
 		if ( V2 )
@@ -230,16 +241,59 @@ var SetFlow = ( function ()
 		render();
 	}
 
+	// LOCK IN on the picked hero (a click on its tile, or Enter / pad A on
+	// the highlighted tile, which picks it first), never the hovered one:
+	// first the Groove Type, then the lock
 	function lock()
 	{
-		if ( !f || f.arena.state !== "SELECT" || myLock() )
+		if ( !f || f.arena.state !== "SELECT" || myLock() || !picked )
 			return;
-		if ( !picked || picked !== heroIds[ cursor ] )
-			picked = heroIds[ cursor ];
-		if ( !picked )
+		if ( !HAS_GROOVE )
+		{
+			flow( "lock:" + picked );
+			sound( SND_OK );
 			return;
-		flow( "lock:" + picked );
+		}
+		// the last pick is offered first (EX before any)
+		grooveCursor = Math.max( 0, GROOVES.indexOf( f.mygroove || "ex" ) );
+		grooveStep = true;
 		sound( SND_OK );
+		render();
+	}
+
+	function chooseGroove( i )
+	{
+		if ( !grooveStep || !f || f.arena.state !== "SELECT" || myLock() || !picked )
+			return;
+		grooveCursor = i;
+		flow( "groove:" + GROOVES[ i ] );
+		flow( "lock:" + picked );
+		grooveStep = false;
+		sound( SND_OK );
+		render();
+	}
+
+	function grooveBack()
+	{
+		if ( !grooveStep )
+			return;
+		grooveStep = false;
+		sound( SND_NAV );
+		render();
+	}
+
+	function paintGroove( canPick )
+	{
+		if ( !HAS_GROOVE )
+			return;
+		// the timer can run out, or the set move on, while it's open: the
+		// server then locks the hero with the last Groove Type (EX before any)
+		if ( !canPick )
+			grooveStep = false;
+		$( "#Select" ).SetHasClass( "groove-step", grooveStep );
+		show( "#GroovePick", grooveStep );
+		$( "#GrooveEX" ).SetHasClass( "is-cursor", grooveCursor === 0 );
+		$( "#GrooveDrive" ).SetHasClass( "is-cursor", grooveCursor === 1 );
 	}
 
 	function selectScreen( st )
@@ -256,6 +310,11 @@ var SetFlow = ( function ()
 			$( "#RevealHero2" ).text = heroName( f.arena.hero2 );
 			$( "#RevealName1" ).text = names[ 0 ];
 			$( "#RevealName2" ).text = names[ 1 ];
+			if ( $( "#RevealGroove1" ) )
+			{
+				$( "#RevealGroove1" ).text = GROOVE_NAMES[ f.arena.groove1 ] || "";
+				$( "#RevealGroove2" ).text = GROOVE_NAMES[ f.arena.groove2 ] || "";
+			}
 			$( "#RevealGame" ).text = "Game " + st.game + "  -  first to " + st.firstTo;
 			if ( V2 )
 				revealPics( f.arena.hero1, f.arena.hero2 );
@@ -276,7 +335,8 @@ var SetFlow = ( function ()
 			"Blind pick: your opponent sees your hero when you both lock in";
 		$( "#Select" ).SetHasClass( "is-locked", !canPick );
 		$( "#LockLabel" ).text = canPick ? "LOCK IN" : "LOCKED";
-		$( "#LockBtn" ).enabled = canPick;
+		$( "#LockBtn" ).enabled = canPick && !!picked;
+		$( "#Select" ).SetHasClass( "no-pick", canPick && !picked );
 		var t = parseInt( f.arena.deadline, 10 );
 		$( "#SelectTimer" ).text = isNaN( t ) ? "" : String( t );
 		$( "#SelectTimer" ).SetHasClass( "low", !isNaN( t ) && t <= 5 );
@@ -286,6 +346,7 @@ var SetFlow = ( function ()
 		$( "#OppStatus" ).text = opps;
 		$( "#OppStatus" ).SetHasClass( "ready", !!locks[ opp ] );
 		paintGrid( !canPick, canPick );
+		paintGroove( canPick );
 	}
 
 	// --- between games ------------------------------------------------------------------
@@ -308,13 +369,45 @@ var SetFlow = ( function ()
 
 	// --- set end -----------------------------------------------------------------------
 
-	function paintVotes( chosen )
+	// which choices can be taken now: nobody to rematch after a forfeit, and
+	// Return to Matchmaking only after a matchmade set (f.online); lobby,
+	// local and server sets don't show it
+	function choiceOpen( i, forfeit )
 	{
-		for ( var i = 0; i < 3; i++ )
+		if ( forfeit && i < 2 )
+			return false;
+		if ( i === 3 && !f.online )
+			return false;
+		return true;
+	}
+
+	function firstOpen( forfeit )
+	{
+		for ( var i = 0; i < NCHOICES; i++ )
+			if ( choiceOpen( i, forfeit ) )
+				return i;
+		return 0;
+	}
+
+	// the opponent's vote as a row of the menu (-1 none; 3 "leave" has no row)
+	function theirRow( v ) { return v === 1 ? 0 : v === 2 ? 1 : v === 4 ? 2 : -1; }
+
+	function paintVotes( chosen, forfeit, theirs )
+	{
+		var opp = f.me === 0 ? 1 : 0;
+		var row = theirRow( theirs );
+		for ( var i = 0; i < NCHOICES; i++ )
 		{
-			$( "#Vote" + i ).SetHasClass( "is-selected", i === voteCursor && !chosen );
-			$( "#Vote" + i ).SetHasClass( "is-chosen", chosen === i + 1 );
-			$( "#Vote" + i ).enabled = !chosen;
+			var b = $( "#Vote" + i );
+			var open = choiceOpen( i, forfeit );
+			b.SetHasClass( "is-selected", i === voteCursor && !chosen && open );
+			b.SetHasClass( "is-chosen", chosen === i + 1 );
+			b.enabled = !chosen && open;
+			b.SetHasClass( "hidden", i === 3 && !f.online );
+			var tag = $( "#VoteTheirs" + i );
+			tag.text = row === i ? String( names[ opp ] || "Opponent" ).toUpperCase() : "";
+			tag.SetHasClass( "hidden", row !== i );
+			b.SetHasClass( "has-theirs", row === i );
 		}
 	}
 
@@ -340,26 +433,35 @@ var SetFlow = ( function ()
 		$( "#SetTimer" ).text = isNaN( t ) ? "" : String( t );
 		$( "#SetTimer" ).SetHasClass( "low", !isNaN( t ) && t <= 5 );
 		var forfeit = st.result === 2;
-		show( "#VoteRow", !forfeit );
-		var mine = me >= 0 ? num( f.arena.vote, me ) : 0;
-		var theirs = me >= 0 ? num( f.arena.vote, opp ) : 0;
-		paintVotes( mine );
-		$( "#MyVote" ).text = forfeit ? "Leaving the set..." : mine ? "You chose: " + VOTE_TEXT[ mine ] : "";
-		var ot = forfeit ? "" : !theirs ? names[ opp ] + " is deciding..." :
-			theirs === 3 ? names[ opp ] + " is leaving" : names[ opp ] + " wants a rematch" + ( theirs === 2 ? " (new hero)" : "" );
-		$( "#OppVote" ).text = ot;
-		$( "#OppVote" ).SetHasClass( "yes", theirs === 1 || theirs === 2 );
-		$( "#AfterSearch" ).SetHasClass( "is-on", f.after === "search" );
-		$( "#AfterMenu" ).SetHasClass( "is-on", f.after !== "search" );
+		var mine = f.choice || 0;
+		var theirs = me >= 0 && !forfeit ? num( f.arena.vote, opp ) : 0;
+		if ( !mine && !choiceOpen( voteCursor, forfeit ) )
+			voteCursor = firstOpen( forfeit );
+		paintVotes( mine, forfeit, theirs );
 	}
 
 	function vote( i )
 	{
-		if ( !f || f.arena.state !== "SET END" || f.me < 0 || num( f.arena.vote, f.me ) )
+		if ( !f || f.arena.state !== "SET END" || f.me < 0 || f.choice )
+			return;
+		if ( !choiceOpen( i, set().result === 2 ) )
 			return;
 		voteCursor = i;
-		flow( VOTE_CMDS[ i ] );
+		flow( "choose:" + ( i + 1 ) );
 		sound( SND_OK );
+	}
+
+	function moveVote( d )
+	{
+		var forfeit = set().result === 2;
+		for ( var j = voteCursor + d; j >= 0 && j < NCHOICES; j += d )
+			if ( choiceOpen( j, forfeit ) )
+			{
+				voteCursor = j;
+				sound( SND_NAV );
+				render();
+				return;
+			}
 	}
 
 	// --- ribbon (searching while training) ------------------------------------------------
@@ -401,7 +503,10 @@ var SetFlow = ( function ()
 	function leavingScreen()
 	{
 		$( "#LeavingTitle" ).text = f.notice || "The set is over";
-		$( "#LeavingSub" ).text = f.after === "search" ? "Searching again..." : "Back to the online menu...";
+		var c = f.choice || 0;
+		$( "#LeavingSub" ).text = f.arena.set_closed === "lobby" || c === 3 ? "To the private lobby..." :
+			c === 4 ? "Back to matchmaking..." : c === 5 ? "Back to the main menu..." :
+			f.fromlobby ? "Back to the lobby..." : f.after === "search" ? "Searching again..." : "Back to the online menu...";
 	}
 
 	// --- frame -----------------------------------------------------------------------------
@@ -422,6 +527,7 @@ var SetFlow = ( function ()
 			if ( s === "SELECT" )
 			{
 				picked = f.myhero || "";
+				grooveStep = false;
 				var at = heroIds.indexOf( picked );
 				cursor = at >= 0 ? at : cursor;
 			}
@@ -462,7 +568,18 @@ var SetFlow = ( function ()
 		if ( !e || !e.down || !f )
 			return;
 		var k = e.key, s = f.arena.state;
-		if ( s === "SELECT" && !myLock() )
+		if ( s === "SELECT" && !myLock() && grooveStep )
+		{
+			if ( k === "ArrowRight" || k === "d" || k === "D" || k === "ArrowLeft" || k === "a" || k === "A" )
+			{
+				grooveCursor = 1 - grooveCursor;
+				sound( SND_NAV );
+				render();
+			}
+			else if ( k === "Enter" || k === " " ) chooseGroove( grooveCursor );
+			else if ( k === "Escape" || k === "Backspace" ) grooveBack();
+		}
+		else if ( s === "SELECT" && !myLock() )
 		{
 			var cols = V2 ? 0 : 4; // the v2 roster is one row
 			if ( k === "ArrowRight" || k === "d" || k === "D" ) moveCursor( cursor + 1 );
@@ -473,10 +590,10 @@ var SetFlow = ( function ()
 		}
 		else if ( s === "SET END" )
 		{
-			if ( k === "ArrowRight" || k === "d" || k === "D" ) { voteCursor = Math.min( 2, voteCursor + 1 ); sound( SND_NAV ); render(); }
-			else if ( k === "ArrowLeft" || k === "a" || k === "A" ) { voteCursor = Math.max( 0, voteCursor - 1 ); sound( SND_NAV ); render(); }
+			if ( k === "ArrowDown" || k === "s" || k === "S" ) moveVote( 1 );
+			else if ( k === "ArrowUp" || k === "w" || k === "W" ) moveVote( -1 );
 			else if ( k === "Enter" || k === " " ) vote( voteCursor );
-			else if ( k === "1" || k === "2" || k === "3" ) vote( parseInt( k, 10 ) - 1 );
+			else if ( k >= "1" && k <= "5" && k.length === 1 ) vote( parseInt( k, 10 ) - 1 );
 		}
 	} );
 
@@ -484,8 +601,11 @@ var SetFlow = ( function ()
 
 	return {
 		Lock: lock,
+		Groove: chooseGroove,
+		GrooveHover: function ( i ) { if ( grooveStep && grooveCursor !== i ) { grooveCursor = i; render(); } },
+		GrooveBack: grooveBack,
 		Vote: vote,
-		VoteHover: function ( i ) { voteCursor = i; render(); },
+		VoteHover: function ( i ) { if ( f && choiceOpen( i, set().result === 2 ) ) { voteCursor = i; render(); } },
 		After: function ( a ) { flow( "after:" + a ); sound( SND_NAV ); }
 	};
 } )();

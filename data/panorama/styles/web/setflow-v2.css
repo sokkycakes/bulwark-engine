@@ -218,6 +218,9 @@
 .v2-confirm:hover { background-color: #ffffff; }
 .select.v2.is-locked .v2-confirm { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
 .select.v2.is-locked .v2-confirm Label { color: #bfbfbf; }
+/* nothing picked yet: LOCK IN waits for a click on a tile (hover only highlights) */
+.select.v2.no-pick .v2-confirm { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
+.select.v2.no-pick .v2-confirm Label { color: #bfbfbf; }
 
 /* the roster strip */
 .v2-strip
@@ -292,3 +295,82 @@
 .reveal-side { width: 18%; }
 .reveal-left { margin-left: 290px; }
 .reveal-right { x: 79%; margin-left: -290px; }
+
+/* after LOCK IN: EX or Drive, in place of Lock In and the roster */
+.select.v2.groove-step .v2-confirm,
+.select.v2.groove-step .v2-strip { visibility: collapse; }
+.v2-groove
+{
+	x: 50%;
+	margin-left: -380px;
+	y: 760px;
+	width: 760px;
+	height: 300px;
+}
+.v2-groove.hidden { visibility: collapse; }
+.v2-groove-head
+{
+	x: 0px;
+	y: 0px;
+	font-size: 32px;
+	letter-spacing: -1px;
+	color: #ffffff;
+}
+.v2-groove-card
+{
+	y: 44px;
+	width: 370px;
+	height: 170px;
+	padding: 14px 20px 14px 20px;
+	background-color: #333333;
+	border: 3px solid #4a4a4a;
+	flow-children: down;
+}
+#GrooveEX { x: 0px; }
+#GrooveDrive { x: 390px; }
+.v2-groove-card:hover { border: 3px solid #bfbfbf; }
+.v2-groove-card.is-cursor { border: 3px solid #ffffff; background-color: #8a0f12; }
+.v2-groove-name
+{
+	font-size: 64px;
+	letter-spacing: -2px;
+	color: #ffffff;
+}
+.v2-groove-text
+{
+	width: 100%;
+	font-family: "Trade Gothic Next LT Pro BdCn";
+	font-size: 20px;
+	line-height: 26px;
+	color: #c8c8c8;
+}
+.v2-groove-card.is-cursor .v2-groove-text { color: #ffffff; }
+.v2-groove-back
+{
+	x: 0px;
+	y: 232px;
+	width: 160px;
+	height: 52px;
+	background-color: #2a2a2a;
+	border: 3px solid #4a4a4a;
+}
+.v2-groove-back Label
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 28px;
+	color: #bfbfbf;
+}
+.v2-groove-back:hover { border: 3px solid #bfbfbf; }
+.v2-groove-back:hover Label { color: #ffffff; }
+
+/* the reveal names each hero's Groove Type under the player */
+.reveal-groove
+{
+	width: 100%;
+	font-size: 30px;
+	letter-spacing: -1px;
+	color: #ffffff;
+	text-transform: uppercase;
+}
+.reveal-right .reveal-groove { text-align: right; }

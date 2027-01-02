@@ -246,6 +246,7 @@ void R_ClearScene(void)
 	r_scene.drawcrosshair = false;
 	r_scene.skyroom = false;
 	r_scene.isolated = false;
+	r_scene.dim = 0;
 	r_scene.viewentity = cl.playerent;
 	memset(r_scene.origin, 0, sizeof(r_scene.origin));
 	memset(r_scene.angles, 0, sizeof(r_scene.angles));
@@ -759,6 +760,38 @@ static void draw_crosshair(void)
 	}
 }
 
+/* VF_DIM: darken what the view holds so far, then draw the entities that
+ * stay lit (RF_NODIM, and view models) again on top. The depth buffer still
+ * holds the scene, so they win only where they were already visible, and a
+ * wall in front of a player keeps the player hidden. */
+static bool keeps_lit(const rentity_t *e) { return (e->renderflags & (RF_NODIM | 1)) != 0; }
+
+static void draw_dim_pass(int x, int y, int w, int h)
+{
+	static const float black[3] = {0, 0, 0};
+	static rentity_t *lit[R_MAX_ENTITIES];
+	int nlit = 0;
+	R_Begin2D(r_vwidth, r_vheight);
+	R_Rect(r_scene.vx, r_scene.vy, r_scene.vw, r_scene.vh, black, r_scene.dim);
+	R_Flush2D();
+	for (int i = 0; i < r_scene.numents; i++)
+		if (keeps_lit(&r_scene.ents[i]))
+			lit[nlit++] = &r_scene.ents[i];
+	if (!nlit)
+		return;
+	R_SetupView();
+	qglViewport(x, y, w, h);
+	qglEnable(GL_SCISSOR_TEST);
+	qglScissor(x, y, w, h);
+	GL_SetDepth(true, true);
+	qglDepthFunc(GL_LEQUAL);
+	for (int i = 0; i < nlit; i++)
+		R_DrawModelEntity(lit[i], false);
+	qsort(lit, nlit, sizeof(lit[0]), dist_cmp);
+	for (int i = 0; i < nlit; i++)
+		R_DrawModelEntity(lit[i], true);
+}
+
 void R_RenderScene(void)
 {
 	float sx, sy, model[16];
@@ -866,6 +899,8 @@ void R_RenderScene(void)
 		numpolyverts = 0;
 		poly_start = 0;
 	}
+	if (r_scene.dim > 0 && !r_scene.isolated && r_drawentities->ivalue)
+		draw_dim_pass(x, y, w, h);
 
 	if (r_speeds->ivalue)
 		Con_Printf("view %dx%d at %.0f %.0f %.0f (%.0f %.0f): %d world surfaces, %d culled, %d entities, %d polys, %d particles%s\n", w,
