@@ -1679,6 +1679,15 @@ static bool host_dedicated_frame(double now)
 		close_with("The dedicated server stopped; dedicated.log in your game folder says why");
 		return false;
 	}
+	/* connect once it says which port it has: if another program took the
+	 * free one since the check, it listens on the next, and 127.0.0.1 on
+	 * the old one could even be this game itself */
+	if (!DedLaunch_Listening())
+		return false;
+	if (DedLaunch_Port() != L.dedport) {
+		L.dedport = DedLaunch_Port();
+		set_client_cvar("rcon_address", va("127.0.0.1:%d", L.dedport));
+	}
 	if (cl.state == ca_disconnected && now >= L.nextconnect) {
 		/* the host knows the password; connect retries for ten seconds */
 		set_client_cvar("password", L.password);

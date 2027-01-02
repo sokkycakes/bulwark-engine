@@ -179,7 +179,11 @@ the countdown like any other.
   `-userdir` and `-enginedata` as this client has them, `+set sv_port <the
   first free port from ded_port>` and `+exec lobby_dedicated.cfg`, its
   standard input from /dev/null, its output in `dedicated.log` beside the
-  config, in a session of its own. On Windows the program is
+  config, in a session of its own. The free-port check binds the way the
+  server does (dual-stack IPv6, else IPv4); the host then waits for the
+  server's "UDP server listening on port N" line in `dedicated.log` and
+  uses that port, since the server takes the next one up if something
+  took the checked port in between. On Windows the program is
   `bulwark-ded.exe`, it runs with no console window in a process group of
   its own, and its standard input is a pipe: `ded_stop` writes `quit` to it
   (the players are told, as SIGTERM does on POSIX) and ends it outright if
