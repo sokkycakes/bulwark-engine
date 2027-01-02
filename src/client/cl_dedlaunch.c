@@ -12,7 +12,10 @@
  * rcon_address for the host).
  *
  * Which program: ded_exe when set, else bulwark-ded beside this program,
- * else this program with -dedicated. ISC licence, see LICENSE. */
+ * else this program with -dedicated. On Windows the program runs with no
+ * console window, its standard input a pipe that ded_stop writes "quit" to
+ * (so players are told, as SIGTERM does on POSIX) before it is ended
+ * outright. ISC licence, see LICENSE. */
 #include "dedlaunch.h"
 #include "../common/cmd.h"
 #include "../common/cvar.h"
@@ -23,8 +26,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32) || defined(__3DS__) || defined(__NDS__) || defined(__EMSCRIPTEN__)
+#if defined(__3DS__) || defined(__NDS__) || defined(__EMSCRIPTEN__) || (defined(_WIN32) && defined(NXDK))
 #define DED_NO_PROCESSES
+#elif defined(_WIN32)
+#define DED_WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <windows.h>
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -54,6 +67,190 @@ void DedLaunch_Stop(void) {}
 
 #else
 
+#define DED_EXE_NAME "bulwark-ded"
+
+#ifdef DED_WIN32
+
+#undef DED_EXE_NAME
+#define DED_EXE_NAME "bulwark-ded.exe"
+
+static HANDLE child = NULL, child_stdin = NULL;
+static DWORD child_pid;
+static int child_port;
+
+static bool executable(const char *path)
+{
+	DWORD a;
+	if (!path[0])
+		return false;
+	a = GetFileAttributesA(path);
+	return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+/* this program's path, with '/' (as the engine's readlink shim gives it) */
+static bool self_path(char *out, size_t size)
+{
+	DWORD n = GetModuleFileNameA(NULL, out, (DWORD)size);
+	if (n == 0 || n >= size)
+		return false;
+	for (DWORD i = 0; i < n; i++)
+		if (out[i] == '\\')
+			out[i] = '/';
+	return true;
+}
+
+static bool port_free(int port)
+{
+	WSADATA wsa;
+	struct sockaddr_in a;
+	SOCKET s;
+	bool ok;
+	if (WSAStartup(MAKEWORD(2, 2), &wsa))
+		return false;
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s == INVALID_SOCKET) {
+		WSACleanup();
+		return false;
+	}
+	memset(&a, 0, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_addr.s_addr = htonl(INADDR_ANY);
+	a.sin_port = htons((u_short)port);
+	/* as on POSIX: a second bind to a port in use fails without this */
+	{
+		BOOL excl = TRUE;
+		setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&excl, sizeof(excl));
+	}
+	ok = bind(s, (struct sockaddr *)&a, sizeof(a)) == 0;
+	closesocket(s);
+	WSACleanup();
+	return ok;
+}
+
+static void forget_child(void)
+{
+	if (child_stdin)
+		CloseHandle(child_stdin);
+	if (child)
+		CloseHandle(child);
+	child = child_stdin = NULL;
+}
+
+bool DedLaunch_Running(void)
+{
+	DWORD code;
+	if (!child)
+		return false;
+	if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) {
+		GetExitCodeProcess(child, &code);
+		Con_Printf("dedicated server (pid %lu) stopped, exit code %lu\n", (unsigned long)child_pid,
+		           (unsigned long)code);
+		forget_child();
+		return false;
+	}
+	return true;
+}
+
+void DedLaunch_Stop(void)
+{
+	DWORD wrote;
+	if (!DedLaunch_Running())
+		return;
+	/* "quit" on its console: it tells the players and exits */
+	WriteFile(child_stdin, "quit\n", 5, &wrote, NULL);
+	if (WaitForSingleObject(child, 1000) != WAIT_OBJECT_0) {
+		TerminateProcess(child, 1);
+		WaitForSingleObject(child, 2000);
+	}
+	Con_Printf("dedicated server (pid %lu) stopped\n", (unsigned long)child_pid);
+	forget_child();
+}
+
+/* one argument for CreateProcess's command line, quoted the way the C
+ * runtime splits it (backslashes only count before a quote) */
+static void quote_arg(strbuf_t *sb, const char *a)
+{
+	if (sb->len)
+		SB_AppendStr(sb, " ");
+	if (a[0] && !strpbrk(a, " \t\n\v\"")) {
+		SB_AppendStr(sb, a);
+		return;
+	}
+	SB_AppendStr(sb, "\"");
+	for (const char *p = a;; p++) {
+		int slashes = 0;
+		while (*p == '\\')
+			p++, slashes++;
+		if (!*p) {
+			for (int i = 0; i < slashes * 2; i++)
+				SB_AppendStr(sb, "\\");
+			break;
+		}
+		for (int i = 0; i < (*p == '"' ? slashes * 2 + 1 : slashes); i++)
+			SB_AppendStr(sb, "\\");
+		SB_Append(sb, p, 1);
+	}
+	SB_AppendStr(sb, "\"");
+}
+
+/* starts it; false with err set when it couldn't */
+static bool spawn(const char *program, const char **args, const char *logpath, char *err, size_t errsize)
+{
+	SECURITY_ATTRIBUTES inherit = {sizeof(inherit), NULL, TRUE};
+	STARTUPINFOA si;
+	PROCESS_INFORMATION pi;
+	HANDLE in_read = NULL, in_write = NULL, log;
+	strbuf_t cmd = {0};
+	BOOL ok;
+
+	if (!CreatePipe(&in_read, &in_write, &inherit, 0)) {
+		snprintf(err, errsize, "Couldn't start %s: no pipe (error %lu)", program, (unsigned long)GetLastError());
+		return false;
+	}
+	/* only the server's end goes to it: it must see end of input when
+	 * this client exits, and then keeps running */
+	SetHandleInformation(in_write, HANDLE_FLAG_INHERIT, 0);
+	log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CREATE_ALWAYS,
+	                  FILE_ATTRIBUTE_NORMAL, NULL);
+	if (log == INVALID_HANDLE_VALUE)
+		log = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, NULL);
+
+	for (int i = 0; args[i]; i++)
+		quote_arg(&cmd, args[i]);
+
+	memset(&si, 0, sizeof(si));
+	si.cb = sizeof(si);
+	si.dwFlags = STARTF_USESTDHANDLES;
+	si.hStdInput = in_read;
+	si.hStdOutput = log;
+	si.hStdError = log;
+	memset(&pi, 0, sizeof(pi));
+	/* no console window, and its own process group: a Ctrl+C meant for
+	 * this game leaves it running */
+	ok = CreateProcessA(program, cmd.data, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, NULL,
+	                    NULL, &si, &pi);
+	SB_Free(&cmd);
+	CloseHandle(in_read);
+	if (log != INVALID_HANDLE_VALUE)
+		CloseHandle(log);
+	if (!ok) {
+		snprintf(err, errsize, "Couldn't start %s (error %lu)", program, (unsigned long)GetLastError());
+		CloseHandle(in_write);
+		return false;
+	}
+	CloseHandle(pi.hThread);
+	if (DedLaunch_Running())
+		forget_child(); /* the earlier one keeps running, as on POSIX */
+	child = pi.hProcess;
+	child_stdin = in_write;
+	child_pid = pi.dwProcessId;
+	return true;
+}
+
+#define CHILD_PID ((unsigned long)child_pid)
+
+#else
+
 static pid_t child = -1;
 static int child_port;
 
@@ -63,56 +260,14 @@ static bool executable(const char *path)
 	return path[0] && stat(path, &st) == 0 && S_ISREG(st.st_mode) && access(path, X_OK) == 0;
 }
 
-/* the directory this program is in */
-static bool self_dir(char *out, size_t size)
+/* this program's path */
+static bool self_path(char *out, size_t size)
 {
-	char self[1024];
-	ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
-	char *slash;
+	ssize_t n = readlink("/proc/self/exe", out, size - 1);
 	if (n <= 0)
 		return false;
-	self[n] = 0;
-	slash = strrchr(self, '/');
-	if (!slash)
-		return false;
-	*slash = 0;
-	Str_Copy(out, self, size);
+	out[n] = 0;
 	return true;
-}
-
-/* the program and whether it needs -dedicated */
-static bool find_program(char *out, size_t size, bool *needflag)
-{
-	char dir[1024];
-	*needflag = false;
-	if (ded_exe->string[0]) {
-		Str_Copy(out, ded_exe->string, size);
-		return executable(out);
-	}
-	if (!self_dir(dir, sizeof(dir)))
-		return false;
-	snprintf(out, size, "%.900s/bulwark-ded", dir);
-	if (executable(out))
-		return true;
-	{
-		char self[1024];
-		ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
-		if (n <= 0)
-			return false;
-		self[n] = 0;
-		Str_Copy(out, self, size);
-		*needflag = true;
-		return true;
-	}
-}
-
-/* offered only when there is a program to start: without /proc (macOS and
- * the BSDs) this program can't find itself, so ded_exe has to name one */
-bool DedLaunch_Supported(void)
-{
-	char program[1024];
-	bool needflag;
-	return ded_exe && find_program(program, sizeof(program), &needflag);
 }
 
 static bool port_free(int port)
@@ -145,8 +300,6 @@ bool DedLaunch_Running(void)
 	return true;
 }
 
-int DedLaunch_Port(void) { return DedLaunch_Running() ? child_port : 0; }
-
 void DedLaunch_Stop(void)
 {
 	if (!DedLaunch_Running())
@@ -162,6 +315,67 @@ void DedLaunch_Stop(void)
 	child = -1;
 }
 
+static bool spawn(const char *program, const char **args, const char *logpath, char *err, size_t errsize)
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		int nul = open("/dev/null", O_RDONLY);
+		int log = open(logpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+		if (nul >= 0)
+			dup2(nul, 0);
+		if (log >= 0) {
+			dup2(log, 1);
+			dup2(log, 2);
+		}
+		/* its own process group: a ctrl-C in this terminal leaves it running */
+		setsid();
+		for (int fd = 3; fd < 1024; fd++)
+			close(fd);
+		execv(program, (char *const *)args);
+		_exit(127);
+	}
+	if (pid < 0) {
+		snprintf(err, errsize, "Couldn't start %s: %s", program, strerror(errno));
+		return false;
+	}
+	child = pid;
+	return true;
+}
+
+#define CHILD_PID ((unsigned long)child)
+
+#endif
+
+/* the program and whether it needs -dedicated */
+static bool find_program(char *out, size_t size, bool *needflag)
+{
+	char self[1024], *slash;
+	*needflag = false;
+	if (ded_exe->string[0]) {
+		Str_Copy(out, ded_exe->string, size);
+		return executable(out);
+	}
+	if (!self_path(self, sizeof(self)) || !(slash = strrchr(self, '/')))
+		return false;
+	snprintf(out, size, "%.*s/" DED_EXE_NAME, (int)BW_MIN(900, slash - self), self);
+	if (executable(out))
+		return true;
+	Str_Copy(out, self, size);
+	*needflag = true;
+	return true;
+}
+
+/* offered only when there is a program to start: without /proc (macOS and
+ * the BSDs) this program can't find itself, so ded_exe has to name one */
+bool DedLaunch_Supported(void)
+{
+	char program[1024];
+	bool needflag;
+	return ded_exe && find_program(program, sizeof(program), &needflag);
+}
+
+int DedLaunch_Port(void) { return DedLaunch_Running() ? child_port : 0; }
+
 int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 {
 	char program[1024], cfgpath[1024], logpath[1024], portstr[16];
@@ -169,10 +383,9 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 	int n = 0, port = 0;
 	bool needflag;
 	FILE *f;
-	pid_t pid;
 
 	if (!find_program(program, sizeof(program), &needflag)) {
-		snprintf(err, errsize, "No dedicated server program (bulwark-ded) was found%s%s",
+		snprintf(err, errsize, "No dedicated server program (" DED_EXE_NAME ") was found%s%s",
 		         ded_exe->string[0] ? " at " : "", ded_exe->string);
 		return 0;
 	}
@@ -194,7 +407,11 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 	fprintf(f, "// written by the lobby for the dedicated server it starts\n%s\nset sv_port %d\n", commands, port);
 	fclose(f);
 	if (!FS_WritePath("dedicated.log", logpath, sizeof(logpath)))
+#ifdef DED_WIN32
+		Str_Copy(logpath, "NUL", sizeof(logpath));
+#else
 		Str_Copy(logpath, "/dev/null", sizeof(logpath));
+#endif
 
 	args[n++] = program;
 	if (needflag)
@@ -222,34 +439,13 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 	args[n] = NULL;
 
 	if (DedLaunch_Running())
-		Con_Printf("^3a dedicated server this game started (pid %d, port %d) is still running; starting another\n",
-		           (int)child, child_port);
-
-	pid = fork();
-	if (pid == 0) {
-		int nul = open("/dev/null", O_RDONLY);
-		int log = open(logpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-		if (nul >= 0)
-			dup2(nul, 0);
-		if (log >= 0) {
-			dup2(log, 1);
-			dup2(log, 2);
-		}
-		/* its own process group: a ctrl-C in this terminal leaves it running */
-		setsid();
-		for (int fd = 3; fd < 1024; fd++)
-			close(fd);
-		execv(program, (char *const *)args);
-		_exit(127);
-	}
-	if (pid < 0) {
-		snprintf(err, errsize, "Couldn't start %s: %s", program, strerror(errno));
+		Con_Printf("^3a dedicated server this game started (pid %lu, port %d) is still running; starting another\n",
+		           CHILD_PID, child_port);
+	if (!spawn(program, args, logpath, err, errsize))
 		return 0;
-	}
-	child = pid;
 	child_port = port;
-	Con_Printf("dedicated server: started %s%s (pid %d) on port %d; its output is in %s\n", program,
-	           needflag ? " -dedicated" : "", (int)pid, port, logpath);
+	Con_Printf("dedicated server: started %s%s (pid %lu) on port %d; its output is in %s\n", program,
+	           needflag ? " -dedicated" : "", CHILD_PID, port, logpath);
 	return port;
 }
 

@@ -47,6 +47,9 @@ void Cvar_Set(const char *name, const char *value);
 void Cvar_SetValue(const char *name, float value);
 void Cvar_SetDirect(cvar_t *var, const char *value);
 float Cvar_Value(const char *name);
+/* the name other players see: "name", with a number for a second copy of the
+ * game running from the same folder */
+const char *Cvar_PlayerName(void);
 const char *Cvar_String(const char *name);
 cvar_t *Cvar_First(void);
 /* bumped on every cvar value change, so callers can cache cvar reads */

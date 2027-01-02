@@ -22,6 +22,7 @@
 #include "../common/fs.h"
 #include "../common/json.h"
 #include "../net/live.h"
+#include "../net/stdb.h"
 #include "../net/net.h"
 #include "../server/sv_local.h"
 
@@ -36,6 +37,8 @@
 #include <unistd.h>
 
 #include "../net/net_compat.h"
+
+static const char *live_warning(void);
 
 #define LOBBY_MAGIC "BWLB1 "
 #define LOBBY_SEATS 16
@@ -115,6 +118,8 @@ static struct {
 	char jointarget[80];
 	bool livejoin;   /* joining by room code over Bulwark Live: waiting for the party */
 	double livejoin_until;
+	bool livewait;   /* online lobby: asked Bulwark Live to connect, party or join to follow */
+	double livewait_until;
 	int joinattempts;
 	double nextjoin, nextping, nextsnap, lastfromhost;
 	uint32_t token;              /* guests: from the host's accept */
@@ -305,6 +310,7 @@ static void reset_session(void)
 	L.numchat = 0;
 	L.numintents = 0;
 	L.livejoin = false;
+	L.livewait = false;
 	L.roomcode[0] = 0;
 	L.status[0] = 0;
 	L.countdown_end = 0;
@@ -1056,9 +1062,7 @@ static json_t *local_snapshot(void)
 	JSON_SetBool(j, "needPassword", L.needpass && (L.phase == LOBBY_IDLE || L.phase == LOBBY_CLOSING));
 	JSON_SetString(j, "joinTarget", L.needpass ? L.jointarget : "");
 	/* an "online" lobby without Bulwark Live is one this network can join only */
-	JSON_SetString(j, "warning", active && L.host && !strcmp(L.network, "online") && !Live_Connected()
-	                                 ? "Online services are not connected in this build: this room code works on this network only."
-	                                 : "");
+	JSON_SetString(j, "warning", active && L.host && !strcmp(L.network, "online") ? live_warning() : "");
 	JSON_Set(j, "players", active ? players_json() : JSON_New(JSON_ARRAY));
 	JSON_Set(j, "maps", maps_json());
 	JSON_Set(j, "rulesets", rulesets_json());
@@ -1213,8 +1217,7 @@ static bool text_ok(const char *t)
 
 static void local_name(char *out, size_t size)
 {
-	cvar_t *n = Cvar_Find("name");
-	Str_Copy(out, n && *n->string ? n->string : "player", size);
+	Str_Copy(out, Cvar_PlayerName(), size);
 }
 
 static void new_session(void)
@@ -1247,6 +1250,41 @@ static void new_session(void)
 	L.mapchosen = false;
 }
 
+#define LIVE_CONNECT_WAIT 15.0
+
+/* an online lobby needs Bulwark Live, and nothing else may have connected
+ * yet (the title menu doesn't). Lobby_Frame goes on once it has. */
+static bool live_wait(void)
+{
+	if (Live_Connected() || !Live_Configured())
+		return false;
+	Cbuf_InsertText("live_connect\n");
+	L.livewait = true;
+	L.livewait_until = Sys_Seconds() + LIVE_CONNECT_WAIT;
+	return true;
+}
+
+/* why an online lobby's room code won't work over the internet, or "" */
+static const char *live_warning(void)
+{
+	if (Live_Connected())
+		return "";
+	if (!Live_Configured())
+		return "Online services are not connected in this build: this room code works on this network only.";
+	if (L.livewait)
+		return "Connecting to online services...";
+	const char *why = STDB_LastError();
+	return why[0] ? va("Can't reach online services (%s): this room code works on this network only.", why)
+	              : "Can't reach online services: this room code works on this network only.";
+}
+
+static void live_join_room(void)
+{
+	Cbuf_InsertText(va("live_join %s\n", L.roomcode));
+	L.livejoin = true;
+	L.livejoin_until = Sys_Seconds() + 10;
+}
+
 static void LobbyCreate_f(int argc, const char **argv)
 {
 	const char *kind = argc > 1 ? argv[1] : "lan";
@@ -1272,6 +1310,7 @@ static void LobbyCreate_f(int argc, const char **argv)
 		for (int i = 0; i < 6; i++)
 			L.roomcode[i] = letters[rand() % (int)(sizeof(letters) - 1)];
 		L.roomcode[6] = 0;
+		live_wait();
 	}
 	L.host = true;
 	L.localseat = 0;
@@ -1321,15 +1360,14 @@ static void LobbyJoin_f(int argc, const char **argv)
 				Str_Copy(target, found[i].addr, sizeof(target));
 				ok = true;
 			}
-		if (!ok && Live_Connected()) {
+		if (!ok && Live_Configured()) {
 			/* not on this network: join the Live party with that code, and
 			 * then its leader's lobby */
 			Str_Copy(L.roomcode, argv[1], sizeof(L.roomcode));
 			for (char *p = L.roomcode; *p; p++)
 				*p = (char)toupper((unsigned char)*p);
-			Cbuf_InsertText(va("live_join %s\n", L.roomcode));
-			L.livejoin = true;
-			L.livejoin_until = Sys_Seconds() + 10;
+			if (!live_wait())
+				live_join_room();
 			L.phase = LOBBY_JOINING;
 			L.joinattempts = 0;
 			L.nextjoin = 0;
@@ -1339,9 +1377,8 @@ static void LobbyJoin_f(int argc, const char **argv)
 			return;
 		}
 		if (!ok) {
-			close_with(va("No lobby with room code %s was found on this network%s", argv[1],
-			              Live_Configured() ? " (Bulwark Live isn't connected)"
-			                                  : ". Online services are not connected in this build"));
+			close_with(va("No lobby with room code %s was found on this network. Online services are not connected in this build",
+			              argv[1]));
 			return;
 		}
 		Str_Copy(L.roomcode, argv[1], sizeof(L.roomcode));
@@ -1568,6 +1605,11 @@ static void begin_start(void)
 		 * included) on the server, on every map; -1 leaves bots alone */
 		int bots = L.bots == -1 ? L.max : BW_MIN(L.max, occupied() + BW_MAX(L.bots, 0));
 		const lobbyruleset_t *rs = find_ruleset(L.ruleset);
+		/* a server with the host still on it keeps its slots: one started for
+		 * a single player (the Hub's lounge) would also stay without a
+		 * network port, and the guests would wait for its address forever */
+		if (!L.dedicated && sv.active && svs.maxclients < L.max)
+			SB_Printf(&sb, "disconnect\nkillserver\n");
 		SB_Printf(&sb, "set sv_background 0\nset coop 0\nset deathmatch 1\nset maxplayers %d\nset sv_playerslots %d\n"
 		               "set g_gametype %s\n",
 		          L.max, L.max, gametype);
@@ -2498,6 +2540,23 @@ void Lobby_Frame(void)
 	client_check();
 	back_check();
 	receive();
+	if (L.livewait && L.phase != LOBBY_IDLE && L.phase != LOBBY_CLOSING) {
+		if (Live_Connected()) {
+			L.livewait = false;
+			if (L.host)
+				Cbuf_AddText(va("live_party %d 1\n", L.max));
+			else
+				live_join_room();
+			changed();
+		} else if (now >= L.livewait_until) {
+			L.livewait = false;
+			if (L.host)
+				changed(); /* the page's warning says why */
+			else
+				close_with(STDB_LastError()[0] ? va("Can't reach online services (%s)", STDB_LastError())
+				                               : "Can't reach online services");
+		}
+	}
 	switch (L.phase) {
 	case LOBBY_IDLE:
 		break;
@@ -2510,6 +2569,8 @@ void Lobby_Frame(void)
 		}
 		break;
 	case LOBBY_JOINING:
+		if (L.livewait)
+			break;
 		if (L.livejoin) {
 			/* wait for the Live party, then talk to its leader's lobby */
 			if (!Str_ICmp(Live_PartyCode(), L.roomcode) && Live_PartyLeader()) {

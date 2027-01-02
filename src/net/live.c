@@ -575,11 +575,10 @@ static void send_hello(void)
 {
 	wbuf_t w;
 	struct sockaddr_in lan;
-	cvar_t *name = Cvar_Find("name");
 	w_start(&w, T_HELLO);
 	w_u64(&w, L.token);
 	w_str(&w, live_game->string);
-	w_str(&w, name && name->string[0] ? name->string : "player");
+	w_str(&w, Cvar_PlayerName());
 	if (lan_endpoint(&lan)) {
 		w_u8(&w, 1);
 		w_addr(&w, &lan);
@@ -1233,6 +1232,12 @@ void Live_Frame(void)
 	STDB_Frame();
 	Purr_Frame();
 	PurrAuth_Frame();
+	/* the configs that name the server run after Live_Init wrote live_state */
+	static bool was_configured;
+	if (Live_Configured() != was_configured) {
+		was_configured = !was_configured;
+		update_state();
+	}
 	if (L.sock < 0 && !Live_StdbRelay())
 		return;
 	uint8_t buf[MAX_DGRAM + 64];

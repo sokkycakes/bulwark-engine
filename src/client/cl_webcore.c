@@ -594,8 +594,79 @@ void WC_Frame(void)
 	}
 	if (wc.backdrop && cl.state == ca_disconnected && !sv.active)
 		wc.backdrop = false;
+	WC_LoadingFrame(false);
 	music_frame();
 }
+
+/* --- the loading screen ---------------------------------------------------------------
+ * layout/web/loading.xml, the native UI's screen (uin_misc.c) on the PC: up
+ * while cl_loadstage is set, over every other page. WC_Frame keeps it in
+ * step from the main loop; cl_menu.c's loading hook calls WC_LoadingFrame
+ * with blocking set, for the frames a map load draws from inside itself.
+ * The title's own backdrop map loads under the title instead. */
+
+static struct {
+	int view;
+	char sent[256]; /* the last state posted */
+	cvar_t *stage, *map, *progress;
+} ld;
+
+static bool loading_wanted(void)
+{
+	const char *map;
+	if (!ld.stage) {
+		ld.stage = Cvar_Find("cl_loadstage");
+		ld.map = Cvar_Find("cl_loadmap");
+		ld.progress = Cvar_Find("cl_loadprogress");
+	}
+	if (!ld.stage || !ld.stage->string[0] || !menus_enabled() || !R_Active())
+		return false;
+	/* the title's backdrop: the title stays up over its load. While the
+	 * client connects cl_loadmap is still empty, so the title (or the
+	 * backdrop flag) tells it apart; a map typed at the console under the
+	 * title names another map and gets the loading screen. */
+	map = ld.map ? ld.map->string : "";
+	if ((wc.route == ROUTE_TITLE || wc.backdrop) && (!*map || !Str_ICmp(map, webcore_menumap->string)))
+		return false;
+	return true;
+}
+
+void WC_LoadingFrame(bool blocking)
+{
+	char state[256];
+	strbuf_t js = {0};
+	if (!loading_wanted()) {
+		if (ld.view)
+			UI_Close(ld.view);
+		ld.view = 0;
+		ld.sent[0] = 0;
+		return;
+	}
+	if (ld.view && !UI_IsOpen(ld.view))
+		ld.view = 0; /* closed with ui_close */
+	if (!ld.view) {
+		ld.view = UI_Open("layout/web/loading.xml", 0);
+		ld.sent[0] = 0;
+		if (!ld.view)
+			return;
+	}
+	SB_AppendStr(&js, "{\"map\":");
+	js_string(&js, ld.map ? ld.map->string : "");
+	SB_AppendStr(&js, ",\"stage\":");
+	js_string(&js, ld.stage->string);
+	SB_AppendStr(&js, va(",\"progress\":%g}", ld.progress ? BW_CLAMP(ld.progress->value, 0.0f, 1.0f) : 0.0f));
+	Str_Copy(state, js.data ? js.data : "", sizeof(state));
+	SB_Free(&js);
+	if (strcmp(state, ld.sent)) {
+		Str_Copy(ld.sent, state, sizeof(ld.sent));
+		UI_Post(ld.view, "loading", state);
+	}
+	/* the main loop's UI_Frame lays it out; a blocking load runs none */
+	if (blocking)
+		UI_UpdateView(ld.view, 0);
+}
+
+bool WC_TitleStarting(void) { return menus_enabled() && !wc.startup_done && !wc.starts_game; }
 
 /* --- gecko_* views ------------------------------------------------------------------ */
 

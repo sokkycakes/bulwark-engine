@@ -329,6 +329,10 @@ bool WC_MenuOpen(void);
 bool WC_ArenaOpen(void); /* the arena join page / Character Select is up */
 bool WC_KeyEvent(int key, bool down, int unicode);
 void WC_SetStartsGame(bool starts);
+/* the loading screen page: blocking from cl_menu.c's loading hook */
+void WC_LoadingFrame(bool blocking);
+/* the title opens in a frame or two: nothing to show the console for */
+bool WC_TitleStarting(void);
 void WC_ClientGameShutdown(void);
 void WC_OpenPage(const char *url);
 void WC_OpenHubMenu(const char *tab, const char *arg);

@@ -509,6 +509,13 @@ static void draw_atlas_page(int page)
 	R_Draw2DTriangles(img, v, 4, idx, 6, R2D_ALPHA);
 }
 
+/* the native UI draws its own loading screen (uin_misc.c) */
+void UI_UpdateView(int view, double dt)
+{
+	(void)view;
+	(void)dt;
+}
+
 void UI_Draw(void)
 {
 	uin_view_t *order[MAX_VIEWS];

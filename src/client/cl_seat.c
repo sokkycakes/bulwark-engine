@@ -133,7 +133,7 @@ void CL_InitSeats(void)
 /* the guest's default name, as a console's: the sponsor's with a number */
 static void default_name(int k, char *out, size_t size)
 {
-	snprintf(out, size, "%s (%d)", Cvar_String("name")[0] ? Cvar_String("name") : "player", k);
+	snprintf(out, size, "%s (%d)", Cvar_PlayerName(), k);
 }
 
 /* starts seat k for a new local player; false if there's no room */

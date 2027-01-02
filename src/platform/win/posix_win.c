@@ -126,6 +126,16 @@ int bww_close(int fd)
 	return -1;
 }
 
+int bww_hold_file(const char *path)
+{
+	/* left open: Windows closes and deletes it when the process ends */
+	HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
+	                       FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+	if (h != INVALID_HANDLE_VALUE)
+		return 1;
+	return GetLastError() == ERROR_SHARING_VIOLATION ? 0 : -1;
+}
+
 int bww_fcntl(int fd, int cmd, ...)
 {
 	va_list ap;

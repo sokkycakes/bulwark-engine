@@ -39,7 +39,7 @@ reference engine's was never documented.
 | `lobby_snapshot` | | the state as JSON (read-only); also written to `lobby_snapshot.json` in the working directory while `developer` is on |
 | `lobby_hostname` / `lobby_password` / `lobby_bots` / `lobby_public` / `lobby_servertype` | (empty) / (empty) / (empty: default) / 0 / listen | what a new lobby's server settings start from |
 | `lobby_style` | combined | the lobby page's look: `combined`, `reach`, `odst`, `mythic`, or `classic` for the older page ([ui-lobby.md](ui-lobby.md)) |
-| `ded_exe` | (empty) | the dedicated server program; empty: `bulwark-ded` beside this program, else this program with `-dedicated` |
+| `ded_exe` | (empty) | the dedicated server program; empty: `bulwark-ded` (`bulwark-ded.exe` on Windows) beside this program, else this program with `-dedicated` |
 | `ded_port` | 27500 | the first UDP port tried for it (the first free one of the next 32 is used) |
 
 The legacy mirrors `lobby_room_code`, `lobby_host_name`, `lobby_state_str`,
@@ -179,7 +179,11 @@ the countdown like any other.
   `-userdir` and `-enginedata` as this client has them, `+set sv_port <the
   first free port from ded_port>` and `+exec lobby_dedicated.cfg`, its
   standard input from /dev/null, its output in `dedicated.log` beside the
-  config, in a session of its own. The host then sets `password`,
+  config, in a session of its own. On Windows the program is
+  `bulwark-ded.exe`, it runs with no console window in a process group of
+  its own, and its standard input is a pipe: `ded_stop` writes `quit` to it
+  (the players are told, as SIGTERM does on POSIX) and ends it outright if
+  it is still running a second later. The host then sets `password`,
   `rcon_password` and `rcon_address` (so `rcon` reaches the server, also
   after a timeout drops the host out of it). All three go back to what they
   were once the lobby's game is over for the host: it disconnects from that

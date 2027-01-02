@@ -1,0 +1,23 @@
+<!--
+	The loading screen, shown while a map loads or the client connects
+	(cl_webcore.c WC_LoadingFrame). It is the native UI's screen (uin_misc.c,
+	design 6.5) on the PC: the map in the focus colour, the stage under it
+	and the bar, on black, laid out on the 640 x 480 design as percentages.
+	The title's own backdrop map loads under the title instead.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/web/loading.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/web/loading.js" />
+	</scripts>
+
+	<Panel id="Loading" class="loading" hittest="false">
+		<Label id="LoadingMap" class="loading-map" text="LOADING" hittest="false" />
+		<Label id="LoadingStage" class="loading-stage" text="" hittest="false" />
+		<Panel class="loading-bar" hittest="false">
+			<Panel id="LoadingFill" class="loading-fill" hittest="false" />
+		</Panel>
+	</Panel>
+</root>
