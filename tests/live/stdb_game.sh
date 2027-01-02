@@ -29,12 +29,12 @@ cp -r "$OUT/game/maps" "$OUT/game/hltest.wad" "$OUT/client/game/"
 
 COMMON="+set live_game stiletto +set live_server \"\" +set live_stdb_url $URL +set live_stdb_db $DB +set live_match_delay 0"
 # the host queues first, so it waited longest and hosts
-eval "\"$BUILD/bulwark-ded\" -basedir \"$OUT\" -game game +set name host $COMMON \
+eval "exec \"$BUILD/bulwark-ded\" -basedir \"$OUT\" -game game +set name host $COMMON \
 	+set live_hostcmd \"echo hosting\" +set live_onconnect \"live_queue duel 5\" +live_connect +maxplayers 4 +map botmap" \
 	> "$OUT/host.log" 2>&1 &
 HOSTPID=$!
 sleep 2
-eval "\"$BUILD/bulwark\" -headless -basedir \"$OUT/client\" -game game +set name guest $COMMON \
+eval "exec \"$BUILD/bulwark\" -headless -basedir \"$OUT/client\" -game game +set name guest $COMMON \
 	+set live_onconnect \"live_queue duel 6\" +live_connect" \
 	> "$OUT/client.log" 2>&1 &
 CLIENTPID=$!

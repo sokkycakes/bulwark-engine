@@ -26,6 +26,7 @@
 #include "net_compat.h"
 #include "live.h"
 #include "stdb.h"
+#include "purr.h"
 
 /* message types */
 enum {
@@ -666,6 +667,9 @@ static bool send_peer(uint32_t id, uint8_t srcport, uint8_t dstport, const void 
 	wbuf_t w;
 	if (!L.connected || !id)
 		return false;
+	/* a Live match's host and guests, once PurrNet's room is up */
+	if (Purr_Send(id, srcport, dstport, data, len))
+		return true;
 	if (Live_StdbRelay())
 		return send_stdb_packet(id, srcport, dstport, data, len);
 	peer_t *p = find_peer(id, true);
@@ -701,6 +705,12 @@ static void deliver(uint32_t from, const uint8_t *payload, size_t len)
 		push(&L.game[NS_CLIENT], from, src, payload + 2, len - 2);
 	else if (dst == LIVE_VPORT_LOBBY)
 		push(&L.lobby, from, src, payload + 2, len - 2);
+}
+
+void Live_PurrPacket(uint32_t from, const uint8_t *payload, size_t len)
+{
+	if (from)
+		deliver(from, payload, len);
 }
 
 void Live_StdbPacket(uint32_t from, const char *hex)
@@ -829,6 +839,7 @@ static void on_match(void)
 	Cvar_Set("live_match_mode", L.match_mode);
 	Cvar_Set("live_match_map", L.match_map);
 	ask_match_cards();
+	Purr_StartMatch(L.match_id, L.match_host, L.id);
 	Con_Printf("live: match on %s%s%s%s%s, %d players, host %u%s\n", L.match_playlist,
 	           L.match_mode[0] ? ", " : "", L.match_mode, L.match_map[0] ? " on " : "", L.match_map, L.nseats,
 	           L.match_host, L.match_host == L.id ? " (you)" : "");
@@ -1219,6 +1230,7 @@ static void match_frame(double t)
 void Live_Frame(void)
 {
 	STDB_Frame();
+	Purr_Frame();
 	if (L.sock < 0 && !Live_StdbRelay())
 		return;
 	uint8_t buf[MAX_DGRAM + 64];
@@ -2002,6 +2014,7 @@ static void Peers_f(int argc, const char **argv)
 
 void Live_Init(void)
 {
+	Purr_Init();
 	live_server = Cvar_Get("live_server", "", CVAR_ARCHIVE, "Bulwark Live server, host[:port] (port 27950)");
 	Cvar_Get("live_port", "0", CVAR_ARCHIVE, "Local UDP port for Bulwark Live, 0 for any");
 	live_game = Cvar_Get("live_game", "bulwark", 0, "Game name sent to Bulwark Live; players only meet the same game");
@@ -2040,6 +2053,7 @@ void Live_Init(void)
 void Live_Shutdown(void)
 {
 	STDB_Shutdown();
+	Purr_Shutdown();
 	if (L.have_server)
 		simple(T_BYE);
 	if (L.sock >= 0)

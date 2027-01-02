@@ -24,6 +24,7 @@
 #include "../../src/net/live.h"
 #include "../../src/net/net.h"
 #include "../../src/net/stdb.h"
+#include "../../src/net/purr.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,6 +100,10 @@ int main(int argc, char **argv)
 	Cvar_Set("live_match_delay", "0");
 	Cvar_Set("live_hostcmd", "echo bench");
 	Cvar_Set("live_server", server);
+	if (getenv("LIVE_RELAY")) /* purr: PurrNet's relay carries the match */
+		Cvar_Set("live_relay", getenv("LIVE_RELAY"));
+	if (getenv("LIVE_PURR_BALANCER"))
+		Cvar_Set("live_purr_balancer", getenv("LIVE_PURR_BALANCER"));
 	if (getenv("LIVE_PUNCH"))
 		Cvar_Set("live_punch", getenv("LIVE_PUNCH")); /* 0: relay everything */
 	if (!server[0]) {
@@ -125,7 +130,7 @@ int main(int argc, char **argv)
 			fprintf(stderr, "[bench] FAIL: nobody else queued\n");
 			return 1;
 		}
-		uint32_t host = (uint32_t)Cvar_Value("live_match_host");
+		uint32_t host = Live_MatchHost(); /* the cvar is a float: ids lose their low bits */
 		is_host = host == Live_MyId();
 		peer = is_host ? 0 : host;
 		me = is_host ? "host" : "guest";
@@ -174,6 +179,16 @@ int main(int argc, char **argv)
 	while (Sys_Seconds() < settle) {
 		frame();
 		usleep(1000);
+	}
+	/* PurrNet's room: wait until it carries the traffic (the guest first says
+	 * hello, so the host can only tell once the guest's packets arrive) */
+	if (Purr_Wanted() && !is_host) {
+		double until = Sys_Seconds() + 20.0;
+		while (!Purr_Reaches(peer) && Sys_Seconds() < until) {
+			frame();
+			usleep(1000);
+		}
+		printf("[%s] PurrNet room %s\n", me, Purr_Reaches(peer) ? "carries the traffic" : "FAILED, using the usual relay");
 	}
 
 	int total = (int)(pps * seconds);
