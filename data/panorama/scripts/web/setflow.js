@@ -38,8 +38,10 @@ var SetFlow = ( function ()
 	};
 	var KIT_SLOTS = [ "WEAPON", "MELEE", "TOOL", "GUARD" ];
 	var V2 = !!$( "#HeroBlurb" );
-	var VOTE_CMDS = [ "rematch", "rematch_hero", "leave" ];
-	var VOTE_TEXT = [ "", "Rematch", "Rematch - new hero", "Leave" ];
+	// the end-of-set menu, in order; flow:choose:<n> takes n = index + 1.
+	// The game's votes (arena_vote) are 1 rematch, 2 new hero, 3 leave, 4 lobby.
+	var CHOICES = [ "Rematch", "Choose character", "Private lobby", "Matchmaking", "Main menu" ];
+	var NCHOICES = CHOICES.length;
 	var SND_NAV = "misc/menu1", SND_OK = "misc/menu2";
 
 	var f = null;          // the last getflow reply
@@ -367,13 +369,45 @@ var SetFlow = ( function ()
 
 	// --- set end -----------------------------------------------------------------------
 
-	function paintVotes( chosen )
+	// which choices can be taken now: nobody to rematch after a forfeit, and
+	// Return to Matchmaking only after a matchmade set (f.online); lobby,
+	// local and server sets don't show it
+	function choiceOpen( i, forfeit )
 	{
-		for ( var i = 0; i < 3; i++ )
+		if ( forfeit && i < 2 )
+			return false;
+		if ( i === 3 && !f.online )
+			return false;
+		return true;
+	}
+
+	function firstOpen( forfeit )
+	{
+		for ( var i = 0; i < NCHOICES; i++ )
+			if ( choiceOpen( i, forfeit ) )
+				return i;
+		return 0;
+	}
+
+	// the opponent's vote as a row of the menu (-1 none; 3 "leave" has no row)
+	function theirRow( v ) { return v === 1 ? 0 : v === 2 ? 1 : v === 4 ? 2 : -1; }
+
+	function paintVotes( chosen, forfeit, theirs )
+	{
+		var opp = f.me === 0 ? 1 : 0;
+		var row = theirRow( theirs );
+		for ( var i = 0; i < NCHOICES; i++ )
 		{
-			$( "#Vote" + i ).SetHasClass( "is-selected", i === voteCursor && !chosen );
-			$( "#Vote" + i ).SetHasClass( "is-chosen", chosen === i + 1 );
-			$( "#Vote" + i ).enabled = !chosen;
+			var b = $( "#Vote" + i );
+			var open = choiceOpen( i, forfeit );
+			b.SetHasClass( "is-selected", i === voteCursor && !chosen && open );
+			b.SetHasClass( "is-chosen", chosen === i + 1 );
+			b.enabled = !chosen && open;
+			b.SetHasClass( "hidden", i === 3 && !f.online );
+			var tag = $( "#VoteTheirs" + i );
+			tag.text = row === i ? String( names[ opp ] || "Opponent" ).toUpperCase() : "";
+			tag.SetHasClass( "hidden", row !== i );
+			b.SetHasClass( "has-theirs", row === i );
 		}
 	}
 
@@ -399,26 +433,35 @@ var SetFlow = ( function ()
 		$( "#SetTimer" ).text = isNaN( t ) ? "" : String( t );
 		$( "#SetTimer" ).SetHasClass( "low", !isNaN( t ) && t <= 5 );
 		var forfeit = st.result === 2;
-		show( "#VoteRow", !forfeit );
-		var mine = me >= 0 ? num( f.arena.vote, me ) : 0;
-		var theirs = me >= 0 ? num( f.arena.vote, opp ) : 0;
-		paintVotes( mine );
-		$( "#MyVote" ).text = forfeit ? "Leaving the set..." : mine ? "You chose: " + VOTE_TEXT[ mine ] : "";
-		var ot = forfeit ? "" : !theirs ? names[ opp ] + " is deciding..." :
-			theirs === 3 ? names[ opp ] + " is leaving" : names[ opp ] + " wants a rematch" + ( theirs === 2 ? " (new hero)" : "" );
-		$( "#OppVote" ).text = ot;
-		$( "#OppVote" ).SetHasClass( "yes", theirs === 1 || theirs === 2 );
-		$( "#AfterSearch" ).SetHasClass( "is-on", f.after === "search" );
-		$( "#AfterMenu" ).SetHasClass( "is-on", f.after !== "search" );
+		var mine = f.choice || 0;
+		var theirs = me >= 0 && !forfeit ? num( f.arena.vote, opp ) : 0;
+		if ( !mine && !choiceOpen( voteCursor, forfeit ) )
+			voteCursor = firstOpen( forfeit );
+		paintVotes( mine, forfeit, theirs );
 	}
 
 	function vote( i )
 	{
-		if ( !f || f.arena.state !== "SET END" || f.me < 0 || num( f.arena.vote, f.me ) )
+		if ( !f || f.arena.state !== "SET END" || f.me < 0 || f.choice )
+			return;
+		if ( !choiceOpen( i, set().result === 2 ) )
 			return;
 		voteCursor = i;
-		flow( VOTE_CMDS[ i ] );
+		flow( "choose:" + ( i + 1 ) );
 		sound( SND_OK );
+	}
+
+	function moveVote( d )
+	{
+		var forfeit = set().result === 2;
+		for ( var j = voteCursor + d; j >= 0 && j < NCHOICES; j += d )
+			if ( choiceOpen( j, forfeit ) )
+			{
+				voteCursor = j;
+				sound( SND_NAV );
+				render();
+				return;
+			}
 	}
 
 	// --- ribbon (searching while training) ------------------------------------------------
@@ -460,7 +503,10 @@ var SetFlow = ( function ()
 	function leavingScreen()
 	{
 		$( "#LeavingTitle" ).text = f.notice || "The set is over";
-		$( "#LeavingSub" ).text = f.after === "search" ? "Searching again..." : "Back to the online menu...";
+		var c = f.choice || 0;
+		$( "#LeavingSub" ).text = f.arena.set_closed === "lobby" || c === 3 ? "To the private lobby..." :
+			c === 4 ? "Back to matchmaking..." : c === 5 ? "Back to the main menu..." :
+			f.fromlobby ? "Back to the lobby..." : f.after === "search" ? "Searching again..." : "Back to the online menu...";
 	}
 
 	// --- frame -----------------------------------------------------------------------------
@@ -544,10 +590,10 @@ var SetFlow = ( function ()
 		}
 		else if ( s === "SET END" )
 		{
-			if ( k === "ArrowRight" || k === "d" || k === "D" ) { voteCursor = Math.min( 2, voteCursor + 1 ); sound( SND_NAV ); render(); }
-			else if ( k === "ArrowLeft" || k === "a" || k === "A" ) { voteCursor = Math.max( 0, voteCursor - 1 ); sound( SND_NAV ); render(); }
+			if ( k === "ArrowDown" || k === "s" || k === "S" ) moveVote( 1 );
+			else if ( k === "ArrowUp" || k === "w" || k === "W" ) moveVote( -1 );
 			else if ( k === "Enter" || k === " " ) vote( voteCursor );
-			else if ( k === "1" || k === "2" || k === "3" ) vote( parseInt( k, 10 ) - 1 );
+			else if ( k >= "1" && k <= "5" && k.length === 1 ) vote( parseInt( k, 10 ) - 1 );
 		}
 	} );
 
@@ -559,7 +605,7 @@ var SetFlow = ( function ()
 		GrooveHover: function ( i ) { if ( grooveStep && grooveCursor !== i ) { grooveCursor = i; render(); } },
 		GrooveBack: grooveBack,
 		Vote: vote,
-		VoteHover: function ( i ) { voteCursor = i; render(); },
+		VoteHover: function ( i ) { if ( f && choiceOpen( i, set().result === 2 ) ) { voteCursor = i; render(); } },
 		After: function ( a ) { flow( "after:" + a ); sound( SND_NAV ); }
 	};
 } )();
