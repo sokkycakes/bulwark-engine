@@ -37,6 +37,7 @@
 #define NOMINMAX
 #endif
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #else
 #include <arpa/inet.h>
@@ -63,6 +64,7 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 bool DedLaunch_Supported(void) { return false; }
 bool DedLaunch_Running(void) { return false; }
 int DedLaunch_Port(void) { return 0; }
+int DedLaunch_Listening(void) { return 0; }
 void DedLaunch_Stop(void) {}
 
 #else
@@ -107,6 +109,23 @@ static bool port_free(int port)
 	bool ok;
 	if (WSAStartup(MAKEWORD(2, 2), &wsa))
 		return false;
+	/* the way the server binds (src/net/net.c): one dual-stack IPv6
+	 * socket. An IPv4 probe passes on Windows while a game holds the port
+	 * on [::], and the server then takes the next port instead. */
+	s = socket(AF_INET6, SOCK_DGRAM, 0);
+	if (s != INVALID_SOCKET) {
+		struct sockaddr_in6 a6;
+		DWORD off = 0;
+		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&off, sizeof(off));
+		memset(&a6, 0, sizeof(a6));
+		a6.sin6_family = AF_INET6;
+		a6.sin6_addr = in6addr_any;
+		a6.sin6_port = htons((u_short)port);
+		ok = bind(s, (struct sockaddr *)&a6, sizeof(a6)) == 0;
+		closesocket(s);
+		WSACleanup();
+		return ok;
+	}
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s == INVALID_SOCKET) {
 		WSACleanup();
@@ -116,11 +135,6 @@ static bool port_free(int port)
 	a.sin_family = AF_INET;
 	a.sin_addr.s_addr = htonl(INADDR_ANY);
 	a.sin_port = htons((u_short)port);
-	/* as on POSIX: a second bind to a port in use fails without this */
-	{
-		BOOL excl = TRUE;
-		setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&excl, sizeof(excl));
-	}
 	ok = bind(s, (struct sockaddr *)&a, sizeof(a)) == 0;
 	closesocket(s);
 	WSACleanup();
@@ -273,8 +287,22 @@ static bool self_path(char *out, size_t size)
 static bool port_free(int port)
 {
 	struct sockaddr_in a;
-	int s = socket(AF_INET, SOCK_DGRAM, 0);
+	int s = socket(AF_INET6, SOCK_DGRAM, 0);
 	bool ok;
+	/* the way the server binds (src/net/net.c): dual-stack IPv6 */
+	if (s >= 0) {
+		struct sockaddr_in6 a6;
+		int off = 0;
+		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off));
+		memset(&a6, 0, sizeof(a6));
+		a6.sin6_family = AF_INET6;
+		a6.sin6_addr = in6addr_any;
+		a6.sin6_port = htons((uint16_t)port);
+		ok = bind(s, (struct sockaddr *)&a6, sizeof(a6)) == 0;
+		close(s);
+		return ok;
+	}
+	s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s < 0)
 		return false;
 	memset(&a, 0, sizeof(a));
@@ -376,6 +404,36 @@ bool DedLaunch_Supported(void)
 
 int DedLaunch_Port(void) { return DedLaunch_Running() ? child_port : 0; }
 
+/* the server prints the port it really got ("UDP server listening on port
+ * N"), which is the next one up when another program took ours since the
+ * check: read it from its log */
+static char child_log[1024];
+static int child_listening;
+
+int DedLaunch_Listening(void)
+{
+	char line[256];
+	FILE *f;
+	if (!DedLaunch_Running())
+		return 0;
+	if (child_listening || !child_log[0] || !(f = fopen(child_log, "r")))
+		return child_listening;
+	while (fgets(line, sizeof(line), f)) {
+		const char *p = strstr(line, "UDP server listening on port ");
+		int port;
+		if (p && sscanf(p + 29, "%d", &port) == 1 && port > 0 && port < 65536) {
+			child_listening = port;
+			break;
+		}
+	}
+	fclose(f);
+	if (child_listening && child_listening != child_port) {
+		Con_Printf("dedicated server: port %d was taken, it is on port %d\n", child_port, child_listening);
+		child_port = child_listening;
+	}
+	return child_listening;
+}
+
 int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 {
 	char program[1024], cfgpath[1024], logpath[1024], portstr[16];
@@ -444,6 +502,8 @@ int DedLaunch_Start(const char *commands, char *err, size_t errsize)
 	if (!spawn(program, args, logpath, err, errsize))
 		return 0;
 	child_port = port;
+	child_listening = 0;
+	Str_Copy(child_log, logpath, sizeof(child_log));
 	Con_Printf("dedicated server: started %s%s (pid %lu) on port %d; its output is in %s\n", program,
 	           needflag ? " -dedicated" : "", CHILD_PID, port, logpath);
 	return port;

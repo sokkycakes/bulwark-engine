@@ -18,6 +18,9 @@ bool DedLaunch_Supported(void);
 /* the process this client started last is still running */
 bool DedLaunch_Running(void);
 int DedLaunch_Port(void);
+/* the port the running server says it is listening on (its log), 0 until
+ * it has said so; DedLaunch_Port follows it from then on */
+int DedLaunch_Listening(void);
 
 /* stops the server this client started (SIGTERM), if it still runs */
 void DedLaunch_Stop(void);
