@@ -152,7 +152,9 @@ var SetFlow = ( function ()
 			p.SetHasClass( "is-picked", id === picked );
 			p.SetHasClass( "is-off", ( locked || !canPick ) && id !== picked );
 		} );
-		var shown = locked || !canPick ? picked : heroIds[ cursor ];
+		// the cursor (mouse hover, arrows, d-pad) only highlights a tile; the
+		// name, kit and model show the picked hero once there is one
+		var shown = locked || !canPick || picked ? picked : heroIds[ cursor ];
 		$( "#PickName" ).text = heroName( shown ) || "-";
 		$( "#PickRole" ).text = heroRole( shown );
 		if ( V2 )
@@ -230,13 +232,11 @@ var SetFlow = ( function ()
 		render();
 	}
 
+	// locks the picked hero (a click on its tile, or Enter / pad A on the
+	// highlighted tile, which picks it first), never the hovered one
 	function lock()
 	{
-		if ( !f || f.arena.state !== "SELECT" || myLock() )
-			return;
-		if ( !picked || picked !== heroIds[ cursor ] )
-			picked = heroIds[ cursor ];
-		if ( !picked )
+		if ( !f || f.arena.state !== "SELECT" || myLock() || !picked )
 			return;
 		flow( "lock:" + picked );
 		sound( SND_OK );
@@ -276,7 +276,8 @@ var SetFlow = ( function ()
 			"Blind pick: your opponent sees your hero when you both lock in";
 		$( "#Select" ).SetHasClass( "is-locked", !canPick );
 		$( "#LockLabel" ).text = canPick ? "LOCK IN" : "LOCKED";
-		$( "#LockBtn" ).enabled = canPick;
+		$( "#LockBtn" ).enabled = canPick && !!picked;
+		$( "#Select" ).SetHasClass( "no-pick", canPick && !picked );
 		var t = parseInt( f.arena.deadline, 10 );
 		$( "#SelectTimer" ).text = isNaN( t ) ? "" : String( t );
 		$( "#SelectTimer" ).SetHasClass( "low", !isNaN( t ) && t <= 5 );

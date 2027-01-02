@@ -218,6 +218,9 @@
 .v2-confirm:hover { background-color: #ffffff; }
 .select.v2.is-locked .v2-confirm { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
 .select.v2.is-locked .v2-confirm Label { color: #bfbfbf; }
+/* nothing picked yet: LOCK IN waits for a click on a tile (hover only highlights) */
+.select.v2.no-pick .v2-confirm { background-color: #4a4a4a; border: 3px solid #6d6d6d; }
+.select.v2.no-pick .v2-confirm Label { color: #bfbfbf; }
 
 /* the roster strip */
 .v2-strip
