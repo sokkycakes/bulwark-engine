@@ -80,3 +80,9 @@ activity alongside walking up to physical stations in `hub_lounge`:
   `hub_room`, `hub_avatar`, `hub_spar_event`, `hub_station`, `hub_message`,
   `club`, `club_member`, `fighter_record`) hold zero IP addresses and stream
   live via SQL subscriptions.
+
+## PurrNet accounts
+
+Players may sign in to PurrNet and link the account to their lounge player;
+PurrNet then holds the real copy of their fighter record. See
+[purr-accounts.md](purr-accounts.md).

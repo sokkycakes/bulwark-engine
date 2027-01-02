@@ -1575,6 +1575,11 @@ void STDB_FetchPlaylists(void)
 	start_procedure(HTTP_KIND_PLAYLISTS, "list_playlists", "[]", NULL, NULL);
 }
 
+void STDB_CallProcedure(const char *proc, const char *args_json, stdb_station_cb_t cb, void *ctx)
+{
+	start_procedure(HTTP_KIND_STATION, proc, args_json ? args_json : "[]", cb, ctx);
+}
+
 void STDB_StationConnect(const char *station_id, stdb_station_cb_t cb, void *ctx)
 {
 	json_t *args = JSON_New(JSON_ARRAY);
