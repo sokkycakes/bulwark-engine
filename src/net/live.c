@@ -26,6 +26,7 @@
 #include "net_compat.h"
 #include "live.h"
 #include "stdb.h"
+#include "purr_auth.h"
 
 /* message types */
 enum {
@@ -1219,6 +1220,7 @@ static void match_frame(double t)
 void Live_Frame(void)
 {
 	STDB_Frame();
+	PurrAuth_Frame();
 	if (L.sock < 0 && !Live_StdbRelay())
 		return;
 	uint8_t buf[MAX_DGRAM + 64];
@@ -2026,11 +2028,13 @@ void Live_Init(void)
 	Cmd_AddD("live_card", Card_f, "Ask for a player's fighter card (id, or none for your own); it goes into live_state");
 	Cmd_AddD("live_peers", Peers_f, "Show paths to other players (direct or relayed)");
 	STDB_Init();
+	PurrAuth_Init();
 	update_state();
 }
 
 void Live_Shutdown(void)
 {
+	PurrAuth_Shutdown();
 	STDB_Shutdown();
 	if (L.have_server)
 		simple(T_BYE);
