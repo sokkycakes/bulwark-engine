@@ -1500,6 +1500,12 @@ JSValue style_set_opacity(JSContext* ctx, JSValueConst this_val, int argc, JSVal
     return style_set_property(ctx, this_val, argc, argv, "opacity");
 }
 
+// clip (rect()/radial()), e.g. a cooldown pie driven from script
+JSValue style_set_clip(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv)
+{
+    return style_set_property(ctx, this_val, argc, argv, "clip");
+}
+
 JSValue style_set_transform(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv)
 {
     return style_set_property(ctx, this_val, argc, argv, "transform");
@@ -2275,6 +2281,7 @@ bool PanoramaRuntime::initialize_with_script_contexts(
     define_accessor(ctx, style_proto, "height", style_get_empty, style_set_height);
     define_accessor(ctx, style_proto, "opacity", style_get_empty, style_set_opacity);
     define_accessor(ctx, style_proto, "transform", style_get_empty, style_set_transform);
+    define_accessor(ctx, style_proto, "clip", style_get_empty, style_set_clip);
     JS_SetClassProto(ctx, impl->style_class_id, style_proto);
 
     JSValue proto = JS_NewObject(ctx);
