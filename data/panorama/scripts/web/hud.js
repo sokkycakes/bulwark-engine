@@ -393,6 +393,11 @@ var StilettoHud = (function ()
 		}
 	}
 
+	// the old Drive Gauge texture: segment ends (its notches) in texture px,
+	// and the width it is drawn at (hud.css .drive-gauge)
+	var DRIVE_EDGES = [0, 182, 310, 417, 526, 674];
+	var DRIVE_W = 404;
+
 	// --- art: the page's own image pack (assets-data.js), as the canvas drew it ---
 
 	// the file each pack entry was made from, if the pack is missing
@@ -401,7 +406,8 @@ var StilettoHud = (function ()
 		hpDead: 'hp_dead_vector.svg', exIndicator: 'ex_indicator.svg', abilityPip: 'abilitypip1.png',
 		abilityChargesGeneric: 'abilityChargesGeneric.svg',
 		union: 'union.svg', gaugeEmpty: 'gauge-empty.svg', gaugeFull: 'gauge-full.svg',
-		circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg'
+		circlesExt1: 'circles_ext1.svg', deployedCode: 'deployed_code.svg', deblur: 'deblur.svg',
+		driveGauge: 'drive_gauge.png'
 	};
 
 	function loadArt(panel)
@@ -751,6 +757,18 @@ var StilettoHud = (function ()
 			shown.gaugeFillW = fillW;
 			el.GaugeFillClip.style.width = fillW;
 		}
+		// Drive: the old gauge's five segments, the tip end emptying first;
+		// DRIVE_EDGES are its notches in the 674 px texture
+		if (s.resourceType === 'drive')
+		{
+			var charges = Math.max(0, Math.min(5, s.resourceCount));
+			var driveW = (DRIVE_W * DRIVE_EDGES[charges] / 674).toFixed(1) + 'px';
+			if (shown.driveW !== driveW)
+			{
+				shown.driveW = driveW;
+				el.DriveFillClip.style.width = driveW;
+			}
+		}
 		setText('ExCount', String(s.resourceCount));
 		setClass(hud, 'driveMax', 'drive-max', !!s.resourceAtMax);
 
@@ -786,7 +804,7 @@ var StilettoHud = (function ()
 	function init()
 	{
 		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer',
-			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'DriveFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall',
 			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
