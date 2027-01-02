@@ -757,16 +757,21 @@ var StilettoHud = (function ()
 			shown.gaugeFillW = fillW;
 			el.GaugeFillClip.style.width = fillW;
 		}
-		// Drive: the old gauge's five segments, the tip end emptying first;
-		// DRIVE_EDGES are its notches in the 674 px texture
+		// Drive: the old gauge's five segments, the thick end emptying first
+		// so the last charge is at the tip (sokky); DRIVE_EDGES are its
+		// notches in the 674 px texture. The clip starts at the first full
+		// segment and the art inside it moves back left by as much.
 		if (s.resourceType === 'drive')
 		{
 			var charges = Math.max(0, Math.min(5, s.resourceCount));
-			var driveW = (DRIVE_W * DRIVE_EDGES[charges] / 674).toFixed(1) + 'px';
-			if (shown.driveW !== driveW)
+			var driveCut = DRIVE_W * DRIVE_EDGES[5 - charges] / 674;
+			var driveKey = driveCut.toFixed(1);
+			if (shown.driveCut !== driveKey)
 			{
-				shown.driveW = driveW;
-				el.DriveFillClip.style.width = driveW;
+				shown.driveCut = driveKey;
+				el.DriveFillClip.style.transform = 'translate3d( ' + driveKey + 'px, 0px, 0px )';
+				el.DriveFillClip.style.width = (DRIVE_W - driveCut).toFixed(1) + 'px';
+				el.DriveFillArt.style.transform = 'translate3d( -' + driveKey + 'px, 0px, 0px )';
 			}
 		}
 		setText('ExCount', String(s.resourceCount));
@@ -804,7 +809,7 @@ var StilettoHud = (function ()
 	function init()
 	{
 		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer',
-			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'DriveFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'DriveFillClip', 'DriveFillArt', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall',
 			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
