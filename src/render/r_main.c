@@ -150,8 +150,10 @@ void R_EndFrame(void)
 	if (!r_active)
 		return;
 	V_Draw(r_vwidth, r_vheight);
-	if (!game && !Con_IsActive() && !MQC_Active() && !MQC_Loading() && !UI_WantsInput() && !V_Active() && !ED_Active()) {
-		/* nothing else on screen: show the console */
+	if (!game && !Con_IsActive() && !MQC_Active() && !MQC_Loading() && !UI_WantsInput() && !V_Active() && !ED_Active() &&
+	    !WC_TitleStarting()) {
+		/* nothing else on screen: show the console. Not in the frames
+		 * before the title opens, where it only flashed up */
 		static const float black[3] = {0, 0, 0};
 		R_DrawFill(0, 0, (float)r_vwidth, (float)r_vheight, black, 1, 0);
 		Con_SetActive(true);

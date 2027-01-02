@@ -567,6 +567,27 @@ nothing if a title or lobby page is already up. [INF]
   traffic. At game start the host's `map <selected>` replaces it, and a joiner's
   `connect` drops it.
 
+- The title stays drawn over its backdrop's load. A blocking map load draws its
+  progress frames from inside the load (`cl_menu.c` loading hook), and those frames
+  run `UI_Draw` too; before, they drew nothing and the screen went black about thirty
+  times while the title came up. Nuclide starts a background map black
+  (`Fade_StartBackground`) until the map's own `env_fade` takes over, and the client
+  game's first frame has a zero frame time (`cl_csqc.c`), so a fade started at init
+  is seen. [SRC]
+
+### 4.7a Loading screen
+
+- `layout/web/loading.xml` is up while `cl_loadstage` is set, over every other page:
+  the map name in the focus colour, the stage, and a progress bar on black. It is the
+  native UI's screen (`uin_misc.c`) on Panorama. `WC_LoadingFrame` opens and closes it
+  from the main loop and from the loading hook, which also lays it out
+  (`UI_UpdateView`), and posts `loading` `{map, stage, progress}` when they change.
+- It doesn't show for the title's own backdrop: while the title is up (or the
+  backdrop was started) and `cl_loadmap` is empty or `webcore_menumap`. A map typed at
+  the console under the title gets it. [SRC]
+- The console no longer shows in the two or three frames before the title opens
+  (`WC_TitleStarting`). [SRC]
+
 ### 4.8 Menu music
 
 - Engine-side, not played by the page. [SRC]

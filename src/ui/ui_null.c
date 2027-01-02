@@ -42,5 +42,10 @@ bool UI_WantsInput(void) { return false; }
 bool UI_KeyEvent(int key, bool down, int unicode) { (void)key, (void)down, (void)unicode; return false; }
 void UI_MouseMove(float x, float y) { (void)x, (void)y; }
 void UI_Frame(double dt) { (void)dt; }
+void UI_UpdateView(int view, double dt)
+{
+	(void)view;
+	(void)dt;
+}
 void UI_Draw(void) {}
 bool UI_PreCommand(int argc, const char **argv) { (void)argc, (void)argv; return false; }

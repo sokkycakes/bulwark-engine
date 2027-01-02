@@ -1444,6 +1444,40 @@ void UI_MouseMove(float x, float y)
 	}
 }
 
+static void update_view(View &v, double dt)
+{
+	float w, h;
+	/* window size or cvars changed: rebake glyphs, rebuild geometry */
+	float scale = 1 / to_layout(&v) * (pixelated(&v) ? -1 : 1);
+	if (scale != v.drawn_scale) {
+		v.drawn_scale = scale;
+		v.batches_dirty = true;
+		if (update_view_atlas(v))
+			v.pv.invalidate_visual();
+	}
+	view_viewport(v, w, h);
+	if (v.pv.viewport_width() != w || v.pv.viewport_height() != h)
+		v.pv.set_viewport(w, h);
+	PanoramaViewUpdateResult r = v.pv.update((float)dt);
+	if (v.pv.root() && (r.style_changed || !v.images_resolved)) {
+		v.images_resolved = true;
+		if (resolve_images(*v.pv.root())) {
+			v.pv.invalidate_visual();
+			r = v.pv.update(0);
+			v.batches_dirty = true;
+		}
+	}
+	if (r.visual_changed || r.draw_list_rebuilt)
+		v.batches_dirty = true;
+}
+
+void UI_UpdateView(int num, double dt)
+{
+	View *v = find_view(num);
+	if (v && !v->dead)
+		update_view(*v, dt);
+}
+
 void UI_Frame(double dt)
 {
 	double start = Sys_Seconds();
@@ -1461,35 +1495,10 @@ void UI_Frame(double dt)
 			v->batches_dirty = true;
 		}
 	}
-	float w, h;
-	for (auto &v : views) {
-		/* window size or cvars changed: rebake glyphs, rebuild geometry */
-		float scale = 1 / to_layout(v.get()) * (pixelated(v.get()) ? -1 : 1);
-		if (scale != v->drawn_scale) {
-			v->drawn_scale = scale;
-			v->batches_dirty = true;
-			if (update_view_atlas(*v))
-				v->pv.invalidate_visual();
-		}
-	}
 	/* a script can close views (Bulwark.Cmd("ui_close ...") runs later from
 	 * the command buffer, so iterating here is safe) */
-	for (auto &v : views) {
-		view_viewport(*v, w, h);
-		if (v->pv.viewport_width() != w || v->pv.viewport_height() != h)
-			v->pv.set_viewport(w, h);
-		PanoramaViewUpdateResult r = v->pv.update((float)dt);
-		if (v->pv.root() && (r.style_changed || !v->images_resolved)) {
-			v->images_resolved = true;
-			if (resolve_images(*v->pv.root())) {
-				v->pv.invalidate_visual();
-				r = v->pv.update(0);
-				v->batches_dirty = true;
-			}
-		}
-		if (r.visual_changed || r.draw_list_rebuilt)
-			v->batches_dirty = true;
-	}
+	for (auto &v : views)
+		update_view(*v, dt);
 	if (!views.empty()) {
 		stat_update += Sys_Seconds() - start;
 		stat_frames++;

@@ -1,0 +1,49 @@
+/* The loading screen (uin_misc.c design 6.5 at 640 x 480): positions are
+   percentages of that design, sizes its pixels at the 1080-line layout
+   height (1080 / 480 = 2.25). The pixel face's capitals are its look. */
+
+.loading
+{
+	width: 100%;
+	height: 100%;
+	background-color: #000000;
+	font-family: "standard_07_57";
+	overflow: noclip;
+}
+
+/* (48, 384): the map, 16 px in the focus colour */
+.loading-map
+{
+	x: 7.5%;
+	y: 80%;
+	font-size: 36px;
+	color: #ffbf00;
+	text-transform: uppercase;
+}
+
+/* (48, 408): the stage, 8 px grey */
+.loading-stage
+{
+	x: 7.5%;
+	y: 85%;
+	font-size: 18px;
+	color: #aaaaaa;
+	text-transform: uppercase;
+}
+
+/* (48, 424) 544 x 6: the track and the accent fill */
+.loading-bar
+{
+	x: 7.5%;
+	y: 88.3333%;
+	width: 85%;
+	height: 1.25%;
+	background-color: #333333;
+	overflow: clip;
+}
+.loading-fill
+{
+	width: 0%;
+	height: 100%;
+	background-color: #b70043;
+}

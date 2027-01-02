@@ -212,11 +212,15 @@ static void loading_hook(const char *stage, const char *map, float frac)
 	R_BeginFrame();
 	R_GetSize(&w, &h);
 	MQC_Frame(w, h);
-#ifdef BW_UI_NATIVE
-	/* the native UI draws the loading screen itself (uin_misc.c); this is
-	 * its only chance while the load holds up the main loop */
-	UI_Draw();
+	/* the load holds up the main loop, so this is the UI's only chance to
+	 * draw: the title over its own backdrop's load, the loading screen
+	 * over anything else. Without it these frames are black. The native
+	 * UI draws its loading screen itself (uin_misc.c); Panorama's is a
+	 * page (cl_webcore.c). */
+#ifndef BW_UI_NATIVE
+	WC_LoadingFrame(true);
 #endif
+	UI_Draw();
 	R_EndFrame();
 	loading_drawing = false;
 }

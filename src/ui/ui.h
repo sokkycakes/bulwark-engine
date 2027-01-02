@@ -61,6 +61,9 @@ bool UI_KeyEvent(int key, bool down, int unicode); /* true when a view used it *
 void UI_MouseMove(float x, float y);                /* window pixels */
 
 void UI_Frame(double dt);
+/* UI_Frame for one view only: a blocking load's screen moves while the
+ * main loop (and every other view) waits */
+void UI_UpdateView(int view, double dt);
 void UI_Draw(void); /* between R_BeginFrame and R_EndFrame */
 
 /* a console command before anything else sees it (main.c GamePreHook,

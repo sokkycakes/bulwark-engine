@@ -653,8 +653,20 @@ void CSQC_Frame(int width, int height)
 {
 	qcvm_t *vm = cl.csqc;
 	static double last;
+	static qcvm_t *lastvm;
+	static int lastspawn;
 	if (!vm || !CS.UpdateView || cl.state != ca_active)
 		return;
+	/* a new client game's (or level's) first frame took no time.
+	 * Measured from the last frame of the one before (or from 0), it was
+	 * the whole load: a fade or timer the game started at init ran out
+	 * before its first frame was seen, and a background map flashed up
+	 * before its fade-in. */
+	if (vm != lastvm || cl.spawncount != lastspawn) {
+		lastvm = vm;
+		lastspawn = cl.spawncount;
+		last = cl.realtime;
+	}
 	CL_SetSeat(0);
 	set_frame_globals(vm);
 	csqc_physics(vm);
