@@ -13,6 +13,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The Stiletto PurrNet project's public key (pk_pub_, ships in every build).
+ * The same define lives in purr_auth.h (PurrNet sign-in); keep them equal. */
+#ifndef PURR_DEFAULT_PROJECT_KEY
+#define PURR_DEFAULT_PROJECT_KEY "pk_pub_c704e924f58b7c38fa7c676d0bed57180507bf124b3cb025b638b45071ccf90a"
+#endif
+
 void Purr_Init(void);
 void Purr_Shutdown(void);
 void Purr_Frame(void);

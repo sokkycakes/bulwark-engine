@@ -16,7 +16,7 @@ checked at a5d0b82) and the LiteNetLib copy that PurrLay and PurrNet ship
 | `live_relay` | `""` | `purr` turns it on. Empty keeps the usual path. |
 | `live_purr_balancer` | `https://purrtransport.purrservers.com` | The balancer that lists relays and hands out rooms. |
 | `live_purr_region` | `""` | The host's relay region, such as `nj-us`, `ca-us` or `germany`. Empty picks the nearest. |
-| `purr_project_key` | `""` | The project's public key (`pk_pub_…`), sent as the `project_key` header. Empty uses PurrNet's shared test relay. The sign-in code in `purr_auth.c` reads the same cvar. |
+| `purr_project_key` | the Stiletto project's `pk_pub_` key | The project's public key, sent as the `project_key` header. Empty uses PurrNet's shared test relay. PurrNet sign-in (`purr_auth.c`) reads the same cvar, and both define the default as `PURR_DEFAULT_PROJECT_KEY`. |
 | `live_purr_debug` | `0` | Prints each connection step. |
 
 `live_purr_status` shows the room, the relay, the RTT to the relay and, on a
@@ -66,6 +66,10 @@ endian.
 
 ## PurrLay framing
 
+- **Room name:** with a project key, the balancer answers with its own name for
+  the room, `p:<project id>:<our name>`, in `roomName`. Sign-in must use that
+  name, as PurrNet's own client does (`RelayNameOf`). Without a key, it is our
+  name.
 - **Sign-in:** the first message on the reliable channel is JSON:
   `{"roomName", "clientSecret", "nat": false, "webRtcP2P": false, "build"}`.
   The host secret makes us the host. The answer is `3` (authenticated) or `4`

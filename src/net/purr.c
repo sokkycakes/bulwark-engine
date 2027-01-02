@@ -117,7 +117,7 @@ static struct {
 	bool host;
 	uint64_t match_id;
 	uint32_t my_id, host_id;
-	char room[64], secret[96], relay_host[128], region[48];
+	char room[64], relay_room[160], secret[96], relay_host[128], region[48];
 	int relay_port;
 	http_t *req;
 	double t0, next_try, deadline;
@@ -447,6 +447,11 @@ static void room_frame(void)
 		return;
 	}
 	snprintf(P.secret, sizeof(P.secret), "%s", JSON_GetString(j, "secret", ""));
+	/* with a project key the relay's name for the room carries the project
+	 * ("p:<project>:<name>"), and that is the name to sign in with */
+	snprintf(P.relay_room, sizeof(P.relay_room), "%s", JSON_GetString(j, "roomName", P.room));
+	if (!P.relay_room[0])
+		snprintf(P.relay_room, sizeof(P.relay_room), "%s", P.room);
 	const char *host = JSON_GetString(j, "host", "");
 	int port = (int)JSON_GetNumber(j, "udpPortV2", 0);
 	if (!host[0]) {
@@ -668,9 +673,9 @@ static void packet_in(uint8_t *b, size_t n, int depth)
 		P.deadline = now() + 10;
 		{
 			/* sign in to the room: the same JSON PurrNet's own clients send */
-			char json[320];
+			char json[400];
 			int len = snprintf(json, sizeof(json), "{\"roomName\":\"%s\",\"clientSecret\":\"%s\",\"nat\":false,\"webRtcP2P\":false,\"build\":\"bulwark\"}",
-			                   P.room, P.secret);
+			                   P.relay_room, P.secret);
 			send_reliable((const uint8_t *)json, (size_t)len);
 		}
 		dbg("connected to the relay, signing in");
@@ -1128,8 +1133,8 @@ void Purr_Init(void)
 	                              "PurrNet balancer that lists the relays and hands out rooms");
 	live_purr_region = Cvar_Get("live_purr_region", "", CVAR_ARCHIVE,
 	                            "PurrNet relay region for hosting (e.g. nj-us, ca-us, germany); empty picks the nearest");
-	live_purr_key = Cvar_Get("purr_project_key", "", CVAR_ARCHIVE,
-	                         "PurrNet project key (from the PurrNet dashboard) sent to the balancer; empty uses the shared test relay");
+	live_purr_key = Cvar_Get("purr_project_key", PURR_DEFAULT_PROJECT_KEY, CVAR_ARCHIVE,
+	                         "PurrNet project public key (pk_pub_), sent to the relay balancer and used by PurrNet sign-in");
 	live_purr_debug = Cvar_Get("live_purr_debug", "0", 0, "Print the PurrNet relay's connection steps");
 	Cmd_AddD("live_purr_status", Purr_Status_f, "Show the PurrNet relay room");
 }
