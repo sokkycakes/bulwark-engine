@@ -165,6 +165,8 @@ void STDB_PollStateNow(void);
 void STDB_FetchCard(uint32_t relay_id);
 void STDB_FetchPlaylists(void);
 void STDB_StationConnect(const char *station_id, stdb_station_cb_t cb, void *ctx);
+/* any procedure; cb gets its Ok string or an error (HTTP, or the procedure's Err) */
+void STDB_CallProcedure(const char *proc, const char *args_json, stdb_station_cb_t cb, void *ctx);
 
 /* Read-only accessors for the live subscription cache. */
 int STDB_Regions(const stdb_region_t **out);

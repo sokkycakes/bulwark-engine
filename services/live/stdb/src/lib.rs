@@ -24,6 +24,7 @@ use bwlive_core::{
     records::{self, Record, SeatResult},
     Open, Playlist, Ticket as CoreTicket,
 };
+mod purr;
 mod relay;
 use relay::relay_route;
 use serde_json::{json, Value};
@@ -666,6 +667,7 @@ pub fn hello(
         fr.name = name;
         ctx.db.fighter_record().identity().update(fr);
     }
+    purr::touch_profile(ctx, ctx.sender(), relay_id);
     Ok(())
 }
 
@@ -1845,6 +1847,7 @@ pub fn set_report(
         } else {
             ctx.db.fighter_record().insert(row);
         }
+        purr::queue_record(ctx, sp.identity);
     }
     Ok(())
 }
@@ -1985,7 +1988,16 @@ pub fn card(ctx: &mut ProcedureContext, relay_id: u32) -> Result<String, String>
             .find(target.identity)
             .and_then(|r| serde_json::from_str::<Record>(&r.json).ok())
             .unwrap_or_default();
-        Ok(rec.card_json(target.relay_id, &target.name))
+        let card = rec.card_json(target.relay_id, &target.name);
+        // "purr": the player proved a PurrNet account (purr.rs).
+        let linked = purr::is_linked(db, target.identity);
+        Ok(match serde_json::from_str::<Value>(&card) {
+            Ok(mut v) if v.is_object() => {
+                v["purr"] = json!(linked);
+                v.to_string()
+            }
+            _ => card,
+        })
     })
 }
 
