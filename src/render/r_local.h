@@ -373,6 +373,9 @@ typedef struct {
 	   light below rather than the world's, on a transparent background,
 	   leaving particles, polygons and the main view alone */
 	bool isolated;
+	/* VF_DIM: 0-1, how much everything drawn is darkened before the
+	   RF_NODIM entities (and view models) are drawn again on top */
+	float dim;
 	float isolight[3][3]; /* ambient, diffuse, direction */
 } rscene_t;
 
@@ -409,6 +412,8 @@ void R_AddEntityFromQC(struct qcvm_s *vm, int ent);
 /* render flag: draw a teammate outline around the entity, seen through walls
  * (Bulwark's own; the colour is the entity's .outlinecolor) */
 #define RF_OUTLINE 131072
+/* stays at full brightness when the scene is dimmed (VF_DIM) */
+#define RF_NODIM 262144
 void R_DrawOutlines(void);
 bool R_EntityMirrored(int renderflags);
 void R_AddEntities(struct qcvm_s *vm, int mask);

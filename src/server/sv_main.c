@@ -17,7 +17,7 @@
 server_t sv;
 int sv_spawncount;
 
-static cvar_t *sv_gravity, *sv_maxvelocity, *sv_progs, *pr_maxedicts, *pr_heapsize, *sv_tickrate, *sv_maxticks, *sv_tickslack;
+static cvar_t *sv_gravity, *sv_maxvelocity, *sv_progs, *pr_maxedicts, *pr_heapsize, *sv_tickrate, *sv_maxticks, *sv_tickslack, *sv_timescale;
 int sv_frameticks;
 double sv_phase_seconds[SVP_COUNT];
 const char *const sv_phase_names[SVP_COUNT] = {"read",      "startframe", "routes", "prethink", "entities",
@@ -1011,7 +1011,10 @@ void SV_Frame(double dt)
 	SV_LinkReadPackets();
 	if (!sv.active)
 		return;
-	accum += dt;
+	/* sv_timescale slows (or speeds) the game for everyone on the server. It
+	 * is in serverinfo, so clients run their clocks and commands at the same
+	 * rate and prediction keeps matching (cl_main.c CL_Frame). */
+	accum += dt * BW_CLAMP(sv_timescale->value > 0 ? sv_timescale->value : 1, 0.05f, 10);
 	if (accum > 0.25)
 		accum = 0.25; /* after a stall, drop time rather than spiral */
 	if (sv_maxticks->ivalue > 0 && accum >= sv.frametime * (sv_maxticks->ivalue + 1)) {
@@ -1313,6 +1316,7 @@ void SV_Init(void)
 	pr_maxedicts = Cvar_Get("pr_maxedicts", default_maxedicts(), 0, "Entity slots in the server game");
 	pr_heapsize = Cvar_Get("pr_heapsize", BW_SV_HEAP_MB, 0, "memalloc heap size in megabytes");
 	sv_tickrate = Cvar_Get("sv_tickrate", SV_TICKRATE_DEFAULT, 0, "Server frames per second");
+	sv_timescale = Cvar_Get("sv_timescale", "1", CVAR_SERVERINFO, "Game speed for everyone on the server (0.05-10); games set it for slow motion, and clients follow it");
 	sv_maxticks = Cvar_Get("sv_maxticks", SV_MAXTICKS_DEFAULT, 0,
 	                       "Most server frames run in one host frame, 0 for no limit; the rest of the time is dropped");
 	sv_tickslack = Cvar_Get("sv_tickslack", SV_TICKSLACK_DEFAULT, 0,

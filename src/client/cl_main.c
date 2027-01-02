@@ -107,6 +107,14 @@ static char *player_info(int slot)
 	return cl.playerinfo[slot];
 }
 
+/* the server's game speed: the client's clock and commands follow it */
+static void server_timescale(void)
+{
+	char v[32];
+	float f = info_get(cl.serverinfo, "sv_timescale", v, sizeof(v)) && *v ? (float)atof(v) : 1;
+	cl.timescale = f > 0 ? BW_CLAMP(f, 0.05f, 10) : 1;
+}
+
 const char *CL_ServerKey(const char *key, char *out, size_t size)
 {
 	const char *v = info_get(cl.serverinfo, key, out, size);
@@ -535,6 +543,7 @@ static void parse_serverdata(msg_t *m)
 	MSG_ReadLong(m); /* size, for a future download */
 	Str_Copy(cl.serverinfo, MSG_ReadString(m), sizeof(cl.serverinfo));
 	CL_ServerMeshPitch();
+	server_timescale();
 	cl.state = ca_loading;
 	cl.servercommandframe = 0;
 	cl.time = 0;
@@ -767,6 +776,8 @@ static void parse_server_message(msg_t *m, bool reliable)
 			info_set(cl.serverinfo, sizeof(cl.serverinfo), key, MSG_ReadString(m));
 			if (!Str_ICmp(key, "r_meshpitch"))
 				CL_ServerMeshPitch();
+			if (!Str_ICmp(key, "sv_timescale"))
+				server_timescale();
 			CSQC_ServerInfoChanged();
 			break;
 		}
@@ -1193,6 +1204,10 @@ static void send_move(void)
 
 void CL_Frame(double dt)
 {
+	/* the server's sv_timescale, as a listen server's host_timescale does:
+	 * the clock, command lengths and prediction all run at the game's pace */
+	if (!cl.demoplayback && cl.state >= ca_loading && cl.timescale > 0)
+		dt *= cl.timescale;
 	cl.realtime += dt;
 	cl.frametime = dt;
 	TP_Frame();
@@ -1213,7 +1228,7 @@ void CL_Frame(double dt)
 	CL_SeatsFrame();
 
 	if (cl.state >= ca_loading && cl.chan.remote.type != NA_LOOPBACK &&
-	    cl.realtime - cl.chan.last_received > cl_timeout->value) {
+	    host_time - cl.chan.last_received > cl_timeout->value) {
 		CL_Disconnect("connection timed out");
 		return;
 	}
