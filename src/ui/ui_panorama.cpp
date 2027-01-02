@@ -11,6 +11,7 @@ extern "C" {
 #include "../common/cvar.h"
 #include "../common/fs.h"
 #include "../client/keys.h"
+#include "../client/vid.h"
 #include "../render/render.h"
 int Key_NumForName(const char *name);
 bool Key_IsDown(int key);
@@ -22,6 +23,7 @@ const char *Key_NameForNum(int key);
 #include "ui/panorama/panorama_render_backend.hpp"
 #include "ui/panorama/panorama_resource_provider.hpp"
 #include "ui/panorama/panorama_runtime.hpp"
+#include "ui/panorama/panorama_text_edit.hpp"
 #include "ui/panorama/panorama_view.hpp"
 
 #include <algorithm>
@@ -1385,6 +1387,47 @@ static void post_key(View *v, const char *name, int key, bool down)
 	UI_Post(v->num, "key", json.c_str());
 }
 
+/* the clipboard shortcuts of a focused TextEntry: Ctrl+V / Shift+Insert
+ * paste, Ctrl+C / Ctrl+Insert copy, Ctrl+X / Shift+Delete cut and Ctrl+A
+ * select all. The library leaves the clipboard to the host, and the client
+ * sends Ctrl+letter with no character, so without this none of them did
+ * anything. True when the key was one of them. */
+static bool text_entry_shortcut(View *v, int key, bool ctrl, bool shift)
+{
+	PanoramaNode *field = v->pv.input().focus_node();
+	if (!field || !panorama_node_is_text_entry(*field))
+		return false;
+	bool paste = (ctrl && (key == 'v' || key == 'V')) || (shift && !ctrl && key == K_INS);
+	bool copy = ctrl && (key == 'c' || key == 'C' || key == K_INS);
+	bool cut = (ctrl && (key == 'x' || key == 'X')) || (shift && !ctrl && key == K_DEL);
+	if (paste) {
+		static char text[4096];
+		if (VID_GetClipboard(text, sizeof(text)))
+			v->pv.handle_paste(text); /* keeps maxchars, replaces the selection */
+		return true;
+	}
+	if (ctrl && (key == 'a' || key == 'A')) {
+		PanoramaKeyEvent ev;
+		ev.key = PanoramaKey::A;
+		ev.ctrl = true;
+		v->pv.handle_key_down(ev);
+		return true;
+	}
+	if (copy || cut) {
+		int a = panorama_text_entry_selection_start(*field), b = panorama_text_entry_selection_end(*field);
+		if (b > a && (size_t)b <= field->text.size()) {
+			VID_SetClipboard(field->text.substr((size_t)a, (size_t)(b - a)).c_str());
+			if (cut) { /* Delete removes the selection and fires the change handlers */
+				PanoramaKeyEvent ev;
+				ev.key = PanoramaKey::Delete;
+				v->pv.handle_key_down(ev);
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
 bool UI_KeyEvent(int key, bool down, int unicode)
 {
 	if (key == K_MOUSE1 && !down)
@@ -1406,6 +1449,9 @@ bool UI_KeyEvent(int key, bool down, int unicode)
 		post_key(v, key == K_MWHEELUP ? "WheelUp" : "WheelDown", key, down);
 		return true;
 	}
+	/* no key event for the page then: it would see a bare "v" or "Delete" */
+	if (down && text_entry_shortcut(v, key, Key_IsDown(K_LCTRL), Key_IsDown(K_LSHIFT)))
+		return true;
 	if (down) {
 		PanoramaKey pk = panorama_key(key);
 		if (pk != PanoramaKey::Unknown) {

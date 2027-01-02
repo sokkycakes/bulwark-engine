@@ -154,6 +154,12 @@ A view opened with flag 1 takes keys and the mouse before CSQC. While any such
 view is open the mouse is not grabbed and the console is not forced open when
 no game is running.
 
+A focused TextEntry takes the clipboard shortcuts in the engine
+(src/ui/ui_panorama.cpp, text_entry_shortcut): Ctrl+V and Shift+Insert paste
+(line breaks become spaces, maxchars holds), Ctrl+C and Ctrl+Insert copy the
+selection, Ctrl+X and Shift+Delete cut it, and Ctrl+A selects all. The page
+gets no key event for these.
+
 ## Console commands
 
 | Command | Use |
