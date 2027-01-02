@@ -407,8 +407,11 @@ static void pings_frame(void)
 	}
 	if (pick < 0 && running && now() < P.deadline)
 		return;
-	if (pick < 0)
-		pick = 0;
+	if (pick < 0) {
+		/* no guess: a relay on the far side of the world is worse than none */
+		fail("no relay region answered a ping (set live_purr_region to pick one)");
+		return;
+	}
 	snprintf(P.region, sizeof(P.region), "%s", P.servers[pick].region);
 	for (int i = 0; i < P.nservers; i++) {
 		if (P.servers[i].ping)

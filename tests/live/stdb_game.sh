@@ -7,6 +7,7 @@
 #   e.g. stdb_game.sh build http://127.0.0.1:3000 bwlive-test
 # The database must run services/live/stdb (fresh, or with no one else in
 # the duel queue). Needs FTEQCC (to build the test progs); skipped if unset.
+# LIVE_EXTRA adds settings to both engines, e.g. "+set live_relay purr".
 # LIVE_WAIT (default 25) is how long the game runs before the checks.
 set -e
 BUILD="$(cd "$1" && pwd)"
@@ -27,7 +28,7 @@ cp "$HERE/../data/maps/botmap.bsp" "$OUT/game/maps/"
 cp "$HERE/../data/hltest.wad" "$OUT/game/"
 cp -r "$OUT/game/maps" "$OUT/game/hltest.wad" "$OUT/client/game/"
 
-COMMON="+set live_game stiletto +set live_server \"\" +set live_stdb_url $URL +set live_stdb_db $DB +set live_match_delay 0"
+COMMON="+set live_game stiletto +set live_server \"\" +set live_stdb_url $URL +set live_stdb_db $DB +set live_match_delay 0 ${LIVE_EXTRA}"
 # the host queues first, so it waited longest and hosts
 eval "exec \"$BUILD/bulwark-ded\" -basedir \"$OUT\" -game game +set name host $COMMON \
 	+set live_hostcmd \"echo hosting\" +set live_onconnect \"live_queue duel 5\" +live_connect +maxplayers 4 +map botmap" \

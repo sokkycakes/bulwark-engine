@@ -29,7 +29,7 @@ When Live makes a match (`on_match`), both sides name the room the same way:
 
 - The host calls `GET /servers`. If `live_purr_region` is empty, it then
   calls `GET <apiEndpoint>/ping` on every relay and takes the first one to
-  answer. Then it calls `GET /allocate_ws` with the headers `region` and
+  answer (if none answers within 4 s, it doesn't use PurrNet for that match). Then it calls `GET /allocate_ws` with the headers `region` and
   `name`. The answer is `{secret, udpPortV2, host?}`, and the secret is the
   room's host secret. When `host` is empty, the relay is that region's
   `host` from `/servers`.
