@@ -51,6 +51,7 @@ static const struct {
 	{"layout/web/lobby-menu.xml", UIN_KIND_LOBBY},
 	{"layout/web/pause-menu.xml", UIN_KIND_PAUSE},
 	{"layout/web/ql-menu.xml", UIN_KIND_HERO},
+	{"layout/web/ql-menu/arena-entry.xml", UIN_KIND_HERO}, /* the arena page: the same native screen */
 	{"layout/web/hud.xml", UIN_KIND_HUD},
 };
 

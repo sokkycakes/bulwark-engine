@@ -316,6 +316,12 @@ static bool duel_uses_set_view(void)
 	return m && !Str_ICmp(m, "duel") && !(p && atoi(p) != 0);
 }
 
+/* the arena join page and Character Select (layout/web/ql-menu/arena-entry.xml,
+ * Stiletto's arena-entry.js); the older 640x480 selector is index.html?mode=arena */
+#define ARENA_URL "fte://data/web/ql-menu/arena-entry.html?mode=arena"
+
+bool WC_ArenaOpen(void) { return wc.menu && wc.route == ROUTE_ARENA && UI_IsOpen(wc.menu); }
+
 static void open_arena(const char *selector)
 {
 	static const char *const fallbacks[][2] = {
@@ -328,7 +334,7 @@ static void open_arena(const char *selector)
 		if (!Str_ICmp(selector, fallbacks[i][0]))
 			fallback = fallbacks[i][1];
 	Str_Copy(wc.selector, selector, sizeof(wc.selector));
-	if (!in_game() || !open_menu("fte://data/web/ql-menu/index.html?mode=arena", ROUTE_ARENA))
+	if (!in_game() || !open_menu(ARENA_URL, ROUTE_ARENA))
 		Cbuf_AddText(va("%s vgui\n", fallback)); /* the game's own selector */
 }
 
@@ -1124,6 +1130,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_getclient(out);
 	else if (!strncmp(req, "arena_action:", 13))
 		q_arena_action(req + 13, out);
+	else if (!strncmp(req, "arena_preview:", 14))
+		SF_ArenaPreview(req + 14, out);
 	else if (!strncmp(req, "lobby_join:", 11))
 		q_lobby_join(req + 11, out);
 	else if (!strncmp(req, "sb_", 3) && CL_ServerBrowserQuery(req, out))

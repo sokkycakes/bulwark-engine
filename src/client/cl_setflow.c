@@ -205,6 +205,10 @@ typedef struct {
 static heropic_t heropics[MAX_HEROPICS];
 static char preview_id[33];
 static double preview_start;
+/* the arena page's Character Select (cl_webcore.c) shows its picked hero the
+ * same way, while that page is open */
+static char arena_preview_id[33];
+static double arena_preview_start;
 
 /* the block of entityDef name in the file at path, or NULL (Mem_Free it) */
 static char *def_block(const char *path, const char *name)
@@ -337,6 +341,26 @@ void SF_Render(void)
 		heropic_t *h = heropic(preview_id);
 		shot("heropreview", h, (float)(Sys_Seconds() - preview_start), 20, PREVIEW_W, PREVIEW_H, false);
 	}
+	else if (arena_preview_id[0] && WC_ArenaOpen()) {
+		heropic_t *h = heropic(arena_preview_id);
+		shot("heropreview", h, (float)(Sys_Seconds() - arena_preview_start), 20, PREVIEW_W, PREVIEW_H, false);
+	}
+}
+
+/* arena_preview:<hero> from the arena page: the hero its stage shows ("" for
+ * none); says whether it has a model to show */
+void SF_ArenaPreview(const char *hero, strbuf_t *out)
+{
+	heropic_t *h = *hero ? heropic(hero) : NULL;
+	if (*hero && !h) {
+		SB_AppendStr(out, "{\"ok\":false}");
+		return;
+	}
+	if (strcmp(arena_preview_id, hero)) {
+		Str_Copy(arena_preview_id, hero, sizeof(arena_preview_id));
+		arena_preview_start = Sys_Seconds();
+	}
+	SB_Printf(out, "{\"ok\":true,\"model\":%s}", h && h->model[0] && R_Active() ? "true" : "false");
 }
 
 /* --- the view --------------------------------------------------------------------- */
