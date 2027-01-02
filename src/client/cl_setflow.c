@@ -32,7 +32,8 @@ static cvar_t *set_after, *setflow_enabled, *setflow_training_map, *setflow_layo
 static const char *const arena_keys[] = {
 	"arena_state", "arena_set", "arena_set_serial", "arena_set_closed", "arena_set_log", "arena_set_left",
 	"arena_deadline", "arena_lock", "arena_vote", "arena_ents", "arena_hero1", "arena_hero2", "arena_heroes",
-	"arena_name1", "arena_name2", "arena_score1", "arena_score2", "arena_round", "arena_result", "arena_winner"};
+	"arena_name1", "arena_name2", "arena_score1", "arena_score2", "arena_round", "arena_result", "arena_winner",
+	"arena_lobbylead", "arena_lobbycode"};
 #define NKEYS (sizeof(arena_keys) / sizeof(arena_keys[0]))
 
 static struct {
@@ -57,9 +58,29 @@ static struct {
 	bool searching_after; /* set_after search: queue once Live has us back */
 	bool training;        /* the map we run is a training map while searching */
 	bool prevstate_training;
+	/* the end-of-set menu (docs/spec/setflow.md, "After a set") */
+	int choice;           /* CHOICE_*: what this player picked, 0 none */
+	bool matchmade;       /* the set came from Live matchmaking (not a lobby, a Hub cabinet or a server) */
+	bool hosting;         /* this machine hosts the set's listen server */
+	bool other_humans;    /* another human played in the set (else the opponents were bots) */
+	bool lobby_lead;      /* the set closed to a lobby and this player asked first: it leads */
+	bool lobby_made;      /* ... and has opened it already, while still in the set's game */
+	bool code_sent;       /* ... and told the set's server its room code */
+	netadr_t lead_adr;    /* the host: the leading player's address, when another player leads */
+	int set_me;           /* this player's slot in the set (my_slot() is -1 once it closes) */
+	char lobby_code[16];  /* the leader's room code, as the set's server passed it on */
+	netadr_t server;      /* the set's server, where a guest finds the leader's lobby */
+	char set_map[64];     /* the set's map and rules, for that lobby */
+	char set_ruleset[32];
 } sf = {.serial = -1, .prevstate = ca_disconnected, .last_me = -1};
 
 static bool in_game(void) { return cl.state == ca_active; }
+
+/* the end-of-set menu's choices, in the page's order; the first three go
+ * on with the same opponent (the game's set votes 1, 2 and 4), the last two
+ * leave the set (vote 3) */
+enum { CHOICE_NONE, CHOICE_REMATCH, CHOICE_HERO, CHOICE_LOBBY, CHOICE_MATCHMAKING, CHOICE_MENU, CHOICE_COUNT };
+static const char *const choice_cmd[CHOICE_COUNT] = {NULL, "set_rematch", "set_rematch_hero", "set_lobby", "set_leave", "set_leave"};
 
 static void key1(const char *k, char *out, size_t n)
 {
@@ -393,15 +414,12 @@ static const char *closed_text(const char *why)
 	return "The set is over";
 }
 
-static void after_set(bool may_search)
+/* where a set's players go when nothing else was chosen: a set a lobby
+ * started goes back to that lobby (the host opens it again, guests join it
+ * again); one from the Online Hub goes back to the Hub, and one from
+ * matchmaking to the online page */
+static void go_origin(bool may_search)
 {
-	sf.was_set_game = false;
-	/* local games after this one aren't sets */
-	if (Cvar_Find("arena_setFirstTo"))
-		Cvar_Set("arena_setFirstTo", "0");
-	/* a set a lobby started goes back to that lobby (the host opens it
-	 * again, guests join it again); one from the Online Hub goes back to
-	 * the Hub, and one from matchmaking to the online page */
 	if (sf.from_lobby) {
 		sf.from_lobby = false;
 		if (Lobby_Return()) {
@@ -424,6 +442,202 @@ static void after_set(bool may_search)
 	}
 }
 
+/* opens the lobby a set goes on in, with the set's map and rules: an
+ * online one (a room code: the Live party's, or one of its own that LAN
+ * discovery finds) when there's another human, else offline with a bot */
+static void make_lobby(void)
+{
+	Cbuf_AddText(va("lobby_create %s\n", sf.other_humans ? "online" : "offline"));
+	Cbuf_AddText(va("lobby_set ruleset %s\n", sf.set_ruleset[0] ? sf.set_ruleset : "duel"));
+	if (sf.set_map[0] && Lobby_MapListed(sf.set_map))
+		Cbuf_AddText(va("lobby_set map %s\n", sf.set_map));
+	if (!sf.other_humans)
+		Cbuf_AddText("lobby_set bots 1\n");
+	sf.lobby_made = true;
+}
+
+/* Private Lobby: the lobby that started the set, or a new one with the
+ * set's map and rules led by whoever asked for it first (sokky 2027-01-02,
+ * after Street Fighter 6's custom room). The leader opens it as the set
+ * closes and sends its room code through the set's server; the others
+ * join by that code, or else at the leader's address. Against bots it's an
+ * offline lobby with a bot. */
+static void go_lobby(void)
+{
+	if (sf.from_lobby) {
+		sf.from_lobby = false;
+		if (Lobby_Return()) {
+			Cbuf_AddText("menu_webcore_lobby\n");
+			return;
+		}
+	}
+	if (sf.lobby_lead || !sf.other_humans) {
+		if (!Lobby_Active())
+			make_lobby();
+		Cbuf_AddText("menu_webcore_lobby\n");
+		return;
+	}
+	/* the leader opens it at about the same moment: joining keeps asking
+	 * for 10 s */
+	if (sf.lobby_code[0]) {
+		Cbuf_AddText(va("lobby_join %s\nmenu_webcore_lobby\n", sf.lobby_code));
+		return;
+	}
+	netadr_t a = {0};
+	if (sf.lead_adr.type == NA_IP4 || sf.lead_adr.type == NA_IP6)
+		a = sf.lead_adr; /* we hosted the set; the leader was our client */
+	else if (!sf.hosting && (sf.server.type == NA_IP4 || sf.server.type == NA_IP6))
+		a = sf.server; /* the leader hosted the set (no code came: a guess) */
+	if (a.type) {
+		/* the leader's lobby_port; ours may differ, so the default */
+		a.port = 27501;
+		a.tcp = false;
+		Cbuf_AddText(va("lobby_join %s\nmenu_webcore_lobby\n", NET_AdrToString(&a)));
+		return;
+	}
+	notice("Couldn't find your opponent's private lobby");
+	go_origin(false);
+}
+
+/* the set closed to a lobby: its leader opens it now, while still in the
+ * set's game, so the room code can go out before everyone disconnects */
+static void lobby_close_frame(void)
+{
+	if (strcmp(sf.closed, "lobby") || sf.from_lobby)
+		return;
+	char lead[16];
+	key("arena_lobbylead", lead, sizeof(lead));
+	int slot = lead[0] ? atoi(lead) : -1;
+	if (!sf.lobby_lead && slot >= 0 && slot == sf.set_me) {
+		sf.lobby_lead = true;
+		if (!sf.lobby_made)
+			make_lobby();
+	}
+	if (sf.lobby_lead) {
+		const char *code = Lobby_RoomCode();
+		if (!sf.code_sent && code[0] && sf.other_humans) {
+			Cbuf_AddText(va("cmd set_lobbycode %s\n", code));
+			sf.code_sent = true;
+		}
+		return;
+	}
+	char code[16];
+	key("arena_lobbycode", code, sizeof(code));
+	if (code[0])
+		Str_Copy(sf.lobby_code, code, sizeof(sf.lobby_code));
+	/* we host the set and another player leads: their address */
+	if (sf.hosting && slot >= 0 && !sf.lead_adr.type) {
+		char ents[64];
+		key("arena_ents", ents, sizeof(ents));
+		int ent = word_int(ents, slot, 0);
+		for (int i = 0; ent > 0 && i < svs.maxclients; i++)
+			if (svs.clients[i].state != CS_FREE && !svs.clients[i].bot && svs.clients[i].edict == ent)
+				sf.lead_adr = svs.clients[i].chan.remote;
+	}
+}
+
+static void go_matchmaking(void)
+{
+	Lobby_ForgetReturn();
+	sf.from_lobby = false;
+	if (!Live_Configured()) {
+		/* the page dims the choice; a console vote still lands somewhere */
+		notice("Online services are not connected in this build");
+		Cbuf_AddText("menu_webcore_title\n");
+		return;
+	}
+	const char *pl = sf.playlist[0] && strcmp(sf.playlist, "cabinet_duel") ? sf.playlist : "duel";
+	Str_Copy(sf.playlist, pl, sizeof(sf.playlist));
+	if (Hub_WantReturn()) {
+		sf.searching_after = true;
+		Hub_ReturnFromMatch();
+		if (!Live_Connected())
+			Cbuf_AddText(va("set live_onconnect \"live_queue %s\"\nlive_connect\n", pl));
+		return;
+	}
+	WC_OpenPage(ONLINE_URL "?search=1");
+	if (Live_Connected())
+		sf.searching_after = true;
+	else
+		Cbuf_AddText(va("set live_onconnect \"live_queue %s\"\nlive_connect\n", pl));
+}
+
+static void go_menu(void)
+{
+	Lobby_ForgetReturn();
+	sf.from_lobby = false;
+	if (Hub_WantReturn() || Hub_Active())
+		Hub_Leave();
+	Cbuf_AddText("lobby_close\nmenu_webcore_title\n");
+}
+
+static void after_set(bool may_search)
+{
+	int choice = sf.choice;
+	sf.choice = CHOICE_NONE;
+	sf.was_set_game = false;
+	/* local games after this one aren't sets */
+	if (Cvar_Find("arena_setFirstTo"))
+		Cvar_Set("arena_setFirstTo", "0");
+	/* everyone went on and someone picked the lobby: all go there */
+	if (!strcmp(sf.closed, "lobby"))
+		choice = CHOICE_LOBBY;
+	switch (choice) {
+	case CHOICE_LOBBY:
+		go_lobby();
+		break;
+	case CHOICE_MATCHMAKING:
+		go_matchmaking();
+		break;
+	case CHOICE_MENU:
+		go_menu();
+		break;
+	default:
+		/* a rematch the other player turned down, or no choice in time */
+		go_origin(may_search);
+		break;
+	}
+	sf.closed[0] = 0;
+}
+
+/* the set's map as the lobby names it: no folder or extension */
+static void bare_map(const char *in, char *out, size_t n)
+{
+	const char *b = strrchr(in, '/');
+	Str_Copy(out, b ? b + 1 : in, n);
+	char *dot = strrchr(out, '.');
+	if (dot)
+		*dot = 0;
+}
+
+static void note_set_start(void)
+{
+	/* a match Live just found us; lobby, cabinet and server sets aren't */
+	uint64_t mid = Live_MatchId();
+	sf.matchmade = Live_Configured() && mid && mid == sf.match_seen && Sys_Seconds() - sf.match_seen_at < 300 &&
+	               !sf.from_lobby && strcmp(sf.playlist, "cabinet_duel") != 0;
+	sf.choice = CHOICE_NONE;
+	sf.closed[0] = 0;
+	sf.server = cl.server;
+	sf.hosting = sv.active && !sv_dedicated;
+	sf.lobby_lead = sf.lobby_made = sf.code_sent = false;
+	sf.lobby_code[0] = 0;
+	sf.set_me = -1;
+	memset(&sf.lead_adr, 0, sizeof(sf.lead_adr));
+	sf.other_humans = !sv.active; /* someone else hosts: a human */
+	if (sv.active) {
+		int humans = 0;
+		for (int i = 0; i < svs.maxclients; i++)
+			if (svs.clients[i].state != CS_FREE && !svs.clients[i].bot)
+				humans++;
+		sf.other_humans = humans > 1;
+	}
+	bare_map(cl.mapname, sf.set_map, sizeof(sf.set_map));
+	char gt[32];
+	key1("g_gametype", gt, sizeof(gt));
+	Str_Copy(sf.set_ruleset, gt[0] && Lobby_RulesetRuns(gt) ? gt : "duel", sizeof(sf.set_ruleset));
+}
+
 static void state_frame(void)
 {
 	bool now = set_game_now();
@@ -437,12 +651,22 @@ static void state_frame(void)
 			sf.from_lobby = Lobby_InLobbyGame();
 			cvar_t *pl = Cvar_Find("live_match_playlist");
 			Str_Copy(sf.playlist, pl && pl->string[0] ? pl->string : "duel", sizeof(sf.playlist));
+			note_set_start();
 		}
 		sf.set_game = sf.was_set_game = true;
 		sf.training = false;
+		if (sv.active && !sf.other_humans) {
+			int humans = 0;
+			for (int i = 0; i < svs.maxclients; i++)
+				if (svs.clients[i].state != CS_FREE && !svs.clients[i].bot)
+					humans++;
+			sf.other_humans = humans > 1;
+		}
 		for (size_t i = 0; i < NKEYS; i++)
 			key(arena_keys[i], sf.last[i], sizeof(sf.last[i]));
 		sf.last_me = my_slot();
+		if (sf.last_me >= 0)
+			sf.set_me = sf.last_me;
 		{
 			/* one line a state, for logs and the scripted tests */
 			static char prev[64];
@@ -466,7 +690,13 @@ static void state_frame(void)
 			sf.leave_at = Sys_Seconds() + 2.5;
 			notice(closed_text(why));
 		}
-		if (sf.leaving && Sys_Seconds() >= sf.leave_at) {
+		if (sf.leaving)
+			lobby_close_frame();
+		/* a follower waits a moment longer for the leader's room code */
+		if (sf.leaving && !strcmp(sf.closed, "lobby") && !sf.lobby_lead && !sf.lobby_code[0] && sf.other_humans &&
+		    Sys_Seconds() >= sf.leave_at && Sys_Seconds() < sf.leave_at + 2.5 && sf.leave_at < 1e29) {
+			/* keep waiting */
+		} else if (sf.leaving && Sys_Seconds() >= sf.leave_at) {
 			sf.leave_at = 1e30;
 			Cbuf_AddText("disconnect\n");
 		}
@@ -562,6 +792,9 @@ static void q_getflow(strbuf_t *out)
 	}
 	SB_AppendStr(out, "},\"notice\":");
 	json_str(out, sf.notice);
+	SB_Printf(out, ",\"choice\":%d,\"hosting\":%s,\"humans\":%s,\"fromlobby\":%s,\"online\":%s", sf.choice,
+	          sf.hosting ? "true" : "false", sf.other_humans ? "true" : "false", sf.from_lobby ? "true" : "false",
+	          Live_Configured() && sf.matchmade ? "true" : "false");
 	SB_Printf(out, ",\"notice_seq\":%d,\"after\":", sf.notice_seq);
 	json_str(out, set_after->string);
 	SB_Printf(out, ",\"match_age\":%.1f", sf.match_seen ? Sys_Seconds() - sf.match_seen_at : 1e6);
@@ -660,6 +893,28 @@ static void q_flow(const char *a, strbuf_t *out)
 			Cbuf_AddText(va("cmd selecthero %s\n", arg));
 			if (!strcmp(verb, "lock"))
 				Cbuf_AddText("cmd lockhero\n");
+		}
+	} else if (!strcmp(verb, "choose")) {
+		/* the end-of-set menu: choose:<1..5>, once */
+		int c = atoi(arg);
+		char st[32];
+		key("arena_state", st, sizeof(st));
+		if (!sf.set_game || sf.choice || c <= CHOICE_NONE || c >= CHOICE_COUNT || strcmp(st, "SET END") ||
+		    (c == CHOICE_MATCHMAKING && (!Live_Configured() || !sf.matchmade))) {
+			ok = false;
+		} else {
+			char set[64];
+			key("arena_set", set, sizeof(set));
+			bool forfeit = word_int(set, 5, 0) == 2;
+			if (forfeit && (c == CHOICE_REMATCH || c == CHOICE_HERO)) {
+				ok = false; /* nobody to rematch */
+			} else {
+				sf.choice = c;
+				/* after a forfeit the set closes on its own timer; the
+				 * choice only says where this player goes */
+				if (!forfeit)
+					Cbuf_AddText(va("cmd %s\n", choice_cmd[c]));
+			}
 		}
 	} else if (!strcmp(verb, "rematch") || !strcmp(verb, "rematch_hero") || !strcmp(verb, "leave")) {
 		if (!sf.set_game)

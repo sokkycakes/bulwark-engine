@@ -43,6 +43,11 @@ bool Lobby_InLobbyGame(void);
  * with the same settings, a guest joins it again. False when there is no
  * such lobby; the lobby page should be opened when true */
 bool Lobby_Return(void);
+/* don't go back to that lobby after all (a player who left its set for
+ * matchmaking or the main menu) */
+void Lobby_ForgetReturn(void);
+/* the lobby's room code, "" for none (yet) */
+const char *Lobby_RoomCode(void);
 /* CL_Connect is about to connect to this server: once that is not the
  * lobby game's, the password and rcon settings the lobby set go back */
 void Lobby_ClientConnecting(const netadr_t *to);
