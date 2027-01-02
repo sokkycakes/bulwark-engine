@@ -505,34 +505,44 @@ Label
 .hp-pulse-3 Image { wash-color: #ff7070; }
 .hp-pulse-4 Image { wash-color: #ff4040; }
 
-/* the ammo counter (Figma ammoCounter, a 50.8 x 31 box at 318.96, 211.16):
-   the clip's rounds, Iosevka Charon Mono Bold 24 px, #e6e6eb with a 2 px
-   black outline; gun heroes only */
-.clip
+/* the ammo counter (Figma ammoCounter 217:315, "99|99" at 250.51, 201.2 in
+   the cluster's own space, read through Figwright): Iosevka Charon Mono Bold,
+   #e5e5eb with a 2 px black outline, the clip's rounds at 24 px, a bar at
+   20 px and the reserve at 14 px, top-left aligned on one baseline; gun
+   heroes only */
+.ammo-count-box
 {
-	x: 318.96px;
-	y: 211.16px;
-	width: 50.8px;
+	x: 250.51px;
+	y: 201.2px;
+	width: 80px;
 	height: 31px;
-	font-size: 24px;
-	font-weight: 700;
-	color: #e6e6eb;
-	text-stroke: 2px #000000;
+	overflow: noclip;
+	flow-children: right;
 	visibility: collapse;
 }
-.ammo-count .clip { visibility: visible; }
+.ammo-count .ammo-count-box { visibility: visible; }
+.clip, .clip-bar, .reserve
+{
+	height: 31px;
+	font-weight: 700;
+	color: #e5e5eb;
+	text-stroke: 2px #000000;
+}
+.clip { font-size: 24px; }
+.clip-bar { font-size: 20px; margin-top: 3px; }
+.reserve { font-size: 14px; margin-top: 7px; }
 
-/* the reload timer (Figma reloadTimer, 30 x 26 at 341.96, 245.05): the
-   reload's seconds left, or Vagrant's knife cooldown */
+/* the reload timer (Figma reloadTimer 217:259, "0.0" at 252.98, 230.93, just
+   under the counter): the reload's seconds left, or Vagrant's knife cooldown */
 .reload
 {
-	x: 341.96px;
-	y: 245.05px;
+	x: 252.98px;
+	y: 230.93px;
 	width: 60px;
 	height: 26px;
 	font-weight: 700;
 	font-size: 20px;
-	color: #e6e6eb;
+	color: #e5e5eb;
 	text-stroke: 2px #000000;
 	visibility: collapse;
 }

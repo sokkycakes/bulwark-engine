@@ -138,9 +138,14 @@
 					<Image class="hp-low-img" data-asset="hpLow" scaling="stretch" />
 					<Image class="hp-dead-img" data-asset="hpDead" scaling="stretch" />
 				</Panel>
-				<!-- the ammo counter (Figma ammoCounter): the rounds in the clip,
-				     and the reload timer under it -->
-				<Label id="Clip" class="clip f-iosevka" text="0" />
+				<!-- the ammo counter (Figma ammoCounter "99|99"): the rounds in
+				     the clip (24 px), a bar (20 px) and the reserve (14 px) on one
+				     baseline, and the reload timer under it -->
+				<Panel id="AmmoCount" class="ammo-count-box">
+					<Label id="Clip" class="clip f-iosevka" text="0" />
+					<Label class="clip-bar f-iosevka" text="|" />
+					<Label id="Reserve" class="reserve f-iosevka" text="0" />
+				</Panel>
 				<Label id="Reload" class="reload f-iosevka" text="0.0" />
 				<Panel id="CollierPips" class="collier-pips">
 					<Image id="Pip0" class="pip pip-0" data-asset="abilityPip" scaling="stretch" />

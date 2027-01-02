@@ -709,6 +709,7 @@ var StilettoHud = (function ()
 		setWarn(el.HpWarn, 'hpWarn', state === 'low' ? warnSteady : 0);
 
 		setText('Clip', String(Math.round(s.ammoCurrent)));
+		setText('Reserve', String(Math.max(0, Math.round(s.ammoMax))));
 		var pipCount = Math.min(s.abilityCharges, s.abilityChargeMax);
 		for (var i = 0; i < 3; i++)
 			setClass(el['Pip' + i], 'pip' + i, 'on', i < pipCount);
@@ -776,7 +777,7 @@ var StilettoHud = (function ()
 	function init()
 	{
 		['Hud', 'CenterCluster', 'HpBox', 'Speed', 'Timer',
-			'Clip', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
+			'Clip', 'Reserve', 'Reload', 'AmmoPie', 'ExCount', 'GaugeFillClip', 'Pip0', 'Pip1', 'Pip2', 'AbilityGeneric',
 			'JulietStored', 'Cooldown0', 'Cooldown1', 'Cooldown2', 'CdTime0', 'CdTime1', 'CdTime2', 'Stage',
 			'Left', 'BossTitle', 'BossFill', 'BossHp', 'BossAlive', 'BossClock', 'BossInstall',
 			'AbilityWarn', 'HpWarn', 'AmmoWarn', 'AmmoGlyph', 'Countdown', 'FreezeHint', 'FreezeBar', 'RageLabel', 'CountdownStage',
