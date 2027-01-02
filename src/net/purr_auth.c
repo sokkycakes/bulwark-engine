@@ -405,7 +405,7 @@ void PurrAuth_Init(void)
 	purr_autolink = Cvar_Get("purr_autolink", "1", CVAR_ARCHIVE,
 	                         "Link the signed-in PurrNet account to the lounge on connect");
 	/* Shared with the relay (src/net/purr.c); Cvar_Get returns it if that registered it first. */
-	Cvar_Get("purr_project_key", "", CVAR_ARCHIVE, "PurrNet project public key (pk_pub_...), for sign-in and the relay");
+	Cvar_Get("purr_project_key", PURR_DEFAULT_PROJECT_KEY, CVAR_ARCHIVE, "PurrNet project public key (pk_pub_...), for sign-in and the relay");
 	purr_state = Cvar_Get("purr_state", "{}", CVAR_READONLY | CVAR_NOSAVE, "PurrNet sign-in state as JSON, for menus");
 	load_device();
 	read_lines("purr_session.txt", P.session, sizeof(P.session), P.player_id, sizeof(P.player_id), P.linked_identity,

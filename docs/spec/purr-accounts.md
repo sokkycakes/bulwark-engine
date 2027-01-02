@@ -66,7 +66,7 @@ The game refuses an `sk_` or `ak_` key in `purr_project_key`.
    It asks for the key without showing it and never writes it anywhere, then
    runs `purr_check`, which should answer `"key_ok":true`. (`purr_check`
    redeems a made-up ticket; a working key gets PurrNet's `ticket_rejected`.)
-4. Set `purr_project_key` in the game to the project's **public** `pk_pub_...` key.
+4. The game's default `purr_project_key` is the Stiletto project's **public** key (`PURR_DEFAULT_PROJECT_KEY` in `src/net/purr_auth.h`).
 
 Running the script again with an empty key clears the settings and turns
 linking off. The key sits in the private `purr_config` table, which only the
