@@ -772,7 +772,7 @@ static json_t *chat_json(void)
 /* The game names its lobby's choices in scripts/lobby.txt, one per line:
  *   map <id> "<title>"
  *   ruleset <ID> "<title>" [<map the ruleset picks>]
- * A listed map whose maps/<id>.bsp (or .scene) isn't there is left out. With
+ * A listed map with no maps/<id>.bsp, .scene, .vxmap or .ftew is left out. With
  * no file, every map in maps/ is offered under its own name, with the
  * built-in rulesets below. MenuQC's lobby_registermode adds rulesets either
  * way. The page shows these lists ("maps", "rulesets" in getlobby) and falls
@@ -812,9 +812,16 @@ static struct {
 	int numrulesets;
 } cat = {.fsgen = -1};
 
+/* any world the server's map command loads (SV_MapExists): .bsp, .scene,
+ * .vxmap or .ftew. The lobby starts "map <id>", and the server finds the
+ * extension itself. */
 static bool map_present(const char *id)
 {
-	return FS_FileExists(va("maps/%s.bsp", id)) || FS_FileExists(va("maps/%s.scene", id));
+	static const char *const exts[] = {"bsp", "scene", "vxmap", "ftew"};
+	for (size_t i = 0; i < BW_ARRAY_COUNT(exts); i++)
+		if (FS_FileExists(va("maps/%s.%s", id, exts[i])))
+			return true;
+	return false;
 }
 
 /* Nuclide runs a ruleset from progs/<id in lower case>.dat; without it the

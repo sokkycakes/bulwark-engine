@@ -89,12 +89,11 @@ var LobbyMenu = (function ()
 	var FALLBACK_MAPS = [
 		{ id: "duel_alley", name: "Duel Alley" }, { id: "arch_testbed", name: "Arch Testbed" },
 		{ id: "arch_crux_test", name: "Arch Crux Test" }, { id: "envtest", name: "Env Test" },
-		{ id: "lean", name: "Lean Test" }
+		{ id: "lean", name: "Lean Test" }, { id: "duel_terraces_counter", name: "Terraces" }
 	];
 	var FALLBACK_RULESETS = [
-		{ id: "DUEL", name: "Duel" }, { id: "DEATHMATCH", name: "Deathmatch" },
-		{ id: "TEAMDM", name: "Team Deathmatch" }, { id: "DOMINATION", name: "Domination" },
-		{ id: "FREEZETAG", name: "Freeze Tag" }, { id: "ARCHSTILETTO", name: "Archstiletto" }
+		{ id: "DUEL", name: "Duel" }, { id: "FREEZETAG", name: "Freeze Tag" },
+		{ id: "ARCHSTILETTO", name: "Archstiletto" }
 	];
 	var MAPS = FALLBACK_MAPS;
 	var RULESETS = FALLBACK_RULESETS;

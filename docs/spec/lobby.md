@@ -58,8 +58,8 @@ map <id> "<title>"
 ruleset <ID> "<title>" [<map the ruleset picks>]
 ```
 
-- A listed map is offered only when `maps/<id>.bsp` (or `.scene`) is in the
-  game. With no file, or no listed map present, every `maps/*.bsp` is offered
+- A listed map is offered only when `maps/<id>.bsp` (or `.scene`, `.vxmap`
+  or `.ftew`) is in the game. With no file, or no listed map present, every `maps/*.bsp` is offered
   under its own name.
 - With no `ruleset` lines the built-in rulesets are offered: DUEL "Duel",
   DEATHMATCH "Deathmatch", TEAMDM "Team Deathmatch", DOMINATION
