@@ -62,92 +62,421 @@ Label
 	text-shadow: 0px 0px 3px 2 #00000080;
 }
 
-/* match header: time plate, clock, scores, nameplates */
-.time-plate
+/* the objective header (Figma objectiveHudv3, a 756 px frame centred at
+   the top of the stage, so its x + 342 is the stage x). hud.js puts one
+   class on .hud: hdr-1v1 (Duel), hdr-2v2 (Freeze Tag), hdr-timer (only the
+   clock) or none. The design's time plate, TIME label, scores and ability
+   pips are hidden layers, so they aren't drawn. */
+.match-std
 {
-	x: 596px;
-	y: 17px;
-	width: 248px;
-	height: 164px;
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
 }
+.arch .match-std,
+.duel-warmup .match-std { visibility: collapse; }
 
+/* the clock: Trade Gothic 32 px, white with a 2 px black outline, centred
+   on the design's 69 px box at 688.33, 105.64 */
 .timer
 {
-	x: 620px;
-	y: 97px;
+	x: 622.83px;
+	y: 91px;
 	width: 200px;
-	height: 40px;
+	height: 44px;
 	text-align: center;
-	font-size: 28px;
+	font-size: 32px;
+	text-stroke: 2px #000000;
+	visibility: collapse;
+}
+.hdr-1v1 .timer,
+.hdr-2v2 .timer,
+.hdr-timer .timer { visibility: visible; }
+
+.hdr
+{
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.hdr-1v1 .hdr-1v1,
+.hdr-2v2 .hdr-2v2 { visibility: visible; }
+
+/* a player slot: positioned at its name plate's top-left corner (166 x 41);
+   the name, heart and EX capsule sit at the same offsets in every slot */
+.slot
+{
+	width: 166px;
+	height: 41px;
+	overflow: noclip;
+}
+.s1v1-l { x: 472px; y: 92px; }
+.s1v1-r { x: 808px; y: 95px; }
+.s2v2-l1 { x: 453px; y: 74px; }
+.s2v2-l2 { x: 475px; y: 117px; }
+.s2v2-r1 { x: 825px; y: 74px; }
+.s2v2-r2 { x: 803px; y: 117px; }
+
+.slot.is-empty { visibility: collapse; }
+
+/* the plate fades in from the heart's side to the team colour at 32.69 % */
+.plate
+{
+	width: 166px;
+	height: 41px;
+}
+.slot-left .plate
+{
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #ff474700 ), color-stop( 0.3269, #ff4747 ), to( #ff4747 ) );
+}
+.slot-right .plate
+{
+	background-color: gradient( linear, 100% 0%, 0% 0%, from( #4787ff00 ), color-stop( 0.3269, #4787ff ), to( #4787ff ) );
 }
 
-.score
-{
-	y: 78px;
-	width: 200px;
-	height: 96px;
-	font-size: 76px;
-	color: #c7c7c7;
-	text-shadow: 0px 0px 4px 3 #00000080;
-}
-.score-left { x: 442px; text-align: right; }
-.score-right { x: 803px; text-align: left; }
-
-.nameplate
-{
-	y: 152px;
-	height: 34.8px;
-}
-/* the canvas paints a flat pink over the left plate's gradient */
-.nameplate-left
-{
-	x: 482px;
-	width: 159.8px;
-	background-color: #f88282;
-}
-.nameplate-right
-{
-	x: 803px;
-	width: 160.6px;
-	background-color: gradient( linear, 0% 0%, 0% 100%, from( #3698e2f2 ), to( #14568ff2 ) );
-}
+/* the name: Iosevka 20 px, #dbdbdb with a 2 px #404040 outline, toward the
+   centre of the header (the inner player of a 2v2 side has a 77 px box) */
 .name
 {
-	y: 4.5px;
-	height: 24px;
-	font-size: 14.8px;
+	y: 2px;
+	width: 91px;
+	height: 28px;
+	font-size: 20px;
+	color: #dbdbdb;
+	text-stroke: 1.5px #404040;
+	text-overflow: clip;
+	white-space: nowrap;
 }
-.nameplate-left .name { x: 12.7px; width: 140px; text-align: left; }
-.nameplate-right .name { x: 8.6px; width: 140px; text-align: right; }
+.slot-left .name { x: 72px; text-align: right; }
+.slot-right .name { x: 5px; text-align: left; }
+.s2v2-l1 .name, .s2v2-r1 .name { y: -5px; }
+.s2v2-l2 .name { x: 84px; y: -6px; width: 77px; }
+.s2v2-r2 .name { y: -6px; width: 77px; }
 
-/* opponent's mini EX pips under the right nameplate */
-.mini-pip
+/* the HP heart (25 x 25 with a 6 px black outline, so the panel is 37 x 37):
+   white, pulsing red at 1 HP, grey when dead */
+.hp-mark
 {
-	y: 192px;
-	width: 20.6px;
-	height: 20.6px;
+	y: 2px;
+	width: 37px;
+	height: 37px;
+	overflow: noclip;
 }
-.mini-pip-0 { x: 803px; }
-.mini-pip-1 { x: 825.2px; }
-.mini-pip-2 { x: 846.5px; }
+.slot-left .hp-mark { x: 1px; }
+.slot-right .hp-mark { x: 128px; }
+.hp-mark Image
+{
+	width: 37px;
+	height: 37px;
+	visibility: collapse;
+}
+.mk-full .mk-img-full,
+.mk-low .mk-img-full { visibility: visible; }
+.mk-dead .mk-img-dead { visibility: visible; }
+.mk-pulse-1 Image { wash-color: #ffd0d0; }
+.mk-pulse-2 Image { wash-color: #ffa0a0; }
+.mk-pulse-3 Image { wash-color: #ff7070; }
+.mk-pulse-4 Image { wash-color: #ff4040; }
 
-/* centre status: subdued group rotated -45.7 deg around (216, 244), matching app.js */
+/* each player's mini EX gauge (driveGaugeMini): a 128 x 6 capsule,
+   #d9d9d9 filled to the player's gauge over a dark track, 2.37 px #454545
+   outline (centred on the edge, so the panel is 2.4 px larger). It fills
+   from the centre of the header outwards; hud.js sets the fill's width. */
+.ex-cap
+{
+	y: 43.8px;
+	width: 130.4px;
+	height: 8.4px;
+	border: 2.37px solid #454545;
+	border-radius: 4.35px;
+	background-color: #1c1c1cb3;
+	overflow: clip;
+}
+.slot-left .ex-cap { x: 33.8px; }
+.slot-right .ex-cap { x: 1.8px; }
+.s2v2-l1 .ex-cap, .s2v2-r1 .ex-cap { y: 30.8px; }
+.s2v2-l2 .ex-cap, .s2v2-r2 .ex-cap { y: 29.8px; }
+.ex-cap-fill
+{
+	width: 0px;
+	height: 100%;
+	border-radius: 1.8px;
+	background-color: #d9d9d9;
+	visibility: collapse;
+}
+.slot-left .ex-cap-fill { horizontal-align: right; }
+.ex-cap.has-fill .ex-cap-fill { visibility: visible; }
+
+/* the warning glow behind a player's heart (Figma hpWarnPulsebg): 98 x 49,
+   fading outwards from the heart; hud.js pulses its opacity while that
+   player is at 1 HP */
+.mark-warn
+{
+	y: -4px;
+	width: 98px;
+	height: 49px;
+	border-radius: 4px;
+	visibility: collapse;
+}
+.mark-warn.is-on { visibility: visible; }
+.slot-right .mark-warn
+{
+	x: 133px;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #ff7676 ), color-stop( 0.238, #ff7676 ), color-stop( 0.855, #73737300 ), to( #73737300 ) );
+}
+.slot-left .mark-warn
+{
+	x: -58px;
+	background-color: gradient( linear, 100% 0%, 0% 0%, from( #ff7676 ), color-stop( 0.238, #ff7676 ), color-stop( 0.855, #73737300 ), to( #73737300 ) );
+}
+
+/* Duel warmup: one line where the score header was */
+.duel-warmup-label
+{
+	x: 420px;
+	y: 84px;
+	width: 600px;
+	height: 64px;
+	text-align: center;
+	font-size: 48px;
+	text-shadow: 0px 0px 4px 3 #000000c0;
+	visibility: collapse;
+}
+.duel-warmup .duel-warmup-label { visibility: visible; }
+
+/* Archstiletto boss header (app.js drawBossHeader): title over a 540 x 34
+   health bar centred at the top, challengers alive (left) and the capture
+   point (right) under it, the Install line below */
+.boss
+{
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.arch .boss { visibility: visible; }
+.boss Label
+{
+	color: #ffffff;
+	text-shadow: 0px 0px 3px 3 #000000d8;
+}
+.boss-title
+{
+	x: 320px;
+	y: 49px;
+	width: 800px;
+	height: 40px;
+	text-align: center;
+	font-size: 30px;
+}
+.boss-bar-bg
+{
+	x: 450px;
+	y: 92px;
+	width: 540px;
+	height: 34px;
+	background-color: #0c0c10e0;
+}
+.boss-bar-fill
+{
+	x: 450px;
+	y: 92px;
+	width: 540px;
+	height: 34px;
+	background-color: #d93242;
+}
+.boss-bar-fill.is-empty { visibility: collapse; }
+.boss-bar-frame
+{
+	x: 449px;
+	y: 91px;
+	width: 542px;
+	height: 36px;
+	border: 2px solid #e9b5bb;
+}
+.boss-hp
+{
+	x: 450px;
+	y: 94px;
+	width: 540px;
+	height: 30px;
+	text-align: center;
+	font-size: 24px;
+}
+.boss-alive
+{
+	x: 450px;
+	y: 137px;
+	width: 400px;
+	height: 30px;
+	text-align: left;
+	font-size: 24px;
+}
+.boss-clock
+{
+	x: 590px;
+	y: 137px;
+	width: 400px;
+	height: 30px;
+	text-align: right;
+	font-size: 24px;
+}
+.boss-install
+{
+	x: 320px;
+	y: 163px;
+	width: 800px;
+	height: 30px;
+	text-align: center;
+	font-size: 24px;
+}
+.arch-waiting .boss-install { visibility: collapse; }
+.boss-install.is-rage { color: #ff7a7a; }
+.boss-install.is-vanish { color: #b8c4ff; }
+
+/* the arena countdown: the Groove number style at the centre of the view,
+   scaled by the pulse hud.js samples (app.js drawCountdown) */
+.countdown
+{
+	x: 520px;
+	y: 478px;
+	width: 400px;
+	height: 124px;
+	text-align: center;
+	font-size: 96px;
+	transform-origin: 50% 50%;
+	text-shadow: 0px 0px 4px 3 #00000080;
+	visibility: collapse;
+}
+.countdown-on .countdown { visibility: visible; }
+/* a spectator's HUD shows only the countdown (hud.qc HUD_DrawSpectator) */
+.countdown-only .stage,
+.countdown-only .left { visibility: collapse; }
+.countdown-only #CountdownStage { visibility: visible; }
+
+/* Freeze Tag while frozen (app.js drawFreezeTagStatus) */
+.freeze
+{
+	width: 1440px;
+	height: 1080px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.frozen-on .freeze { visibility: visible; }
+.freeze-bg
+{
+	x: 380px;
+	y: 790.8px;
+	width: 680px;
+	height: 95px;
+	background-color: #0a1824cc;
+}
+.freeze-title
+{
+	x: 380px;
+	y: 801px;
+	width: 680px;
+	height: 40px;
+	text-align: center;
+	font-size: 30px;
+	color: #e6f2ff;
+}
+.freeze-hint
+{
+	x: 380px;
+	y: 841px;
+	width: 680px;
+	height: 26px;
+	text-align: center;
+	font-size: 18px;
+	color: #e6f2ff;
+}
+.freeze-bar
+{
+	x: 380px;
+	y: 881.8px;
+	width: 0px;
+	height: 4px;
+	background-color: #e6f2ff;
+}
+
+/* centre quick-info cluster (Figma revision123126 "Cluster - Center"): a
+   400 x 360 group whose top-left sits at (451.5, 580.4) on the 1440 x 1080
+   stage, rotated -45.69 deg, at 60% opacity; positions below are in the
+   group's own (unrotated) space. The rotation turns about (216, 244), so x/y
+   are chosen to put the top-left corner where Figma has it. */
 .center-cluster
 {
-	x: 592px;
-	y: 360px;
+	x: 560.97px;
+	y: 352.29px;
 	width: 400px;
 	height: 360px;
 	overflow: noclip;
 	transform-origin: 54% 67.7778%;
-	transform: rotate( -45.7deg );
-	opacity: 0.34;
+	transform: rotate( -45.69deg );
+	opacity: 0.6;
 }
+
+/* the warning panels: ability (left), HP (middle), ammo (right, the ability
+   shape mirrored); hidden until hud.js pulses them */
+.warn
+{
+	visibility: collapse;
+}
+.warn.is-on { visibility: visible; }
+.ability-warn
+{
+	x: 72.63px;
+	y: 198.15px;
+	width: 114.83px;
+	height: 112.13px;
+}
+.ammo-warn
+{
+	x: 243.51px;
+	y: 199.04px;
+	width: 114.83px;
+	height: 112.13px;
+}
+.hp-warn
+{
+	x: 190.87px;
+	y: 198.33px;
+	width: 49px;
+	height: 111.68px;
+	border-radius: 4px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #ff7676 ), color-stop( 0.238, #ff7676 ), color-stop( 0.855, #a5555500 ), to( #a5555500 ) );
+}
+
+/* the charge circle (Figma ammoCounterCharge), for heroes without a clip:
+   Juliet's fills like a pie with her weapon charge (hud.js clips the pie),
+   Vagrant's is grey while his knife is on cooldown. Gun heroes show the
+   ammo counter instead, and Archstiletto neither. */
+.ammo-glyph
+{
+	x: 254.08px;
+	y: 208.54px;
+	width: 28px;
+	height: 28px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.ammo-charge .ammo-glyph,
+.ammo-cooldown .ammo-glyph { visibility: visible; }
+.ammo-glyph Image
+{
+	width: 28px;
+	height: 28px;
+}
+.ammo-glyph-track { opacity: 0.35; }
+.ammo-glyph.is-empty .ammo-glyph-pie { wash-color: #6e6e6e; }
+.ammo-none .ammo-warn { visibility: collapse; }
 
 .hp
 {
-	x: 182px;
-	y: 240px;
+	x: 197.2px;
+	y: 210.1px;
 	width: 35px;
 	height: 35px;
 	overflow: noclip;
@@ -176,37 +505,45 @@ Label
 .hp-pulse-3 Image { wash-color: #ff7070; }
 .hp-pulse-4 Image { wash-color: #ff4040; }
 
-.clip
+/* the ammo counter (Figma ammoCounter 217:315, "99|99" at 250.51, 201.2 in
+   the cluster's own space, read through Figwright): Iosevka Charon Mono Bold,
+   #e5e5eb with a 2 px black outline, the clip's rounds at 24 px, a bar at
+   20 px and the reserve at 14 px, top-left aligned on one baseline; gun
+   heroes only */
+.ammo-count-box
 {
-	x: 174.5px;
-	y: 208.5px;
-	width: 160px;
-	height: 40px;
-	text-align: center;
-	font-size: 33.3px;
-}
-.reserve
-{
-	x: 243px;
-	y: 214px;
+	x: 250.51px;
+	y: 201.2px;
 	width: 80px;
-	height: 20px;
-	text-align: center;
-	font-size: 16px;
+	height: 31px;
+	overflow: noclip;
+	flow-children: right;
+	visibility: collapse;
 }
-.hide-ammo .clip,
-.hide-ammo .reserve { visibility: collapse; }
+.ammo-count .ammo-count-box { visibility: visible; }
+.clip, .clip-bar, .reserve
+{
+	height: 31px;
+	font-weight: 700;
+	color: #e5e5eb;
+	text-stroke: 2px #000000;
+}
+.clip { font-size: 24px; }
+.clip-bar { font-size: 20px; margin-top: 3px; }
+.reserve { font-size: 14px; margin-top: 7px; }
 
+/* the reload timer (Figma reloadTimer 217:259, "0.0" at 252.98, 230.93, just
+   under the counter): the reload's seconds left, or Vagrant's knife cooldown */
 .reload
 {
-	x: 227px;
-	y: 228px;
-	width: 80px;
+	x: 252.98px;
+	y: 230.93px;
+	width: 60px;
 	height: 26px;
-	text-align: center;
 	font-weight: 700;
 	font-size: 20px;
 	color: #e5e5eb;
+	text-stroke: 2px #000000;
 	visibility: collapse;
 }
 .reloading .reload { visibility: visible; }
@@ -227,14 +564,15 @@ Label
 	opacity: 0.2;
 }
 .pip.on { opacity: 0.7; }
-.pip-0 { x: 140.98px; y: 214.83px; }
-.pip-1 { x: 136.03px; y: 234.37px; }
-.pip-2 { x: 154.59px; y: 227.56px; }
+/* Collier's pips move with the ability glyph (+11.45, -11.18) */
+.pip-0 { x: 152.43px; y: 203.65px; }
+.pip-1 { x: 147.48px; y: 223.19px; }
+.pip-2 { x: 166.04px; y: 216.38px; }
 
 .ability-generic
 {
-	x: 124px;
-	y: 216px;
+	x: 135.45px;
+	y: 204.82px;
 	width: 38.45px;
 	height: 38.45px;
 	opacity: 1.0;
@@ -245,8 +583,8 @@ Label
 
 .juliet-stored
 {
-	x: 40px;
-	y: 223.2px;
+	x: 51.45px;
+	y: 212px;
 	width: 80px;
 	height: 24px;
 	text-align: right;
@@ -307,6 +645,20 @@ Label
 	width: 86px;
 	height: 33px;
 }
+/* the boss's Rage gauge names the chosen Install instead of the EX plate */
+.res-rage .ex-plate { visibility: collapse; }
+.rage-label
+{
+	x: 71px;
+	y: 955px;
+	width: 300px;
+	height: 32px;
+	text-align: left;
+	font-size: 24px;
+	text-shadow: 0px 0px 3px 2 #00000099;
+	visibility: collapse;
+}
+.res-rage .rage-label { visibility: visible; }
 
 .gauge
 {
@@ -359,9 +711,49 @@ Label
 }
 .drive-max .ex-max { visibility: visible; }
 
+/* ArchStiletto's grab stacks, above the gauge: five slots in its greys, the
+   last three red because a won grab kills from there (placeholder design) */
+.grab-stacks
+{
+	x: 63px;
+	y: 880px;
+	width: 340px;
+	height: 38px;
+	overflow: noclip;
+	visibility: collapse;
+}
+.grab-on .grab-stacks { visibility: visible; }
+.grab-label
+{
+	x: 6px;
+	y: 0px;
+	width: 90px;
+	height: 38px;
+	font-size: 30px;
+	text-shadow: 0px 0px 4px 3 #00000080;
+}
+.grab-pip
+{
+	y: 11px;
+	width: 42px;
+	height: 15px;
+	border: 2.37px solid #000000;
+	border-radius: 4.35px;
+	background-color: #1c1c1cb3;
+}
+.grab-pip-0 { x: 92px; }
+.grab-pip-1 { x: 138px; }
+.grab-pip-2 { x: 184px; }
+.grab-pip-3 { x: 230px; }
+.grab-pip-4 { x: 276px; }
+.grab-pip.kills { background-color: #5a1414b3; }
+.grab-pip.on { background-color: #ffffff; }
+.grab-kills .grab-pip.on { background-color: #ff4040; }
+
 /* font families, one class per face the canvas used */
 .f-trade { font-family: "Trade Gothic Next LT Pro BdCn"; }
 .f-helv { font-family: "Helvetica Neue 97 Black Condensed"; }
 .f-helv-ob { font-family: "Helvetica Neue 97 Black Condensed Oblique"; }
 .f-iosevka { font-family: "Iosevka Charon Mono"; }
 .f-pixel { font-family: "04b09"; }
+.f-std { font-family: "standard_07_57"; }

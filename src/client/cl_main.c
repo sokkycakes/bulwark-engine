@@ -886,12 +886,12 @@ static void parse_server_message(msg_t *m, bool reliable)
 		case svc_trailparticles: {
 			int fx = (int)MSG_ReadVarUInt(m);
 			float start[3], end[3];
-			MSG_ReadEntity(m);
+			int ent = MSG_ReadEntity(m);
 			for (int i = 0; i < 3; i++)
 				start[i] = MSG_ReadCoord(m);
 			for (int i = 0; i < 3; i++)
 				end[i] = MSG_ReadCoord(m);
-			R_TrailParticles(fx, start, end);
+			R_TrailParticles(fx, 0x20000000 | (ent & 0x1fffffff), start, end);
 			break;
 		}
 		case svc_voice:

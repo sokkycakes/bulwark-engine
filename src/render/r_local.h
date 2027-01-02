@@ -22,14 +22,19 @@ typedef struct image_s {
 	int flags;    /* IMG_* flags used when uploaded */
 	bool alpha;   /* has transparent pixels */
 	bool missing; /* no file was found: the checker texture stands in */
+	bool flipy;   /* a render target: its rows run bottom up */
 	struct image_s *next;
 } image_t;
 
 #define IMG_CLAMP 1
 #define IMG_NOMIP 2
 #define IMG_NEAREST 4
+/* UI art drawn smaller than its pixels: a mip chain built with alpha-weighted
+ * averaging (so transparent texels don't darken edges), always trilinear */
+#define IMG_UIMIP 8
 
 image_t *R_FindImage(const char *name, int flags); /* never NULL */
+image_t *R_FindUIImage(const char *name);          /* mipmapped UI art, never NULL */
 image_t *R_ImageFromPixels(const char *name, const uint8_t *rgba, int w, int h, int flags);
 image_t *R_LoadCubemap(const char *basename);    /* basename_rt.tga ... or NULL */
 bool R_ImageExists(const char *name);
@@ -364,6 +369,11 @@ typedef struct {
 	bool skyroom;
 	float skyroom_origin[3];
 	bool noskyroom; /* set while drawing the skyroom itself */
+	/* a model shot (r_modelshot.c): only the scene's entities, lit by the
+	   light below rather than the world's, on a transparent background,
+	   leaving particles, polygons and the main view alone */
+	bool isolated;
+	float isolight[3][3]; /* ambient, diffuse, direction */
 } rscene_t;
 
 /* the fog for the view being drawn: rgb and density */
@@ -381,6 +391,8 @@ extern unsigned r_framenum; /* counts R_BeginFrame calls */
 
 void R_ClearScene(void);
 rentity_t *R_AllocEntity(void);
+/* sets e's player-colour layers to the local player's top/bottom colours */
+void R_LocalPlayerColors(rentity_t *e);
 void R_RenderScene(void);
 void R_DrawModelEntity(rentity_t *e, bool translucentpass);
 /* r_srcworld.c: a Source map's prop_static models */

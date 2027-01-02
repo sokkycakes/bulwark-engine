@@ -119,6 +119,11 @@ inferred from how Nuclide's QC uses the builtin, and is marked below.
   affect the scene, the rest are kept.
 - `gecko_*` and `hud_drawnative`: see [webcore.md](webcore.md).
 - `netaddress_resolve` in the menu and client game.
+- `ex_localsound(client, sample)` in the server game: plays a precached
+  sample to one client only, at full volume, unattenuated and without
+  reverb (sound flags 4 | 32, entity 0, channel 0). Stiletto's arena plays
+  its countdown with it (`Arena_PlaySound`). Bots get nothing; a split
+  screen seat goes through its seat link.
 - No-ops, since nothing is simulated or drawn for them: `physics_enable`,
   `physics_addforce`, `physics_addtorque`, and the server game's debug
   polygons (`R_BeginPolygon` and friends).

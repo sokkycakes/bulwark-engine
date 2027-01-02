@@ -407,6 +407,7 @@ add_library(bwclient STATIC
 	src/client/cl_cmds.c
 	src/client/cl_altcon.c
 	src/client/cl_lobby.c
+	src/client/cl_hostmenu.c
 	src/client/cl_dedlaunch.c
 	src/client/cl_webcore.c
 	src/client/cl_settings.c
@@ -429,6 +430,7 @@ add_library(bwclient STATIC
 	src/render/r_part.c
 	src/render/r_pcf.c
 	src/render/r_tools.c
+	src/render/r_modelshot.c
 	src/render/r_rtlights.c
 	src/render/r_skin.c
 	src/render/r_svg.c

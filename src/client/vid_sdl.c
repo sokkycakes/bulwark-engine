@@ -856,6 +856,15 @@ void VID_SetCaption(const char *text)
 }
 
 bool VID_SetClipboard(const char *text) { return SDL_SetClipboardText(text) == 0; }
+bool VID_GetClipboard(char *out, size_t size)
+{
+	char *text;
+	if (!size || !SDL_HasClipboardText() || !(text = SDL_GetClipboardText()))
+		return false;
+	Str_Copy(out, text, size);
+	SDL_free(text);
+	return out[0] != 0;
+}
 
 void VID_GetMousePos(float *x, float *y)
 {

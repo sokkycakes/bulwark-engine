@@ -38,6 +38,7 @@ reference engine's was never documented.
 | `lobby_defaultruleset` | DUEL | the rules a new lobby picks, when they can run (below) |
 | `lobby_snapshot` | | the state as JSON (read-only); also written to `lobby_snapshot.json` in the working directory while `developer` is on |
 | `lobby_hostname` / `lobby_password` / `lobby_bots` / `lobby_public` / `lobby_servertype` | (empty) / (empty) / (empty: default) / 0 / listen | what a new lobby's server settings start from |
+| `lobby_style` | combined | the lobby page's look: `combined`, `reach`, `odst`, `mythic`, or `classic` for the older page ([ui-lobby.md](ui-lobby.md)) |
 | `ded_exe` | (empty) | the dedicated server program; empty: `bulwark-ded` beside this program, else this program with `-dedicated` |
 | `ded_port` | 27500 | the first UDP port tried for it (the first free one of the next 32 is used) |
 
@@ -57,8 +58,8 @@ map <id> "<title>"
 ruleset <ID> "<title>" [<map the ruleset picks>]
 ```
 
-- A listed map is offered only when `maps/<id>.bsp` (or `.scene`) is in the
-  game. With no file, or no listed map present, every `maps/*.bsp` is offered
+- A listed map is offered only when `maps/<id>.bsp` (or `.scene`, `.vxmap`
+  or `.ftew`) is in the game. With no file, or no listed map present, every `maps/*.bsp` is offered
   under its own name.
 - With no `ruleset` lines the built-in rulesets are offered: DUEL "Duel",
   DEATHMATCH "Deathmatch", TEAMDM "Team Deathmatch", DOMINATION
@@ -152,7 +153,10 @@ the countdown like any other.
   game's own quota, Nuclide's `bot_minClients`: the lobby's players plus the
   count (at most `maxplayers`), `maxplayers` for fill, 0 for none. The
   default (empty Bots) sets neither cvar, so the rules seat their own bots
-  as they do for a console `map`. A ruleset
+  as they do for a console `map`, except when the host starts alone: then
+  a ruleset without `seatbots` gets `bot_minClients 2`, one bot opponent,
+  since rules like Duel seat none and the host would wait in an empty
+  match. A ruleset
   marked `seatbots` in `scripts/lobby.txt` (a fourth word on its line; built
   in: FREEZETAG and ARCHSTILETTO) fills its own seats, and a quota would
   fight it: it gets `bot_minClients -1` and `arena_bots` 1 (any bots) or 0.
@@ -200,6 +204,14 @@ the countdown like any other.
   dedicated server no guest has heard of yet), puts back the cvars the
   lobby set, and only then is the title page back. A dedicated server the
   guests already have keeps running, as above.
+- **Back to the lobby.** A game a lobby started can send its players back
+  to it: a finished duel set does (`Lobby_Return`, from cl_setflow.c). The
+  host opens a lobby again on the same network with the same map, rules,
+  limits and hosting options (an `online` room code of its own stays the
+  same); each guest joins it again by the address or room code it used
+  first, with the same password, and keeps asking for the usual 10 s while
+  the host's lobby comes up. A set from the Online Hub goes back to the Hub
+  instead; a lobby opened from the Hub goes back to the Hub when it closes.
 - **Online without Bulwark Live.** An `online` lobby's host whose Live isn't
   connected gets `warning` ("Online services are not connected in this
   build: this room code works on this network only."), and a room code not

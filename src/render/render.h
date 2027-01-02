@@ -47,7 +47,8 @@ extern const qc_builtin_t r_qclight_builtins[]; /* r_rtlights.c: dynamiclight_* 
 /* a client game entity drawn every frame from now on (makestatic) */
 void R_MakeStatic(struct qcvm_s *vm, int e);
 void R_SpawnFlash(const float *org, float radius, float lifetime, const float *rgb);
-void R_TrailParticles(int index, const float *start, const float *end);
+/* key names the trail state: the entity it follows (see r_part.c) */
+void R_TrailParticles(int index, int key, const float *start, const float *end);
 
 /* a click on a showpic picture with a command; true if it ran one */
 bool R_ShowpicTouch(float x, float y);
@@ -70,6 +71,12 @@ enum { R2D_ALPHA, R2D_ADD, R2D_PREMULTIPLIED, R2D_MULTIPLY };
 
 int R_ImageHandle(const char *name);    /* image or material by name, 0 if none */
 int R_UploadImage(const char *name, const uint8_t *rgba, int w, int h); /* creates or replaces */
+/* the same for UI art, which pages draw at any size: mipmapped, so art
+ * drawn smaller than its pixels (SVGs are rasterised at 512+) is smoothed
+ * instead of sampled a few texels apart into hard, stair-stepped edges.
+ * Identical at 1:1 and when enlarged. */
+int R_UIImageHandle(const char *name);
+int R_UploadUIImage(const char *name, const uint8_t *rgba, int w, int h);
 void R_UpdateImage(int handle, int x, int y, int w, int h, const uint8_t *rgba); /* a region, tightly packed */
 void R_ImageSize(int handle, int *w, int *h);
 uint8_t *R_DecodeImageFile(const uint8_t *data, size_t len, int *w, int *h); /* PNG, JPEG, TGA...: RGBA, Mem_Free it */
@@ -100,6 +107,24 @@ bool R_PictureSize(const char *name, int *w, int *h);
 void R_MainView(float origin[3], float forward[3]);
 /* $r_editlights_current_* macros (r_editlights); NULL for other names */
 const char *R_EditLightsMacro(const char *name);
+
+/* model shots (r_modelshot.c): a model drawn on its own, lit by a studio
+ * light on a transparent background, into the image named name (the UI
+ * shows it as "$rt:name"). Framed on the model by measuring where it draws;
+ * portrait frames head and shoulders. Each call draws it again (call it
+ * every frame for a live one, between R_BeginFrame and R_EndFrame). The
+ * image exists from the first call, blank while there is no window. */
+typedef struct {
+	const char *model;
+	const char *anim; /* sequence or frame name or number; NULL for the model's idle */
+	float time;       /* seconds into it */
+	float yaw;        /* the model's turn; 0 faces the camera */
+	int width, height;
+	bool portrait;
+} r_modelshot_t;
+bool R_ModelShot(const char *name, const r_modelshot_t *s);
+bool R_ModelShotExists(const char *name);
+void R_InitModelShots(void);
 
 /* modelviewer and mapedit (r_viewer.c): while active they take keys and the mouse */
 bool V_Active(void);

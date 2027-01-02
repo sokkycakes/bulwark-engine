@@ -31,6 +31,7 @@
 typedef enum { ROUTE_NONE, ROUTE_TITLE, ROUTE_LOBBY, ROUTE_PAUSE, ROUTE_ARENA, ROUTE_ONLINE, ROUTE_SERVERS, ROUTE_HUB, ROUTE_CUSTOM } route_t;
 
 static cvar_t *webcore_menu_url, *webcore_menumap, *webcore_menu_enabled, *webcore_pause_url, *webcore_menu_music;
+static cvar_t *lobby_style;
 static cvar_t *forceqmenu;
 
 static struct {
@@ -158,6 +159,12 @@ static int open_page(const char *url, int flags)
 	SB_AppendStr(&js, ", search: ");
 	js_string(&js, query);
 	SB_AppendStr(&js, "}; window.location = location;\n");
+	/* the lobby: one page in several looks (lobby_style, docs/spec/ui-lobby.md);
+	 * "classic" is the port of Stiletto's own page. Every route to the lobby
+	 * asks for the same address, so the look is chosen here. */
+	if (!Str_ICmp(layout, "layout/web/lobby-menu.xml") && Str_ICmp(lobby_style->string, "classic") &&
+	    UI_LayoutExists("layout/lobby/live.xml"))
+		Str_Copy(layout, "layout/lobby/live.xml", sizeof(layout));
 	view = UI_OpenEx(layout, flags, js.data);
 	SB_Free(&js);
 	return view;
@@ -430,7 +437,10 @@ static void LeaveGame_f(int argc, const char **argv)
 static void MenuWebcoreTitle_f(int argc, const char **argv) { open_title(); }
 static void MenuWebcoreLobby_f(int argc, const char **argv)
 {
-	open_menu("fte://data/web/lobby-menu/index.html", ROUTE_LOBBY);
+	/* the console may be down: the engine shows it on a frame with nothing else
+	 * up, such as the one between a finished set and its lobby */
+	if (open_menu("fte://data/web/lobby-menu/index.html", ROUTE_LOBBY))
+		Con_SetActive(false);
 }
 static void MenuLobbyCreate_f(int argc, const char **argv)
 {
@@ -598,6 +608,14 @@ static bool gecko_navigate(int i, const char *uri)
 	int view;
 	if (!Str_NICmp(uri, "cmd:", 4))
 		return true; /* transparent, opaque, focus: views are always transparent here */
+	/* "javascript:<code>" runs the code in the page that is open, as a
+	 * browser's address bar does: Stiletto's hud.qc pushes the arena
+	 * snapshot this way (WebCoreHud_PushArena), countdownOnly included */
+	if (!Str_NICmp(uri, "javascript:", 11)) {
+		if (gecko[i].view)
+			UI_Eval(gecko[i].view, uri + 11);
+		return gecko[i].view != 0;
+	}
 	view = open_page(uri, UI_EMBED);
 	if (!view)
 		return false;
@@ -727,6 +745,8 @@ const qc_builtin_t cl_webcore_builtins[] = {
 	{"gecko_keyevent", bi_gecko_keyevent}, {"gecko_mousemove", bi_gecko_mousemove},
 	{"hud_drawnative", bi_hud_drawnative}, {NULL, NULL}};
 
+bool HostMenu_Query(const char *req, strbuf_t *out); /* cl_hostmenu.c */
+
 /* --- the bridge: fte_query ---------------------------------------------------------- */
 
 /* the console commands pages may run, exactly as written */
@@ -847,6 +867,13 @@ static void q_gethud(strbuf_t *out)
 					SB_Append(out, s, 1);
 			SB_AppendStr(out, "\"");
 		}
+	}
+	/* the Duel warmup header: app.js applyHudData reads duelWarmup as a
+	 * boolean, from the cvar hud.qc WebCoreHud_Draw sets */
+	{
+		cvar_t *dw = Cvar_Find("webcore_hud_duel_warmup");
+		SB_Printf(out, "%s\"duelWarmup\":%s", first ? "" : ",", dw && atof(dw->string) != 0 ? "true" : "false");
+		first = false;
 	}
 	/* Unified groove gauge resource/resourceMax matching Nuclide's app.js
 	 * (groove 0 = Drive, 1 = EX, 2 = Rage). */
@@ -1039,6 +1066,24 @@ static void q_glyph(const char *what, strbuf_t *out)
 	}
 }
 
+/* binddown:<command>: "1" while any key bound to exactly that command (or
+ * to a ';' list starting with it) is held, else "0". The HUD uses it to flash
+ * a quick-info glyph when the player tries to fire or use an ability that is
+ * not available (Halo 3's double pulse). */
+static void q_binddown(const char *cmd, strbuf_t *out)
+{
+	size_t n = strlen(cmd);
+	if (n && cl.state == ca_active)
+		for (int k = 0; k < K_MAX; k++) {
+			const char *b = Key_GetBinding(k);
+			if (*b && !strncmp(b, cmd, n) && (!b[n] || b[n] == ';' || b[n] == ' ') && Key_IsDown(k)) {
+				SB_AppendStr(out, "1");
+				return;
+			}
+		}
+	SB_AppendStr(out, "0");
+}
+
 static void query(int view, const char *req, strbuf_t *out)
 {
 	(void)view;
@@ -1052,6 +1097,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		q_cvar(req + 5, out);
 	else if (!strncmp(req, "glyph:", 6))
 		q_glyph(req + 6, out);
+	else if (!strncmp(req, "binddown:", 9))
+		q_binddown(req + 9, out);
 	else if (!strncmp(req, "get_cvar ", 9))
 		q_cvar(req + 9, out);
 	else if (!strcmp(req, "getstats"))
@@ -1072,6 +1119,8 @@ static void query(int view, const char *req, strbuf_t *out)
 		;
 	else if (!strcmp(req, "takedisconnect"))
 		q_takedisconnect(out);
+	else if ((!strcmp(req, "gethostmenu") || !strncmp(req, "host_action:", 12)) && HostMenu_Query(req, out))
+		; /* the pause page's host flyout, cl_hostmenu.c */
 	else if (!strcmp(req, "arenaselector"))
 		SB_AppendStr(out, wc.selector); /* menu_webcore arena <selector>: team, class or hero */
 	else if (!strcmp(req, "gethub") || !strncmp(req, "hub:", 4)) {
@@ -1129,6 +1178,8 @@ void WC_Init(void)
 {
 	webcore_menu_url = Cvar_Get("webcore_menu_url", "fte://data/web/title-menu/index.html", 0,
 	                            "The title page of the HTML menus");
+	lobby_style = Cvar_Get("lobby_style", "combined", CVAR_ARCHIVE,
+	                       "The lobby page's look: combined, reach, odst, mythic, or classic (the old page)");
 	webcore_menumap = Cvar_Get("webcore_menumap", "background02", CVAR_ARCHIVE,
 	                           "Map shown behind the title page, empty for none");
 	webcore_menu_enabled = Cvar_Get("webcore_menu_enabled", "1", 0, "0 keeps the HTML menus from opening");

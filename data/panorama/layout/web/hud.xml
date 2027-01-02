@@ -12,6 +12,7 @@
 	</styles>
 	<scripts>
 		<include src="file://{game}/data/web/hud/assets-data.js" />
+		<include src="file://{game}/data/web/hud/countdown-data.js" />
 		<include src="file://{resources}/scripts/web/hud.js" />
 	</scripts>
 	<Panel id="Hud" class="hud hp-normal" hittest="false">
@@ -19,28 +20,132 @@
 			<Image class="ring" data-asset="hudring" scaling="stretch" />
 			<Label id="Speed" class="speed f-iosevka" text="000" />
 
-			<Image class="time-plate" data-asset="timeIndicator" scaling="stretch" />
+			<!-- the objective header (Figma objectiveHudv3): the 1v1 group in
+			     Duel, the 2v2 group in Freeze Tag, only the clock in other modes
+			     with a time limit, nothing otherwise (hud.js HEADER_LAYOUTS).
+			     The Archstiletto boss header and the Duel WARMUP line take its
+			     place. Each slot is a name plate, HP heart, the warning glow
+			     behind the heart and the mini EX capsule. -->
+			<Panel id="MatchStd" class="match-std">
 			<Label id="Timer" class="timer f-trade" text="00:00" />
-			<Label id="ScoreLeft" class="score f-helv score-left" text="0" />
-			<Label id="ScoreRight" class="score f-helv score-right" text="0" />
-			<Panel class="nameplate nameplate-left">
-				<Label id="NameLeft" class="name f-trade" text="P1" />
+			<Panel id="Header1v1" class="hdr hdr-1v1">
+				<Panel id="SlotLeft" class="slot s1v1-l slot-left">
+					<Panel id="MarkWarnLeft" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameLeft" class="name f-iosevka" text="" />
+					<Panel id="MarkLeft" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapLeft" class="ex-cap">
+						<Panel id="ExCapFillLeft" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
+				<Panel id="SlotRight" class="slot s1v1-r slot-right">
+					<Panel id="MarkWarnRight" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameRight" class="name f-iosevka" text="" />
+					<Panel id="MarkRight" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapRight" class="ex-cap">
+						<Panel id="ExCapFillRight" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
 			</Panel>
-			<Panel class="nameplate nameplate-right">
-				<Label id="NameRight" class="name f-trade" text="P2" />
+			<Panel id="Header2v2" class="hdr hdr-2v2">
+				<Panel id="SlotL1" class="slot s2v2-l1 slot-left">
+					<Panel id="MarkWarnL1" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameL1" class="name f-iosevka" text="" />
+					<Panel id="MarkL1" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapL1" class="ex-cap">
+						<Panel id="ExCapFillL1" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
+				<Panel id="SlotL2" class="slot s2v2-l2 slot-left">
+					<Panel id="MarkWarnL2" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameL2" class="name f-iosevka" text="" />
+					<Panel id="MarkL2" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapL2" class="ex-cap">
+						<Panel id="ExCapFillL2" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
+				<Panel id="SlotR1" class="slot s2v2-r1 slot-right">
+					<Panel id="MarkWarnR1" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameR1" class="name f-iosevka" text="" />
+					<Panel id="MarkR1" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapR1" class="ex-cap">
+						<Panel id="ExCapFillR1" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
+				<Panel id="SlotR2" class="slot s2v2-r2 slot-right">
+					<Panel id="MarkWarnR2" class="mark-warn" />
+					<Panel class="plate" />
+					<Label id="NameR2" class="name f-iosevka" text="" />
+					<Panel id="MarkR2" class="hp-mark mk-full">
+						<Image class="mk-img-full" src="file://{images}/hud/stiletto/heart-full.svg" scaling="stretch" />
+						<Image class="mk-img-dead" src="file://{images}/hud/stiletto/heart-dead.svg" scaling="stretch" />
+					</Panel>
+					<Panel id="ExCapR2" class="ex-cap">
+						<Panel id="ExCapFillR2" class="ex-cap-fill" />
+					</Panel>
+				</Panel>
 			</Panel>
-			<Image class="mini-pip mini-pip-0" data-asset="abilityPip" scaling="stretch" />
-			<Image class="mini-pip mini-pip-1" data-asset="abilityPip" scaling="stretch" />
-			<Image class="mini-pip mini-pip-2" data-asset="abilityPip" scaling="stretch" />
+			</Panel>
+
+			<Label id="DuelWarmup" class="duel-warmup-label f-trade" text="WARMUP" />
+
+			<!-- Archstiletto: boss health, challengers alive, capture point, Installs -->
+			<Panel id="Boss" class="boss">
+				<Label id="BossTitle" class="boss-title f-trade" text="ARCHSTILETTO" />
+				<Panel class="boss-bar-bg" />
+				<Panel id="BossFill" class="boss-bar-fill" />
+				<Panel class="boss-bar-frame" />
+				<Label id="BossHp" class="boss-hp f-trade" text="" />
+				<Label id="BossAlive" class="boss-alive f-trade" text="" />
+				<Label id="BossClock" class="boss-clock f-trade" text="" />
+				<Label id="BossInstall" class="boss-install f-trade" text="" />
+			</Panel>
 
 			<Panel id="CenterCluster" class="center-cluster">
+				<!-- warning panels under the quick-info glyphs (Figma
+				     revision123126): HP pulses steadily at 1 HP, ammo and the
+				     ability pulse twice when used while unavailable -->
+				<Image id="AbilityWarn" class="warn ability-warn" src="file://{images}/hud/stiletto/warn-ability.svg" scaling="stretch" />
+				<Panel id="HpWarn" class="warn hp-warn" />
+				<Image id="AmmoWarn" class="warn ammo-warn" src="file://{images}/hud/stiletto/warn-ammo.svg" scaling="stretch" />
+				<!-- the charge circle (Figma ammoCounterCharge): a pie filled to
+				     Juliet's charge, or Vagrant's knife, grey while on cooldown -->
+				<Panel id="AmmoGlyph" class="ammo-glyph">
+					<Image class="ammo-glyph-track" src="file://{images}/hud/stiletto/ammo-charge.svg" scaling="stretch" />
+					<Image id="AmmoPie" class="ammo-glyph-pie" src="file://{images}/hud/stiletto/ammo-charge.svg" scaling="stretch" />
+				</Panel>
 				<Panel id="HpBox" class="hp">
 					<Image class="hp-full" data-asset="hpFull" scaling="stretch" />
 					<Image class="hp-low-img" data-asset="hpLow" scaling="stretch" />
 					<Image class="hp-dead-img" data-asset="hpDead" scaling="stretch" />
 				</Panel>
-				<Label id="Clip" class="clip f-pixel" text="0|" />
-				<Label id="Reserve" class="reserve f-pixel" text="0" />
+				<!-- the ammo counter (Figma ammoCounter "99|99"): the rounds in
+				     the clip (24 px), a bar (20 px) and the reserve (14 px) on one
+				     baseline, and the reload timer under it -->
+				<Panel id="AmmoCount" class="ammo-count-box">
+					<Label id="Clip" class="clip f-iosevka" text="0" />
+					<Label class="clip-bar f-iosevka" text="|" />
+					<Label id="Reserve" class="reserve f-iosevka" text="0" />
+				</Panel>
 				<Label id="Reload" class="reload f-iosevka" text="0.0" />
 				<Panel id="CollierPips" class="collier-pips">
 					<Image id="Pip0" class="pip pip-0" data-asset="abilityPip" scaling="stretch" />
@@ -66,16 +171,42 @@
 			<Label id="CdTime0" class="cd-time f-helv cd-time-0" text="" />
 			<Label id="CdTime1" class="cd-time f-helv cd-time-1" text="" />
 			<Label id="CdTime2" class="cd-time f-helv cd-time-2" text="" />
+
+			<!-- Freeze Tag: shown while the local player is frozen -->
+			<Panel id="Freeze" class="freeze">
+				<Panel class="freeze-bg" />
+				<Label class="freeze-title f-std" text="FROZEN" />
+				<Label id="FreezeHint" class="freeze-hint f-std" text="" />
+				<Panel id="FreezeBar" class="freeze-bar" />
+			</Panel>
+
+		</Panel>
+
+		<!-- the arena countdown, pulsed as app.js draws it; its own stage so
+		     the spectators' countdown-only lane can hide everything else -->
+		<Panel id="CountdownStage" class="stage">
+			<Label id="Countdown" class="countdown f-helv-ob" text="" />
 		</Panel>
 
 		<Panel id="Left" class="left">
 			<Image class="ex-plate" data-asset="exIndicator" scaling="stretch" />
+			<Label id="RageLabel" class="rage-label f-std" text="RAGE" />
 			<Image class="gauge" data-asset="gaugeEmpty" scaling="stretch" />
 			<Panel id="GaugeFillClip" class="gauge-clip">
 				<Image class="gauge-fill" data-asset="gaugeFull" scaling="stretch" />
 			</Panel>
 			<Label id="ExCount" class="ex-count f-helv-ob is-hidden" text="0" />
 			<Label class="ex-max f-helv-ob" text="MAX" />
+			<!-- ArchStiletto only: grab stacks out of 5. From the third on a won
+			     grab kills, so those are red. Placeholder until sokky's design -->
+			<Panel id="GrabStacks" class="grab-stacks">
+				<Label class="grab-label f-helv-ob" text="GRAB" />
+				<Panel id="Grab0" class="grab-pip grab-pip-0" />
+				<Panel id="Grab1" class="grab-pip grab-pip-1" />
+				<Panel id="Grab2" class="grab-pip grab-pip-2 kills" />
+				<Panel id="Grab3" class="grab-pip grab-pip-3 kills" />
+				<Panel id="Grab4" class="grab-pip grab-pip-4 kills" />
+			</Panel>
 		</Panel>
 	</Panel>
 </root>

@@ -70,6 +70,13 @@ key's binding (`con_suggestions 0` turns the list off and prints the
 matches when Tab can't go further, as before). After a command or cvar
 with nothing to list, the line shows what it is.
 
+Ctrl+V (or Shift+Insert) pastes the system clipboard at the cursor. Each
+line break in the pasted text runs the line so far, as Enter would, so a
+copied block of commands runs line by line; the last line stays in the
+input. Tabs become spaces and characters outside ASCII are dropped. Ctrl+C
+copies the input line (the console has no selection). Platforms without a
+clipboard (3DS, Xbox, headless) paste nothing.
+
 ## Files the commands write
 
 | What | Where | Notes |
@@ -738,6 +745,7 @@ held and the matching `-` command when it's let go.
 | `mod_terrain_save` | Writes the current terrain's heights out as section files. |
 | `mod_texturelist` | mod_texturelist [filter]: the world's materials and surface counts |
 | `mod_usetexture` | mod_usetexture <material>: put a material on the world surface in view |
+| `modelshot` | Draws a model on its own into an image file: modelshot <model> <file.png> [width] [height] [portrait] [anim] [yaw] |
 | `modelviewer` | Shows a model on its own: modelviewer <MODELNAME> [SKINFILE] [ANIMATIONFILE] |
 | `+movedown` / `-movedown` | Swim or fly down |
 | `+moveleft` / `-moveleft` | Strafe left |

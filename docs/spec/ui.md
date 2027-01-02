@@ -19,6 +19,7 @@ Everything is read through the file system under `panorama/` in a game dir:
 | `panorama/styles/*.css` | Panorama CSS, included from a layout |
 | `panorama/scripts/*.js` | scripts, included from a layout |
 | `panorama/images/...` | PNG/TGA images; `{images}/x.png` in CSS or XML means `panorama/images/x.png` |
+| `$rt:name` | an image the engine draws itself (model shots, `R_ModelShot`); `Image` panels take `scaling="stretch-to-fit-preserve-aspect"` and the other Valve values |
 | `panorama/fonts/*.ttf\|otf` | every font here is loaded at start; weight is guessed from the file name (`Bold`, `Light`, ...); each is also a `font-family` of its file name without the extension |
 | `panorama/fonts/*.bdf\|pcf\|pcf.gz` | bitmap fonts, loaded the same way and drawn crisp ([bitmap-fonts.md](bitmap-fonts.md)) |
 | `fonts/*` in Bulwark's data directory | shared fonts: each is a `font-family` of its family name and of its file name ([bitmap-fonts.md](bitmap-fonts.md)) |
@@ -63,7 +64,9 @@ over the game correctly. A design height that divides the screen height
 A layout can fix both for its own view: `bwdesignheight="540"` and
 `bwpixelated="1"` on the root or a top-level panel override the cvars for
 that view only, so a pixelated title menu and normal 1080-line pages can be
-open together. Glyphs are baked per scale (one font atlas per scale in use).
+open together. `bwdesignwidth="1280"` beside it is the least width the page
+needs: on a narrower screen the view is scaled down until it fits, and mouse
+positions with it. Glyphs are baked per scale (one font atlas per scale in use).
 
 ## QuakeC builtins (CSQC and the menu progs)
 
@@ -122,6 +125,17 @@ Each view gets a `Bulwark` object:
   has no name for (function keys, mouse buttons); `bind` is the name the
   `bind` command takes (`F1`, `MOUSE1`, `SHIFT`...), for key binding pages.
 
+A panel's `style` takes `backgroundColor`, `color`, `backgroundImage`,
+`backgroundPosition`, `backgroundSize`, `width`, `height`, `opacity`,
+`transform` and `clip` (`rect(...)` or `radial( cx cy, start, sweep )`,
+which hides the wedge swept clockwise from `start`; the Stiletto HUD's
+charge pie uses it). Anything else is set with classes.
+
+Besides Panorama's `text-shadow`, a label takes `text-stroke: <width>
+<color>` (also spelled `-webkit-text-stroke`): a solid outline `width` px
+out from the glyphs, drawn under them, the way a Figma text stroke looks.
+It is not inherited.
+
 A script may close its own view (asking for it through a command or the
 bridge): the view stops drawing and taking input at once and is freed at
 the start of the next frame.
@@ -163,6 +177,13 @@ look like Qt's Fusion and QtCurve styles; see
 `styles/gtk/murrine.css` imitates GTK 2 with the Murrine engine, and
 `tools/gtkref/gtkrc2panorama.py` turns any Murrine gtkrc into a variant; see
 [ui-gtk-themes.md](ui-gtk-themes.md).
+
+## Lobby template
+
+`layout/lobby/` holds party lobbies in the Halo 3, ODST and Reach styles
+(flyouts, select screens, roster focus, team change, countdown) on a shared
+kit, `scripts/lobby/lobby-kit.js`; see
+[ui-lobby-template.md](ui-lobby-template.md).
 
 ## Not done yet
 

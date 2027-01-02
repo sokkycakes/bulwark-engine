@@ -45,7 +45,7 @@ now goes further, as GoldSrc does:
 - With `cl_lerpentities 1` (the default) an entity that mirrors a server
   entity is drawn `cl_interp` seconds (0.03) behind the newest snapshot,
   between the two snapshots around that moment: origin, angles, and
-  `frame1time` while `frame` stays the same. The server's lag compensation
+  `frame1time` while `frame` stays the same. The server's lag compensation (MOVE_LAGGED traces only)
   already rewinds by the same `cl_interp`. Only the drawn copy changes; the
   client game's fields don't. A field the client game changed after the
   snapshot (prediction, effects) is drawn as it is, and so is the local

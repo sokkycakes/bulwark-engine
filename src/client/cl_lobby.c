@@ -535,6 +535,56 @@ static struct {
 	strbuf_t page;
 } handoff;
 
+/* --- going back to the lobby -----------------------------------------------------------
+ * The session is over once everyone has the game's address, but a game it
+ * started can send its players back to it (a finished duel set does,
+ * cl_setflow.c): the host opens a lobby again with the same network, map,
+ * rules and hosting options, and each guest joins it again the way it
+ * joined the first time. */
+static struct {
+	bool valid;   /* there is a lobby to go back to */
+	bool armed;   /* this client's game now is that lobby's */
+	bool arrived; /* ... and this client got into it */
+	bool host;
+	char network[8], roomcode[8], map[64], ruleset[32], timelimit[16], fraglimit[16];
+	char hostname[64], password[64];
+	bool mapchosen, listed, dedicated;
+	int bots, max;
+	char target[80], joinpass[64];
+} back;
+
+static void keep_back(void)
+{
+	memset(&back, 0, sizeof(back));
+	back.valid = back.armed = true;
+	back.host = L.host;
+	Str_Copy(back.network, L.network, sizeof(back.network));
+	Str_Copy(back.roomcode, L.roomcode, sizeof(back.roomcode));
+	Str_Copy(back.map, L.map, sizeof(back.map));
+	Str_Copy(back.ruleset, L.ruleset, sizeof(back.ruleset));
+	Str_Copy(back.timelimit, L.timelimit, sizeof(back.timelimit));
+	Str_Copy(back.fraglimit, L.fraglimit, sizeof(back.fraglimit));
+	Str_Copy(back.hostname, L.hostname, sizeof(back.hostname));
+	Str_Copy(back.password, L.password, sizeof(back.password));
+	back.mapchosen = L.mapchosen;
+	back.listed = L.listed;
+	back.dedicated = L.dedicated;
+	back.bots = L.bots;
+	back.max = L.max;
+	/* a guest that came by room code over Live finds it the same way */
+	Str_Copy(back.target, L.jointarget[0] ? L.jointarget : L.roomcode, sizeof(back.target));
+	Str_Copy(back.joinpass, L.joinpass, sizeof(back.joinpass));
+}
+
+/* the lobby's game is over for this client once it has left it */
+static void back_check(void)
+{
+	if (back.armed && back.arrived && cl.state == ca_disconnected && !Lobby_GameStarting())
+		back.armed = false;
+}
+
+bool Lobby_InLobbyGame(void) { return back.armed; }
+
 static void handoff_begin(void)
 {
 	handoff.until = Sys_Seconds() + 90;
@@ -582,6 +632,8 @@ bool Lobby_GameStarting(void)
 
 void Lobby_GameArrived(void)
 {
+	if (back.armed)
+		back.arrived = true;
 	if (handoff.until)
 		handoff_end();
 }
@@ -720,7 +772,7 @@ static json_t *chat_json(void)
 /* The game names its lobby's choices in scripts/lobby.txt, one per line:
  *   map <id> "<title>"
  *   ruleset <ID> "<title>" [<map the ruleset picks>]
- * A listed map whose maps/<id>.bsp (or .scene) isn't there is left out. With
+ * A listed map with no maps/<id>.bsp, .scene, .vxmap or .ftew is left out. With
  * no file, every map in maps/ is offered under its own name, with the
  * built-in rulesets below. MenuQC's lobby_registermode adds rulesets either
  * way. The page shows these lists ("maps", "rulesets" in getlobby) and falls
@@ -760,9 +812,16 @@ static struct {
 	int numrulesets;
 } cat = {.fsgen = -1};
 
+/* any world the server's map command loads (SV_MapExists): .bsp, .scene,
+ * .vxmap or .ftew. The lobby starts "map <id>", and the server finds the
+ * extension itself. */
 static bool map_present(const char *id)
 {
-	return FS_FileExists(va("maps/%s.bsp", id)) || FS_FileExists(va("maps/%s.scene", id));
+	static const char *const exts[] = {"bsp", "scene", "vxmap", "ftew"};
+	for (size_t i = 0; i < BW_ARRAY_COUNT(exts); i++)
+		if (FS_FileExists(va("maps/%s.%s", id, exts[i])))
+			return true;
+	return false;
 }
 
 /* Nuclide runs a ruleset from progs/<id in lower case>.dat; without it the
@@ -1491,6 +1550,7 @@ static void begin_start(void)
 	L.startdeadline = Sys_Seconds() + 30;
 	L.startsent = false;
 	changed();
+	keep_back();
 	handoff_begin();
 	/* Nuclide loads progs/<g_gametype>.dat, named in lower case */
 	for (const char *p = L.ruleset; *p && n < (int)sizeof(gametype) - 1; p++)
@@ -1516,7 +1576,12 @@ static void begin_start(void)
 		/* rules that seat bots themselves (Stiletto's Freeze Tag and
 		 * Archstiletto: arena_bots) would fight a quota: they get theirs
 		 * switched on or off instead */
-		if (L.bots == BOTS_DEFAULT)
+		if (L.bots == BOTS_DEFAULT && (!rs || !rs->seatbots) && occupied() <= 1)
+			/* alone with the rules' bots: rules like Duel seat none, so the
+			 * host would wait in an empty match (sokky 2027-01-01: a bot
+			 * match from the lobby did nothing). One bot opponent. */
+			SB_Printf(&sb, "set bot_minClients %d\n", BW_MIN(L.max, 2));
+		else if (L.bots == BOTS_DEFAULT)
 			; /* the default: the rules' own bots, as a console map gets them */
 		else if (rs && rs->seatbots)
 			SB_Printf(&sb, "set bot_minClients -1\nset arena_bots %d\n", L.bots != 0 ? 1 : 0);
@@ -1691,6 +1756,7 @@ static void guest_start(const json_t *j)
 	if (nonce == L.seenstart)
 		return; /* a repeat: connect once */
 	L.seenstart = nonce;
+	keep_back();
 	/* a passworded server checks the "password" userinfo key */
 	set_client_cvar("password", JSON_GetString(j, "pass", L.joinpass));
 	handoff_begin();
@@ -1952,6 +2018,48 @@ static void LobbyStart_f(int argc, const char **argv)
 {
 	if (can_start())
 		begin_start();
+}
+
+bool Lobby_Return(void)
+{
+	if (!back.valid)
+		return false;
+	back.valid = back.armed = false;
+	if (L.phase != LOBBY_IDLE)
+		return true; /* already in a lobby */
+	if (back.host) {
+		LobbyCreate_f(2, (const char *[]){"lobby_create", back.network});
+		if (!L.host)
+			return true; /* the page shows why */
+		Str_Copy(L.map, back.map, sizeof(L.map));
+		Str_Copy(L.ruleset, back.ruleset, sizeof(L.ruleset));
+		Str_Copy(L.timelimit, back.timelimit, sizeof(L.timelimit));
+		Str_Copy(L.fraglimit, back.fraglimit, sizeof(L.fraglimit));
+		Str_Copy(L.hostname, back.hostname, sizeof(L.hostname));
+		Str_Copy(L.password, back.password, sizeof(L.password));
+		L.mapchosen = back.mapchosen;
+		L.listed = back.listed;
+		L.dedicated = back.dedicated && DedLaunch_Supported();
+		L.bots = back.bots;
+		L.max = back.max;
+		/* a room code of this lobby's own (no Live party) stays the same,
+		 * so guests that typed it find it again */
+		if (!strcmp(L.network, "online") && L.roomcode[0] && back.roomcode[0] && !Live_Connected())
+			Str_Copy(L.roomcode, back.roomcode, sizeof(L.roomcode));
+		changed();
+		Con_Printf("lobby: back in the lobby\n");
+	} else if (back.target[0]) {
+		/* the host opens it again at about the same moment: joining keeps
+		 * asking for 10 s */
+		if (back.joinpass[0])
+			LobbyJoin_f(3, (const char *[]){"lobby_join", back.target, back.joinpass});
+		else
+			LobbyJoin_f(2, (const char *[]){"lobby_join", back.target});
+		Con_Printf("lobby: going back to %s\n", back.target);
+	} else {
+		return false;
+	}
+	return true;
 }
 
 static void LobbyClose_f(int argc, const char **argv)
@@ -2319,6 +2427,33 @@ static void lobby_action(const char *a, strbuf_t *out)
 	reply(out, false, "unknown action");
 }
 
+/* the same catalog for the pause page's host flyout (cl_hostmenu.c) */
+json_t *Lobby_MapsJSON(void) { return maps_json(); }
+json_t *Lobby_RulesetsJSON(void) { return rulesets_json(); }
+bool Lobby_MapListed(const char *id)
+{
+	load_catalog();
+	for (int i = 0; i < cat.nummaps; i++)
+		if (!Str_ICmp(cat.maps[i].id, id))
+			return true;
+	return false;
+}
+const char *Lobby_MapTitle(const char *id)
+{
+	load_catalog();
+	for (int i = 0; i < cat.nummaps; i++)
+		if (!Str_ICmp(cat.maps[i].id, id))
+			return cat.maps[i].name;
+	return id;
+}
+bool Lobby_RulesetRuns(const char *id)
+{
+	bool listed = find_ruleset(id) != NULL;
+	for (int i = 0; i < nummodes && !listed; i++)
+		listed = !Str_ICmp(modes[i].id, id);
+	return listed && ruleset_runs(id);
+}
+
 bool Lobby_Query(const char *req, strbuf_t *out)
 {
 	if (!strcmp(req, "getlobby")) {
@@ -2358,6 +2493,7 @@ void Lobby_Frame(void)
 	double now = Sys_Seconds();
 	Lobby_ServerCheck();
 	client_check();
+	back_check();
 	receive();
 	switch (L.phase) {
 	case LOBBY_IDLE:

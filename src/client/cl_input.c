@@ -1022,10 +1022,18 @@ void IN_Init(void)
 	}
 }
 
-/* the pointer moved while not grabbed (menus, cursor mode) */
+/* the pointer moved while not grabbed (menus, cursor mode). x, y and
+ * in_mouse_x/y are framebuffer pixels; every UI works in virtual pixels
+ * (R_GetSize), which are framebuffer pixels / R_Get2DScale(). The scale is
+ * 2 at 960 lines and up, so each consumer must divide: the engine menus,
+ * getmousepos and Panorama (UI_MouseMove) do, and the QC menu and client
+ * game get IE_MOUSEABS in virtual pixels below, as FTE documents it. */
 float in_mouse_x, in_mouse_y;
 void IN_MouseAbs(float x, float y)
 {
+	float sc = R_Get2DScale(), vx = x, vy = y;
+	if (sc > 0)
+		vx /= sc, vy /= sc;
 	in_mouse_x = x;
 	in_mouse_y = y;
 	/* the engine's menus draw over a menu page (Settings from the title or
@@ -1033,8 +1041,8 @@ void IN_MouseAbs(float x, float y)
 	 * it neither highlights nor plays its rollover sounds behind them */
 	if (!EM_Active())
 		UI_MouseMove(x, y);
-	if (!Con_IsActive() && !MQC_InputEvent(3, x, y, 0))
-		CSQC_InputEvent(3, x, y, 0);
+	if (!Con_IsActive() && !MQC_InputEvent(3, vx, vy, 0))
+		CSQC_InputEvent(3, vx, vy, 0);
 }
 
 /* focus lost: let go of everything so no button stays held */

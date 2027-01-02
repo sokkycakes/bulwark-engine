@@ -1,0 +1,18 @@
+<!--
+	Bulwark lobby template, Reach style: campaign / Firefight party lobby with roster focus,
+	player details and select screens. Open with `exec panorama/lobby-reach.cfg`.
+	See docs/spec/ui-lobby-template.md. ISC, see LICENSE.
+-->
+<root>
+	<styles>
+		<include src="file://{resources}/styles/lobby/lobby-kit.css" />
+		<include src="file://{resources}/styles/lobby/reach.css" />
+	</styles>
+	<scripts>
+		<include src="file://{resources}/scripts/lobby/lobby-kit.js" />
+		<include src="file://{resources}/scripts/lobby/lobby-reach.js" />
+	</scripts>
+	<Panel id="LobbyPage" class="LobbyKit" hittest="false" bwdesignheight="720">
+		<Panel id="Stage" class="lk-stage" hittest="false" />
+	</Panel>
+</root>

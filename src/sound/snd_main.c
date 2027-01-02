@@ -330,9 +330,129 @@ void S_Update(const float *origin, const float *forward, const float *right, con
 
 /* --- mixing --------------------------------------------------------------------- */
 
+/* Each channel playing a streamed sample has its own decoder and a window of
+ * decoded frames. Only the mixer thread (or a caller holding the device
+ * lock) touches these. */
+#define STREAM_FRAMES 4096
+typedef struct {
+	const sfx_t *sfx;       /* what dec reads; a channel that moved on closes it */
+	s_sfxstream_t *dec;
+	int base, count;        /* buf holds frames base .. base+count-1 */
+	int16_t buf[STREAM_FRAMES * 2];
+} chstream_t;
+static chstream_t *chstreams[MAX_CHANNELS];
+
+static void close_stream(int i)
+{
+	if (!chstreams[i])
+		return;
+	S_SfxStreamClose(chstreams[i]->dec);
+	Mem_Free(chstreams[i]);
+	chstreams[i] = NULL;
+}
+
+/* before samples are freed: a decoder reads its sample's file */
+static void close_all_streams(void)
+{
+	for (int i = 0; i < MAX_CHANNELS; i++)
+		close_stream(i);
+}
+
+static chstream_t *channel_stream(channel_t *ch)
+{
+	int i = (int)(ch - channels);
+	chstream_t *st = chstreams[i];
+	if (st && st->sfx != ch->sfx)
+		close_stream(i), st = NULL;
+	if (!st) {
+		s_sfxstream_t *dec = S_SfxStreamOpen(ch->sfx);
+		if (!dec)
+			return NULL;
+		st = chstreams[i] = Mem_Alloc(sizeof(*st));
+		st->sfx = ch->sfx;
+		st->dec = dec;
+	}
+	return st;
+}
+
+/* frame f of a streamed sample (nch values), or NULL past where it ends.
+ * Reading on from the end of the window keeps its last frame, so a frame and
+ * the next one, which the mixer blends, are always there together; any other
+ * jump seeks. */
+static const int16_t *stream_frame(chstream_t *st, int f, int nch)
+{
+	int n;
+	if (f >= st->base && f < st->base + st->count)
+		return st->buf + (size_t)(f - st->base) * nch;
+	if (st->count > 0 && f == st->base + st->count) {
+		memmove(st->buf, st->buf + (size_t)(st->count - 1) * nch, sizeof(int16_t) * (size_t)nch);
+		st->base += st->count - 1;
+		n = S_SfxStreamRead(st->dec, st->buf + nch, STREAM_FRAMES - 1);
+		st->count = 1 + n;
+	} else {
+		S_SfxStreamSeek(st->dec, f);
+		st->base = f;
+		n = S_SfxStreamRead(st->dec, st->buf, STREAM_FRAMES);
+		st->count = n;
+	}
+	if (n <= 0)
+		return NULL;
+	return st->buf + (size_t)(f - st->base) * nch;
+}
+
+static void mix_stream(channel_t *ch, float *out, int frames)
+{
+	const sfx_t *s = ch->sfx;
+	chstream_t *st = channel_stream(ch);
+	double step = (double)s->rate / snd_rate * ch->pitch;
+	bool loop = (ch->flags & SNDF_FORCELOOP) != 0; /* an Ogg has no cue point */
+	int nch = s->channels;
+	if (!st) {
+		ch->sfx = NULL;
+		return;
+	}
+	for (int i = 0; i < frames; i++) {
+		int f;
+		float t, l, r, l1, r1;
+		const int16_t *a, *b;
+		if (ch->pos < 0) {
+			ch->pos += step;
+			continue;
+		}
+		f = (int)ch->pos;
+		a = f < s->frames ? stream_frame(st, f, nch) : NULL;
+		if (!a) {
+			/* the end, or where the stream really ended if that came first */
+			if (!loop || f == 0) {
+				ch->sfx = NULL;
+				return;
+			}
+			ch->pos -= f;
+			f = 0;
+			if (!(a = stream_frame(st, 0, nch))) {
+				ch->sfx = NULL;
+				return;
+			}
+		}
+		l = a[0];
+		r = a[nch - 1];
+		b = f + 1 < s->frames ? stream_frame(st, f + 1, nch) : NULL;
+		l1 = b ? b[0] : l;
+		r1 = b ? b[nch - 1] : r;
+		t = (float)(ch->pos - f);
+		out[i * 2] += (l + (l1 - l) * t) * ch->left;
+		out[i * 2 + 1] += (r + (r1 - r) * t) * ch->right;
+		ch->pos += step;
+	}
+}
+
 static void mix_channel(channel_t *ch, float *out, int frames)
 {
 	sfx_t *s = ch->sfx;
+	if (s->file) {
+		mix_stream(ch, out, frames);
+		return;
+	}
 	double step = (double)s->rate / snd_rate * ch->pitch;
 	bool loop = s->loopstart >= 0 || (ch->flags & SNDF_FORCELOOP);
 	int loopstart = s->loopstart >= 0 ? s->loopstart : 0;
@@ -494,6 +614,10 @@ static void paint(int16_t *out, int frames)
 		if (pass == 0)
 			S_ApplyDSP(mixbuf, frames, dsp_level);
 	}
+	/* decoders of channels that ended or play something else now */
+	for (int i = 0; i < MAX_CHANNELS; i++)
+		if (chstreams[i] && (!channel_live(&channels[i]) || channels[i].sfx != chstreams[i]->sfx))
+			close_stream(i);
 	S_MixMusic(mixbuf, frames, snd_rate, music_volume);
 	if (duck < 1)
 		for (int i = 0; i < frames * 2; i++)
@@ -643,9 +767,9 @@ typedef struct {
 static void list_sfx(const sfx_t *sfx, void *ctx)
 {
 	sfxstats_t *st = ctx;
-	size_t bytes = sfx->loaded ? (size_t)sfx->frames * sfx->channels * 2 : 0;
+	size_t bytes = !sfx->loaded ? 0 : sfx->file ? sfx->filelen : (size_t)sfx->frames * sfx->channels * 2;
 	if (sfx->loaded)
-		Con_Printf("%c %6dHz %s %7.2fs %8zu %s\n", sfx->loopstart >= 0 ? 'L' : ' ', sfx->rate,
+		Con_Printf("%c %6dHz %s %7.2fs %8zu %s\n", sfx->file ? 'S' : sfx->loopstart >= 0 ? 'L' : ' ', sfx->rate,
 		           sfx->channels == 2 ? "stereo" : "mono  ", sfx->rate ? (double)sfx->frames / sfx->rate : 0, bytes,
 		           sfx->name);
 	else
@@ -690,6 +814,7 @@ static void SndRestart_f(int argc, const char **argv)
 	S_StopAllSounds();
 	/* samples are reloaded from disk the next time they are played */
 	SNDDMA_Lock();
+	close_all_streams();
 	S_FreeAllSfx();
 	SNDDMA_Unlock();
 }
@@ -910,6 +1035,7 @@ void S_Shutdown(void)
 	S_ShutdownDSP();
 	snd_active = snd_started = false;
 	S_CloseMusic();
+	close_all_streams();
 	S_FreeAllSfx();
 	memset(channels, 0, sizeof(channels));
 	Mem_Free(mixbuf);

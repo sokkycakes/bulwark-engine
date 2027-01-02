@@ -1,0 +1,169 @@
+/* Stiletto's Groove Action cut-in (layout/web/hud/cutin.xml). A tall
+   panel flush with the screen's left edge, in 1080-tall design pixels:
+   hud-cutin.js scales the rig by screen height / 1080 and moves the rig and
+   every layer each frame from its keyframe tables; these are only the
+   resting shapes. The slabs run well past the screen's left, top and bottom
+   edges so the overshoot and the tilt never open a gap there: only the
+   panel's right edge is ever seen. */
+
+.cutin
+{
+	width: 100%;
+	height: 100%;
+	visibility: collapse;
+	overflow: clip;
+}
+
+.cutin.is-playing { visibility: visible; }
+
+.cutin-rig
+{
+	width: 900px;
+	height: 1080px;
+	vertical-align: center;
+	overflow: noclip;
+	transform-origin: 0% 50%;
+}
+
+/* the panel leans a little, so its right edge reads as a slash */
+.cutin-slant
+{
+	width: 900px;
+	height: 1080px;
+	overflow: noclip;
+	transform-origin: 0% 50%;
+	transform: rotateZ( 3deg );
+}
+
+.cutin-slab
+{
+	x: -420px;
+	y: -200px;
+	width: 980px;
+	height: 1480px;
+}
+
+/* the dark slab behind the panel: dims only beside it, not the screen */
+.cutin-shadow
+{
+	x: -398px;
+	background-color: #000000;
+	opacity: 0;
+}
+
+/* the coloured afterimage; hud-cutin.js sets its colour per hero and
+   trails it behind the panel while it moves */
+.cutin-echo
+{
+	background-color: #e4141f;
+	opacity: 0;
+}
+
+.cutin-panel
+{
+	overflow: clip;
+}
+
+.cutin-fill
+{
+	width: 100%;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #0c0c10 ), color-stop( 0.6, #181820 ), to( #2a2a36 ) );
+}
+
+/* speed streaks down the panel */
+.cutin-streak
+{
+	y: 0px;
+	width: 10px;
+	height: 100%;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #ffffff00 ), color-stop( 0.55, #ffffff30 ), to( #ffffff00 ) );
+}
+
+.cutin-streak-a { x: 520px; }
+.cutin-streak-b { x: 880px; width: 6px; }
+
+/* the hero: the engine's tall full-body shot of the hero's model
+   ($rt:cutin_<hero>, 448 x 864), or its initial when there is none.
+   Sits in the visible part of the panel (the last 560 px). */
+.cutin-art
+{
+	x: 420px;
+	y: 236px;
+	width: 560px;
+	height: 1080px;
+	transform-origin: 50% 50%;
+	overflow: noclip;
+}
+
+.cutin-hero
+{
+	width: 100%;
+	height: 100%;
+}
+
+.cutin-initial
+{
+	width: 100%;
+	height: 100%;
+	text-align: center;
+	vertical-align: center;
+	font-size: 420px;
+	color: #ffffff30;
+	visibility: collapse;
+}
+
+.cutin-art.no-hero .cutin-initial { visibility: visible; }
+.cutin-art.no-hero .cutin-hero { visibility: collapse; }
+
+/* a light sweep down the panel */
+.cutin-glint
+{
+	x: 0px;
+	y: 0px;
+	width: 100%;
+	height: 160px;
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #ffffff00 ), color-stop( 0.5, #ffffff70 ), to( #ffffff00 ) );
+	opacity: 0;
+}
+
+/* the white flash over the panel as it lands */
+.cutin-flash
+{
+	width: 100%;
+	height: 100%;
+	background-color: #ffffff;
+	opacity: 0;
+}
+
+/* three ink frames, offset from each other so that flipping between them
+   reads as drawn on twos; one shows at a time. Only their right edge is on
+   screen. */
+.cutin-frame
+{
+	border: 6px solid #ffffff;
+	opacity: 0;
+}
+
+.cutin-frame-1 { x: -414px; width: 978px; border-width: 7px; }
+.cutin-frame-2 { x: -426px; width: 982px; border-width: 5px; }
+
+.cutin-frame-flash
+{
+	border: 16px solid #ffffff;
+	x: -424px;
+	width: 988px;
+}
+
+/* the action's name, low on the panel */
+.cutin-name
+{
+	x: 36px;
+	y: 930px;
+	width: 480px;
+	height: 48px;
+	font-size: 38px;
+	letter-spacing: 2px;
+	color: #ffffff;
+	text-shadow: 0px 0px 4px 2 #000000c0;
+}

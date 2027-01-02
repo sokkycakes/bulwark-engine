@@ -1362,23 +1362,71 @@ static void lag_restore(lagrestore_t *restore)
 {
 	int n = BW_MIN(svs.maxclients, 256);
 	for (int i = 0; i < n; i++) {
-		float *org;
 		if (!restore[i].moved)
 			continue;
-		org = &QC_EdictFields(sv.vm, svs.clients[i].edict)[F.origin].f;
-		/* if the command moved them (knockback etc.) keep the new position */
-		if (org[0] == restore[i].rewound[0] && org[1] == restore[i].rewound[1] && org[2] == restore[i].rewound[2])
-			VectorCopy(restore[i].saved, org);
+		VectorCopy(restore[i].saved, &QC_EdictFields(sv.vm, svs.clients[i].edict)[F.origin].f);
 		SV_LinkEdict(svs.clients[i].edict, false);
 	}
 }
 
+/* The command being run, so a MOVE_LAGGED trace inside it rewinds to what
+ * that command's client saw. */
+static client_t *lag_client;
+static const usercmd_t *lag_cmd;
+static lagrestore_t lag_saved[256];
+static int lag_depth;
+
+/* MOVE_LAGGED (fteextensions): only that one trace sees the other players
+ * where passent's client saw them. Everything else, the mover's own
+ * collision included, sees where they are now: with the whole command
+ * rewound, a player walked up to where another had been, and once the other
+ * was put back the two stood inside each other for good. */
+void SV_LagTraceBegin(int passent)
+{
+	client_t *c = NULL;
+	if (lag_depth++ || passent <= 0)
+		return;
+	for (int i = 0; i < svs.maxclients && i < 256; i++)
+		if (svs.clients[i].state == CS_SPAWNED && svs.clients[i].edict == passent)
+			c = &svs.clients[i];
+	memset(lag_saved, 0, sizeof(lag_saved));
+	/* a bot sees the world as it is; it has no latency to undo */
+	if (c && !c->bot)
+		lag_rewind(c, c == lag_client && lag_cmd ? lag_cmd : &c->lastucmd, lag_saved);
+}
+
+void SV_LagTraceEnd(void)
+{
+	if (lag_depth > 0 && !--lag_depth)
+		lag_restore(lag_saved);
+}
+
 void SV_RunStandardPlayerPhysics(int e);
+
+/* A bot's AI writes its move into input_* inside SV_RunClientCommand. The
+ * next command it gets must start from that move, as FTE's does: Nuclide's
+ * SV_RunClientCommand sets v_angle = input_angles and runs SharedInputFrame
+ * before the AI, and the Stiletto bot turns from v_angle a step per frame.
+ * Handing it zeros reset its view to 0 0 0 every frame, so it never turned
+ * more than one step. FTE hands back angles truncated to 1/65536 of a turn
+ * and movevalues truncated to whole units (docs/spec/bots.md, "Bot
+ * commands"), so this does the same. */
+static void keep_bot_input(usercmd_t *cmd)
+{
+	qcvm_t *vm = sv.vm;
+	for (int i = 0; i < 3; i++) {
+		if (IG.angles >= 0)
+			cmd->angles[i] = (float)(int16_t)(int32_t)(vm->globals[IG.angles + i].f * (65536.0f / 360.0f)) * (360.0f / 65536.0f);
+		if (IG.movevalues >= 0)
+			cmd->movevalues[i] = (float)(int32_t)vm->globals[IG.movevalues + i].f;
+	}
+	if (IG.buttons >= 0)
+		cmd->buttons = (uint32_t)vm->globals[IG.buttons].f;
+}
 
 static void run_usercmd_now(client_t *c, const usercmd_t *u)
 {
 	qcvm_t *vm = sv.vm;
-	lagrestore_t restore[256];
 	usercmd_t cmd = *u;
 	func_t f;
 	/* speedhack guard: a client cannot submit more movement than real time allows */
@@ -1404,14 +1452,16 @@ static void run_usercmd_now(client_t *c, const usercmd_t *u)
 	QC_SetGFloat(vm, G.frametime, cmd.msec);
 	QC_SetGInt(vm, G.self, c->edict);
 	QC_SetGInt(vm, G.other, 0);
-	lag_rewind(c, &cmd, restore);
+	lag_client = c, lag_cmd = &cmd;
 	f = QC_FindFunction(vm, "SV_RunClientCommand");
 	if (f)
 		QC_Execute(vm, f);
 	else
 		SV_RunStandardPlayerPhysics(c->edict);
-	lag_restore(restore);
+	lag_client = NULL, lag_cmd = NULL;
 	QC_SetGFloat(vm, G.frametime, sv.frametime);
+	if (c->bot)
+		keep_bot_input(&cmd);
 	c->lastucmd = cmd;
 	c->lastcmd = cmd.sequence;
 	SV_MVDUsercmd(c, &cmd);
@@ -2529,6 +2579,46 @@ static void bi_pointsound(qcvm_t *vm)
 		write_sound(0, 0, idx, QC_PFLOAT(vm, 2), QC_PFLOAT(vm, 3), 100, 0, QC_PVEC(vm, 0));
 }
 
+/* ex_localsound(client, sample): fteextensions.qc documents it as a sound
+ * for one player only, "full volume, unattenuated, unaffected by reverb".
+ * Sent as an svc_sound on the world entity, auto channel, attenuation 0,
+ * flagged no-spatialise + no-reverb (SOUNDFLAG_* 4 | 32), to that player's
+ * connection only. Nuclide's arena director plays its countdown with it. */
+static void bi_ex_localsound(qcvm_t *vm)
+{
+	client_t *c = SV_ClientForEdict(QC_PENT(vm, 0)), *conn;
+	const char *s = QC_PSTR(vm, 1);
+	int idx = SV_SoundIndex(s, false);
+	static const float org[3] = {0, 0, 0};
+	const int flags = 4 | 32;
+	LOCALMSG(m, 64);
+	if (!c || c->state != CS_SPAWNED)
+		return;
+	if (!idx) {
+		if (*s)
+			Con_DPrintf("ex_localsound: %s was not precached\n", s);
+		return;
+	}
+	if (c->link) {
+		SV_LinkSound(c, 0, 0, idx, 1, 0, 100, flags, org);
+		return;
+	}
+	conn = conn_of(c);
+	if (c->bot || conn->bot || conn->state != CS_SPAWNED)
+		return;
+	MSG_WriteByte(&m, svc_sound);
+	MSG_WriteEntity(&m, 0);
+	MSG_WriteByte(&m, 0);
+	MSG_WriteVarUInt(&m, (uint32_t)idx);
+	MSG_WriteByte(&m, 255);
+	MSG_WriteByte(&m, 0);
+	MSG_WriteByte(&m, 100);
+	MSG_WriteByte(&m, flags);
+	for (int i = 0; i < 3; i++)
+		MSG_WriteCoord(&m, org[i]);
+	sb_write(&conn->datagram, &m);
+}
+
 static void bi_setpause(qcvm_t *vm) { SV_SetPaused(QC_PFLOAT(vm, 0) != 0); }
 
 void SV_RunStandardPlayerPhysics(int e);
@@ -2547,7 +2637,7 @@ const qc_builtin_t sv_client_builtins[] = {
 	{"stuffcmdflags", bi_stuffcmdflags}, {"clientcommand", bi_clientcommand}, {"infokey", bi_infokey},
 	{"infokeyf", bi_infokeyf}, {"forceinfokey", bi_forceinfokey}, {"setspawnparms", bi_setspawnparms},
 	{"clienttype", bi_clienttype}, {"spawnclient", bi_spawnclient}, {"dropclient", bi_dropclient},
-	{"checkclient", bi_checkclient}, {"setsendneeded", bi_setsendneeded}, {"sound", bi_sound},
+	{"checkclient", bi_checkclient}, {"setsendneeded", bi_setsendneeded}, {"sound", bi_sound}, {"ex_localsound", bi_ex_localsound},
 	{"pointsound", bi_pointsound}, {"pointsound_proper", bi_pointsound}, {"setpause", bi_setpause},
 	{"runstandardplayerphysics", bi_runstandardplayerphysics},
 	{NULL, NULL}};
@@ -2630,7 +2720,7 @@ void SV_InitClients(void)
 	sv_playerslots = Cvar_Get("sv_playerslots", sv_maxclients->string, 0, "Player slots, the same as maxplayers");
 	sv_maxclients_alias = Cvar_Get("maxclients", sv_maxclients->string, 0, "Player slots, the same as maxplayers");
 	sv_timeout = Cvar_Get("sv_timeout", "30", 0, "Seconds without packets before a client is dropped");
-	sv_unlag = Cvar_Get("sv_unlag", "1", CVAR_SERVERINFO, "Rewind other players to what a client saw when running its commands");
+	sv_unlag = Cvar_Get("sv_unlag", "1", CVAR_SERVERINFO, "Rewind other players to what a client saw, for its MOVE_LAGGED traces");
 	sv_maxunlag = Cvar_Get("sv_maxunlag", "0.5", 0, "Longest rewind for lag compensation, seconds");
 	sv_minupdaterate = Cvar_Get("sv_minupdaterate", "10", 0, "Lowest snapshot rate a client may ask for");
 	sv_maxupdaterate = Cvar_Get("sv_maxupdaterate", "100", 0, "Highest snapshot rate a client may ask for");

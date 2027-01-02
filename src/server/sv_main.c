@@ -699,8 +699,14 @@ static void physics_toss(int e, int movetype)
 	if (pv->edicts[e].free || tr.fraction == 1)
 		return;
 	if (tr.allsolid) {
-		/* stuck: stop rather than tunnel */
+		/* stuck: stop rather than tunnel, but still touch what it is
+		 * stuck in, as Quake's SV_PushEntity does for any trace that
+		 * names an entity. Without the touch a missile that spawns
+		 * overlapping a wall or a player froze there with no impact
+		 * until its fuse ran out. */
 		VectorClear(vel);
+		SV_SetTraceGlobals(&tr);
+		impact(e, tr.ent);
 		return;
 	}
 	/* MOVETYPE_BOUNCE keeps half the speed into the surface, or the

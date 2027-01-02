@@ -165,6 +165,44 @@ addition; the behaviour description doesn't cover it.
   Nuclide's tftemplate (sokkycakes/nuclide) runs its bots this way, with
   `BW_PAWN_BASE` set to its `tfPlayer`; see its README, "Bots".
 
+### Bot commands
+
+A bot sends no input, so each frame the server runs a command for it that
+repeats its last one (`bot_command` in `src/server/sv_client.c`). Since
+2026-12-23 that last command is what the game wrote into `input_angles`,
+`input_movevalues` and `input_buttons` during `SV_RunClientCommand`, not the
+command the engine passed in. Before that the bot got zeros every frame.
+
+How it was established (black box, no FTE source read): a probe at the top
+of Nuclide's Stiletto bot brain (`ncBot::StilettoRunAI`, nuclide branch
+`playtest`) printed the `input_*` it was handed and the angles it wrote at
+the end of its previous frame. Run on FTE's dedicated server (nuclide
+`Tools/fteqw-linux-extract/fteqw-sv64`, c781d13) in a bot-vs-bot Duel on
+`duel_alley`:
+
+- FTE hands back the previous frame's output: `last_out=-89.9991` arrives
+  as `in_ang=-89.9945`, `0.201213` as `0.197754`, `89.8044` as `89.8022`.
+  That is the angle truncated toward zero to a multiple of 360/65536.
+- Move values come back truncated to whole units (`399.999` as `399`).
+  Buttons come back as written.
+- Bulwark handed `in_ang=0 0 0`, `in_mv=0 0 0`, `in_btn=0` every frame.
+
+Nuclide's `SV_RunClientCommand` sets `v_angle = input_angles` and runs
+`SharedInputFrame` before the bot's AI. The Stiletto brain then turns from
+`v_angle` by a fraction of a step each frame, so on Bulwark its view stayed
+within one step of `0 0 0`. It never faced its goal or target, rarely
+passed its facing checks for attacks, and after a few rounds both bots in
+a Duel stopped fighting. After the change the probe prints the same
+truncated hand-back as FTE.
+
+Also seen: FTE's dedicated server with only bots connected ran them at
+10 Hz (`frametime` 0.1, `input_timelength` about 0.102). With
+`sv_mintic`/`sv_maxtic` 0.013888 it ran them at 72 Hz like Bulwark, and two
+90 s matches on each engine then had similar action counts (melee, throws,
+hits, guards, roam goals) within run-to-run spread. How often FTE's listen
+server runs bots is not established: the stock FTE client can't run
+Stiletto's CSQC (`animgraph_active` is missing), so it wasn't measured.
+
 ## Learned by probing
 
 - The framework reads cvars with `cvar()`, which works with or without

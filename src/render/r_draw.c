@@ -883,6 +883,17 @@ int R_UploadImage(const char *name, const uint8_t *rgba, int w, int h)
 	return handle_for(R_ImageFromPixels(name, rgba, w, h, IMG_NOMIP | IMG_CLAMP));
 }
 
+int R_UIImageHandle(const char *name)
+{
+	image_t *img = R_FindUIImage(name);
+	return img->missing ? 0 : handle_for(img);
+}
+
+int R_UploadUIImage(const char *name, const uint8_t *rgba, int w, int h)
+{
+	return handle_for(R_ImageFromPixels(name, rgba, w, h, IMG_CLAMP | IMG_UIMIP));
+}
+
 void R_UpdateImage(int handle, int x, int y, int w, int h, const uint8_t *rgba)
 {
 	image_t *img = handle > 0 && handle < numimagehandles ? imagehandles[handle] : NULL;
@@ -918,7 +929,7 @@ void R_Draw2DTriangles(int image, const r2dvert_t *in, int numverts, const uint1
 		v[i].xyz[0] = in[i].x;
 		v[i].xyz[1] = in[i].y;
 		v[i].st[0] = in[i].s;
-		v[i].st[1] = in[i].t;
+		v[i].st[1] = img->flipy ? 1 - in[i].t : in[i].t;
 		memcpy(v[i].color, in[i].rgba, 4);
 	}
 	R_UseProgram(PROG_2D);

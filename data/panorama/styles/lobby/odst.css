@@ -1,0 +1,382 @@
+/* Bulwark lobby template, ODST style (layout/lobby/odst.xml). ISC, see LICENSE.
+   Positions are the lobby mockups', in the 1152 x 640 canvas. */
+
+/* --- left channel ------------------------------------------------------------- */
+
+.od-channel {
+	x: 79px;
+	y: -40px;
+	width: 463px;
+	height: 720px;
+	background-color: var(--lk-channel);
+}
+.od-title {
+	x: 88px;
+	y: 41px;
+	font-family: var(--lk-head);
+	font-size: 30px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	color: var(--lk-title);
+}
+.od-line {
+	x: 79px;
+	width: 463px;
+	height: 1px;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #ffffff8c ), to( #ffffff14 ) );
+}
+
+/* list rows: 25 px, label in the sub font, value in the body font */
+.od-row {
+	x: 78px;
+	width: 463px;
+	height: 25px;
+	flow-children: right;
+	padding-left: 8px;
+}
+.od-row .lk-t {
+	vertical-align: top;
+	margin-top: 3px;
+	font-size: 15px;
+	color: var(--lk-row);
+	letter-spacing: 0.4px;
+}
+.od-row .od-label {
+	font-family: var(--lk-sub);
+	font-size: 16px;
+	color: var(--lk-label);
+	margin-right: 6px;
+	margin-top: 6px;
+}
+.od-row.focused {
+	background-color: var(--lk-focus);
+}
+.od-row.focused .lk-t {
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.od-row.focused .od-label {
+	font-weight: normal;
+}
+.od-row.disabled .lk-t {
+	opacity: 0.25;
+}
+/* rows that a flyout covers keep their place but lose the bar */
+.flyout-open .od-row.focused {
+	background-color: #00000000;
+}
+.flyout-open .od-row.focused .lk-t {
+	color: var(--lk-row);
+	font-weight: normal;
+}
+
+.od-status {
+	x: 89px;
+	y: 279px;
+	width: 448px;
+	color: var(--lk-status);
+}
+.od-leader {
+	x: 89px;
+	y: 279px;
+	color: var(--lk-leader);
+}
+.member .od-status {
+	y: 297px;
+}
+
+/* bottom block: mission image, difficulty icon, skull strip */
+.od-image {
+	x: 79px;
+	y: 350px;
+	width: 463px;
+	height: 170px;
+}
+.od-diff-icon {
+	x: 90px;
+	y: 356px;
+	width: 120px;
+	height: 125px;
+}
+.od-strip {
+	x: 79px;
+	y: 485px;
+	width: 463px;
+	height: 35px;
+	background-color: gradient( linear, 0% 100%, 0% 0%, from( #000000b3 ), to( #00000000 ) );
+}
+.od-skull {
+	y: 490px;
+	width: 26px;
+	height: 26px;
+	border: 1px solid var(--lk-muted);
+	border-radius: 13px 13px 9px 9px;
+	opacity: 0.25;
+}
+.od-skull.on {
+	opacity: 1;
+	background-color: #c9d2df;
+}
+.od-level {
+	x: 89px;
+	y: 527px;
+	color: var(--lk-status);
+}
+.od-scoring {
+	x: 89px;
+	y: 527px;
+	width: 448px;
+	text-align: right;
+	color: var(--lk-status);
+}
+.od-hints {
+	x: 88px;
+	y: 576px;
+}
+
+/* --- roster: four tall cards (roster.skn3, 286 x 124, 132 apart) -------------- */
+
+.od-count {
+	x: 846px;
+	y: 42px;
+	color: var(--lk-count);
+}
+.od-card {
+	width: 286px;
+	height: 124px;
+}
+.od-card-bg {
+	width: 286px;
+	height: 124px;
+	background-color: var(--lk-card);
+	border-top: 1px solid var(--lk-edge);
+	border-bottom: 1px solid var(--lk-edge);
+}
+.od-card-empty .od-card-bg {
+	background-color: var(--lk-card-empty);
+	border-top: 1px solid var(--lk-edge-empty);
+	border-bottom: 1px solid var(--lk-edge-empty);
+}
+.od-card-model {
+	x: 0px;
+	y: 1px;
+	width: 79px;
+	height: 122px;
+}
+.od-card-fill {
+	x: 79px;
+	width: 207px;
+	height: 124px;
+	background-color: var(--lk-focus-card);
+	opacity: 0;
+	transition-property: opacity;
+	transition-duration: 0.12s;
+}
+.od-card-name {
+	x: 85px;
+	y: 5px;
+	font-size: 17px;
+	color: var(--lk-title);
+}
+.od-card-bar {
+	x: 79px;
+	y: 30px;
+	width: 130px;
+	height: 5px;
+}
+.od-card-plate {
+	y: 62px;
+	width: 27px;
+	height: 27px;
+	border: 1px solid var(--lk-muted);
+}
+.od-card-plate .lk-t {
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 13px;
+	color: var(--lk-title);
+}
+.od-card-emblem {
+	x: 216px;
+	y: 53px;
+	width: 63px;
+	height: 63px;
+}
+.od-card-talk {
+	x: 261px;
+	y: 4px;
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--lk-talking);
+	border-radius: 9px;
+	visibility: collapse;
+}
+.talking .od-card-talk {
+	visibility: visible;
+}
+.od-card-join {
+	y: 50px;
+	horizontal-align: center;
+	flow-children: right;
+}
+.od-card-join .lk-t {
+	font-size: 16px;
+	color: var(--lk-hints);
+}
+.od-card.focused .od-card-bg {
+	border-top: 1px solid var(--lk-focus-edge);
+	border-bottom: 1px solid var(--lk-focus-edge);
+}
+.od-card.focused .od-card-fill {
+	opacity: 1;
+}
+.od-card.focused .od-card-name {
+	color: var(--lk-on-focus);
+	font-weight: bold;
+}
+.od-card.focused .od-card-plate {
+	border: 1px solid var(--lk-edge);
+}
+.od-card.focused .od-card-plate .lk-t {
+	color: var(--lk-on-focus);
+}
+.od-card-empty.focused .od-card-bg {
+	background-color: #ffffff1f;
+}
+
+/* --- leaf flyouts: grey tab (73-304) + grey block (304-580) + dark column (580-856) */
+
+.od-fly {
+	overflow: noclip;
+	opacity: 1;
+	transform: translateX( 0px );
+	transition-property: opacity, transform;
+	transition-duration: 0.15s;
+	transition-timing-function: ease-out;
+}
+.od-fly.lk-out {
+	opacity: 0;
+	transform: translateX( -24px );
+}
+.od-grey {
+	background-color: var(--lk-grey);
+}
+.od-darkcol {
+	background-color: var(--lk-dark);
+}
+.od-fly-fade {
+	background-color: gradient( linear, 0% 0%, 0% 100%, from( #b2b8c000 ), to( #1e22288c ) );
+}
+.od-fly-line {
+	height: 1px;
+	background-color: gradient( linear, 0% 0%, 100% 0%, from( #ffffffe6 ), to( #ffffff1a ) );
+}
+.od-tab-title {
+	font-family: var(--lk-sub);
+	font-size: 16px;
+	color: #ffffff;
+	text-shadow: 0px 1px 2px 1.0 #000000;
+}
+.od-opt {
+	width: 276px;
+	height: 25px;
+	padding-left: 18px;
+}
+.od-opt .lk-t {
+	vertical-align: center;
+	color: var(--lk-on-light);
+	text-transform: uppercase;
+	letter-spacing: 0.4px;
+}
+.od-opt.focused {
+	background-color: var(--lk-focus-bar);
+}
+.od-opt.focused .lk-t {
+	color: #ffffff;
+	font-weight: bold;
+}
+.od-opt.chosen .lk-t {
+	color: #2b5d8a;
+}
+.od-opt.focused.chosen .lk-t {
+	color: #ffffff;
+}
+.od-opt.locked .lk-t {
+	opacity: 0.45;
+}
+.od-help {
+	width: 238px;
+	color: var(--lk-help);
+}
+.od-help-dark {
+	color: var(--lk-on-light-body);
+}
+.od-kv-key {
+	color: var(--lk-text);
+}
+.od-kv-val {
+	color: var(--lk-value-green);
+}
+
+/* skulls grid: 75 x 70 cells, 45 px icons, red ring on focus */
+.od-skullcell {
+	width: 45px;
+	height: 45px;
+	border: 2px solid #3c434d;
+	border-radius: 18px 18px 13px 13px;
+	background-color: var(--lk-skull-off);
+}
+.od-skullcell.on {
+	background-color: var(--lk-skull-on);
+}
+.od-skullcell.focused {
+	border: 2px solid var(--lk-skull-focus);
+	box-shadow: 0px 0px 10px 2px #e74c3c;
+}
+
+/* --- maximum party size: a full-width band dialog ------------------------------ */
+
+.od-scrim {
+	x: 0px;
+	y: 0px;
+	width: 1280px;
+	height: 720px;
+	background-color: var(--lk-scrim);
+}
+.od-dialog-band {
+	x: 0px;
+	y: 217px;
+	width: 1280px;
+	height: 285px;
+	background-color: var(--lk-band);
+}
+.od-slider-field {
+	x: 400px;
+	y: 337px;
+	width: 144px;
+	height: 36px;
+	background-color: var(--lk-slider-field);
+}
+.od-slider-cell {
+	y: 343px;
+	width: 22px;
+	height: 22px;
+	border-radius: 2px;
+	background-color: #0000002e;
+}
+.od-slider-cell.taken {
+	background-color: var(--lk-slider-taken);
+}
+.od-slider-cell.focused {
+	border: 2px solid var(--lk-accent);
+}
+
+/* legends on the grey flyout blocks */
+.od-fly .lk-hint-text {
+	color: var(--lk-on-light);
+}
+
+/* ...but not on the dark party-size band */
+.od-fly.od-dialog .lk-hint-text {
+	color: var(--lk-hints);
+}

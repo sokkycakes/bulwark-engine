@@ -18,8 +18,21 @@ typedef struct sfx_s {
 	int rate;
 	int loopstart;     /* frame to loop back to, -1 for none (a WAV cue point) */
 	bool loaded, failed;
+	/* a long Ogg is kept compressed and decoded as it plays (data stays
+	 * NULL): decoding a whole music track up front stalled the frame that
+	 * started it and took tens of megabytes per track */
+	uint8_t *file;
+	size_t filelen;
 	struct sfx_s *next;
 } sfx_t;
+
+/* one playing channel's decoder over a streamed sample's file */
+typedef struct s_sfxstream_s s_sfxstream_t;
+s_sfxstream_t *S_SfxStreamOpen(const sfx_t *sfx);
+/* decodes up to frames frames of sfx->channels each; 0 at the end */
+int S_SfxStreamRead(s_sfxstream_t *st, int16_t *out, int frames);
+void S_SfxStreamSeek(s_sfxstream_t *st, int frame);
+void S_SfxStreamClose(s_sfxstream_t *st);
 
 sfx_t *S_FindSfx(const char *name, bool load);
 bool S_LoadSfx(sfx_t *sfx);
